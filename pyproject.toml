@@ -19,13 +19,14 @@ dependencies = [
   "argon2-cffi>=23.1",
   "itsdangerous>=2.2",
   "python-multipart>=0.0.17",
+  "httpx>=0.28",
+  "yfinance>=0.2.54",
 ]
 
 [project.optional-dependencies]
 dev = [
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
-  "httpx>=0.28",
   "ruff>=0.8",
 ]
 
@@ -36,7 +37,7 @@ where = ["src"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 markers = [
   "integration: tests that need Postgres 16",
 ]

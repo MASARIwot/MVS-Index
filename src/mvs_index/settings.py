@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     worker_interval_seconds: int = Field(default=30, alias="WORKER_INTERVAL_SECONDS")
     login_max_failures: int = Field(default=5, alias="LOGIN_MAX_FAILURES")
     login_window_seconds: int = Field(default=900, alias="LOGIN_WINDOW_SECONDS")
+    price_backfill_days: int = Field(default=730, alias="PRICE_BACKFILL_DAYS")
+    stooq_api_key: str = Field(default="", alias="STOOQ_API_KEY")
 
     @model_validator(mode="after")
     def load_hash_from_file(self) -> "Settings":

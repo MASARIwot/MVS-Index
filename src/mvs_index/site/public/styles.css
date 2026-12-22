@@ -189,7 +189,8 @@ main > section > article > .info h1 {
   font-size: 0.85rem;
 }
 
-#status {
+#status,
+#fx {
   color: #999999;
 }
 
