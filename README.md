@@ -16,6 +16,8 @@ Postgres is not a second production process. See [docs/database.md](docs/databas
 
 Admin login, cookie flags, CSRF, and the rate limit are described in [docs/admin.md](docs/admin.md). Until DNS and HTTPS exist, open admin only through an SSH tunnel. The public IP serves the public site and the public API.
 
+Image publish and the OVH test deploy are described in [docs/deploy.md](docs/deploy.md).
+
 ## Local run
 
 ```bash
@@ -47,6 +49,10 @@ pytest -q
 ```
 
 CI runs the same tests against Postgres 16.
+
+## Deploy
+
+On `main`, GitHub Actions publishes `ghcr.io/masariwot/mvs-index-api` and `ghcr.io/masariwot/mvs-index-nginx`, then can deploy those images to the OVH test VPS. Manual dispatch needs `confirm_target=ovh-test`. The four SSH secret names are listed in [docs/deploy.md](docs/deploy.md). Secret values are not stored in this repository.
 
 ## Layout
 

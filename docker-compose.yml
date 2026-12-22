@@ -1,11 +1,16 @@
 # Production layout. Postgres is the existing shared server, not a service here.
 # Attach that Postgres container to the external network mvs-shared once.
 # Local development adds Postgres with docker-compose.local.yml.
+#
+# Prefer the published GHCR images. Local `build:` remains so
+# `docker compose up --build` works without a registry pull.
+# worker reuses the api image: both processes come from Dockerfile.
 
 name: mvs-index
 
 services:
   api:
+    image: ghcr.io/masariwot/mvs-index-api:latest
     build: .
     command: ["sh", "-c", "python -m mvs_index.db.migrate && python -m mvs_index.api"]
     env_file:
@@ -39,6 +44,7 @@ services:
       - mvs-shared
 
   worker:
+    image: ghcr.io/masariwot/mvs-index-api:latest
     build: .
     command: ["python", "-m", "mvs_index.worker"]
     env_file:
@@ -68,6 +74,7 @@ services:
       - mvs-shared
 
   nginx:
+    image: ghcr.io/masariwot/mvs-index-nginx:latest
     build:
       context: .
       dockerfile: Dockerfile.nginx

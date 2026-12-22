@@ -38,7 +38,7 @@ Create the external Docker network once. Attach Yuko's Postgres, `api`, `worker`
 docker network create mvs-shared
 ```
 
-Connecting Postgres to that network is a manual step. A Yuko deploy recreates only the bot container.
+Connecting Postgres to that network is a manual step. A Yuko deploy recreates only the bot container. An MVS-Index deploy recreates only `api`, `worker`, and `nginx`. Neither deploy reconnects Docker networks.
 
 ## Pool and memory
 
