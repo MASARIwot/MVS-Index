@@ -1,0 +1,12 @@
+FROM nginxinc/nginx-unprivileged:1.27-alpine
+
+USER root
+RUN apk add --no-cache gettext
+COPY nginx/nginx.conf /etc/nginx/nginx.conf.template
+COPY nginx/docker-entrypoint.sh /docker-entrypoint.d/99-mvs-nginx.sh
+COPY src/mvs_index/site/public /usr/share/nginx/html/public
+COPY src/mvs_index/site/admin /usr/share/nginx/html/admin
+RUN chmod +x /docker-entrypoint.d/99-mvs-nginx.sh
+USER nginx
+
+ENTRYPOINT ["/docker-entrypoint.d/99-mvs-nginx.sh"]

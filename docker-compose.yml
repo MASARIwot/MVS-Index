@@ -1,0 +1,99 @@
+# Production layout. Postgres is the existing shared server, not a service here.
+# Attach that Postgres container to the external network mvs-shared once.
+# Local development adds Postgres with docker-compose.local.yml.
+
+name: mvs-index
+
+services:
+  api:
+    build: .
+    command: ["sh", "-c", "python -m mvs_index.db.migrate && python -m mvs_index.api"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      ADMIN_PASSWORD_HASH_FILE: /run/mvs/admin_password_hash
+    volumes:
+      - ./secrets/admin_password_hash:/run/mvs/admin_password_hash:ro
+    mem_limit: 256m
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    networks:
+      - app
+      - mvs-shared
+
+  worker:
+    build: .
+    command: ["python", "-m", "mvs_index.worker"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      ADMIN_PASSWORD_HASH_FILE: /run/mvs/admin_password_hash
+    volumes:
+      - ./secrets/admin_password_hash:/run/mvs/admin_password_hash:ro
+    mem_limit: 512m
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - mvs-shared
+
+  nginx:
+    build:
+      context: .
+      dockerfile: Dockerfile.nginx
+    env_file:
+      - .env
+    mem_limit: 64m
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:8080"
+      - "127.0.0.1:8080:8081"
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - app
+
+networks:
+  app:
+    driver: bridge
+  mvs-shared:
+    external: true
+    name: mvs-shared

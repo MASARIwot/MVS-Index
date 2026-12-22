@@ -1,0 +1,54 @@
+# Local development only. Adds Postgres 16. Production does not use this file.
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_local
+      POSTGRES_DB: postgres
+    volumes:
+      - mvs_pgdata:/var/lib/postgresql/data
+      - ./db/bootstrap/local_init.sql:/docker-entrypoint-initdb.d/01-local-init.sql:ro
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      mvs-shared:
+        aliases:
+          - postgres
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api:
+    environment:
+      DATABASE_URL: postgresql://mvs_index:mvs_index_local@postgres:5432/mvs_index
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    environment:
+      DATABASE_URL: postgresql://mvs_index:mvs_index_local@postgres:5432/mvs_index
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  nginx:
+    ports:
+      - "8088:8080"
+      - "127.0.0.1:8080:8081"
+
+networks:
+  mvs-shared:
+    external: false
+    name: mvs-index-local
+
+volumes:
+  mvs_pgdata:
