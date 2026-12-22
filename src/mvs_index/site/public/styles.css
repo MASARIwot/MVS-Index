@@ -1,29 +1,232 @@
-:root {
-  color-scheme: light dark;
-  font-family: Georgia, "Times New Roman", serif;
+/* Chrome rules follow MelodicVoiceStudio public/css/styles.css
+   (15 Feb 2026). Fonts are the same Marck Script and Scada files that
+   stylesheet loaded. Search, weather, and lightbox rules are omitted. */
+
+@font-face {
+  font-family: "Marck Script";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Marck Script"), local("MarckScript-Regular"),
+    url(/fonts/marckscript-cyrillic.woff2) format("woff2");
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Marck Script";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Marck Script"), local("MarckScript-Regular"),
+    url(/fonts/marckscript-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Marck Script";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Marck Script"), local("MarckScript-Regular"),
+    url(/fonts/marckscript-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2212, U+2215;
+}
+
+@font-face {
+  font-family: "Scada";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Scada Regular"), local("Scada-Regular"),
+    url(/fonts/scada-cyrillic-ext.woff2) format("woff2");
+  unicode-range: U+0460-052F, U+20B4, U+2DE0-2DFF, U+A640-A69F;
+}
+@font-face {
+  font-family: "Scada";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Scada Regular"), local("Scada-Regular"),
+    url(/fonts/scada-cyrillic.woff2) format("woff2");
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Scada";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Scada Regular"), local("Scada-Regular"),
+    url(/fonts/scada-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Scada";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Scada Regular"), local("Scada-Regular"),
+    url(/fonts/scada-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2212, U+2215;
+}
+
+h1,
+h2 {
+  font-size: 1.5rem;
+  margin: 0;
+  margin-bottom: 0.5rem;
+}
+
+a {
+  color: #222262;
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+a:active,
+a.active {
+  color: #15153c;
+}
+
+html {
+  font-size: calc(0.7em + 0.4vw);
 }
 
 body {
   margin: 0;
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  background: #111;
-  color: #f4f0e6;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  background: url(/img/ignasi_pattern_s.png);
+}
+
+header {
+  font-family: "Marck Script", cursive;
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  padding: 0 1rem;
+  flex-direction: row-reverse;
+  background-color: rgba(255, 255, 255, 0.8);
+  position: relative;
+  z-index: 5000;
+}
+header > figure {
+  max-width: 750px;
+  flex: 2 0 auto;
+  display: flex;
+  margin: 0;
+  align-items: center;
+}
+header > figure > img {
+  margin: 1rem;
+  height: 3rem;
+}
+header > figure > figcaption {
+  font-size: 2rem;
+  line-height: 1rem;
+  margin-top: 0.5rem;
+}
+header > figure > figcaption > small {
+  font-size: 1.2rem;
+}
+header > nav {
+  flex: 3 0 auto;
+  display: flex;
+  max-width: 750px;
+  align-items: stretch;
+  justify-content: space-around;
+}
+header > nav > a {
+  flex: 1 0 auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-bottom: rgba(34, 34, 98, 0.8) 3px solid;
+  margin: 0 0.5rem;
+  font-size: 1.5rem;
+}
+header > nav > a:hover {
+  color: #fff;
+  background-color: rgba(34, 34, 98, 0.8) !important;
+  text-decoration: none;
+}
+header > nav > a:active,
+header > nav > a.active {
+  background-color: #222262;
+  border-color: #15153c;
 }
 
 main {
-  width: min(40rem, calc(100% - 2rem));
+  font-family: "Scada", sans-serif;
+  flex: 1 1 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  color: #424242;
+}
+main > section {
+  display: flex;
+  flex-direction: column;
+  flex: 3 0 0;
+  order: 2;
+  max-width: 900px;
+}
+main > section > article {
+  border-top: #eeeeee 1px solid;
+  border-bottom: #eeeeee 1px solid;
+  flex: 1;
+  background-color: #fff;
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  margin: 0.5rem;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+main > section > article > .info {
+  flex: 2 0;
+}
+main > section > article > .info h1 {
+  color: #222262;
 }
 
 .eyebrow {
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-size: 0.75rem;
-  color: #c4b48a;
+  margin: 0 0 0.5rem;
+  color: #999999;
+  font-size: 0.85rem;
 }
 
-h1 {
-  font-weight: 500;
-  margin-bottom: 0.5rem;
+#status {
+  color: #999999;
+}
+
+#tickers {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+#tickers li {
+  border-top: 1px solid #eeeeee;
+  padding: 0.5rem 0;
+  color: #424242;
+}
+
+footer {
+  color: #424242;
+  text-align: center;
+  font-family: "Scada", sans-serif;
+  font-size: 1rem;
+}
+
+@media all and (max-width: 900px) {
+  header {
+    flex-direction: column-reverse;
+  }
+  header > figure {
+    align-self: center;
+  }
+  header > nav {
+    align-self: stretch;
+    max-width: none;
+  }
+  main {
+    flex-wrap: wrap;
+  }
+  main > section {
+    order: 0;
+    flex: 1 100%;
+  }
 }
