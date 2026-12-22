@@ -1,0 +1,247 @@
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Ticker(Base):
+    __tablename__ = "tickers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    name_en: Mapped[str] = mapped_column(String(200), nullable=False)
+    name_uk: Mapped[str] = mapped_column(String(200), nullable=False)
+    exchange: Mapped[str] = mapped_column(String(16), nullable=False)
+    currency: Mapped[str] = mapped_column(String(8), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class Title(Base):
+    __tablename__ = "titles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    name_en: Mapped[str] = mapped_column(String(200), nullable=False)
+    name_uk: Mapped[str] = mapped_column(String(200), nullable=False)
+    external_id: Mapped[str | None] = mapped_column(String(64))
+
+
+class Studio(Base):
+    __tablename__ = "studios"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name_en: Mapped[str] = mapped_column(String(200), nullable=False)
+    name_uk: Mapped[str] = mapped_column(String(200), nullable=False)
+
+
+class TitleTicker(Base):
+    __tablename__ = "title_tickers"
+    __table_args__ = (UniqueConstraint("title_id", "ticker_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title_id: Mapped[int] = mapped_column(ForeignKey("titles.id"), nullable=False)
+    ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id"), nullable=False)
+
+
+class CalendarEvent(Base):
+    __tablename__ = "calendar_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title_id: Mapped[int | None] = mapped_column(ForeignKey("titles.id"))
+    ticker_id: Mapped[int | None] = mapped_column(ForeignKey("tickers.id"))
+    event_date: Mapped[date] = mapped_column(Date, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    label_en: Mapped[str] = mapped_column(String(300), nullable=False)
+    label_uk: Mapped[str] = mapped_column(String(300), nullable=False)
+
+
+class DailyPrice(Base):
+    __tablename__ = "daily_prices"
+    __table_args__ = (UniqueConstraint("ticker_id", "session_date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id"), nullable=False)
+    session_date: Mapped[date] = mapped_column(Date, nullable=False)
+    open: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
+    high: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
+    low: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
+    close: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    volume: Mapped[Decimal | None] = mapped_column(Numeric(20, 2))
+    stale: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class FxRate(Base):
+    __tablename__ = "fx_rates"
+    __table_args__ = (UniqueConstraint("base", "quote", "rate_date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    base: Mapped[str] = mapped_column(String(8), nullable=False)
+    quote: Mapped[str] = mapped_column(String(8), nullable=False)
+    rate_date: Mapped[date] = mapped_column(Date, nullable=False)
+    rate: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    stale_from: Mapped[date | None] = mapped_column(Date)
+
+
+class NewsItem(Base):
+    __tablename__ = "news_items"
+    __table_args__ = (UniqueConstraint("url", "ticker_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id"), nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    headline: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(String(120), nullable=False)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SentimentScore(Base):
+    __tablename__ = "sentiment_scores"
+    __table_args__ = (UniqueConstraint("ticker_id", "session_date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id"), nullable=False)
+    session_date: Mapped[date] = mapped_column(Date, nullable=False)
+    score: Mapped[Decimal] = mapped_column(Numeric(8, 4), nullable=False)
+    headline_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    model: Mapped[str] = mapped_column(String(64), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(32), nullable=False)
+
+
+class MentionSnapshot(Base):
+    __tablename__ = "mention_snapshots"
+    __table_args__ = (UniqueConstraint("title_id", "snapshot_date", "source"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title_id: Mapped[int] = mapped_column(ForeignKey("titles.id"), nullable=False)
+    snapshot_date: Mapped[date] = mapped_column(Date, nullable=False)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    value: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+
+
+class IndexVersion(Base):
+    __tablename__ = "index_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    valid_from: Mapped[date] = mapped_column(Date, nullable=False, unique=True)
+    base_currency: Mapped[str] = mapped_column(String(8), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    base_value: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    constituents: Mapped[list["IndexConstituent"]] = relationship(back_populates="version")
+
+
+class IndexConstituent(Base):
+    __tablename__ = "index_constituents"
+    __table_args__ = (UniqueConstraint("version_id", "ticker_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("index_versions.id"), nullable=False)
+    ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id"), nullable=False)
+    weight: Mapped[Decimal] = mapped_column(Numeric(12, 6), nullable=False)
+    version: Mapped[IndexVersion] = relationship(back_populates="constituents")
+
+
+class IndexValue(Base):
+    __tablename__ = "index_values"
+    __table_args__ = (UniqueConstraint("version_id", "session_date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("index_versions.id"), nullable=False)
+    session_date: Mapped[date] = mapped_column(Date, nullable=False)
+    value: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    stale: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class DemoTrendCall(Base):
+    __tablename__ = "demo_trend_calls"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id"), nullable=False)
+    session_date: Mapped[date] = mapped_column(Date, nullable=False)
+    rule_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    inputs_json: Mapped[str] = mapped_column(Text, nullable=False)
+    direction: Mapped[str] = mapped_column(String(16), nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    horizon_end: Mapped[date] = mapped_column(Date, nullable=False)
+    outcome: Mapped[str | None] = mapped_column(String(16))
+
+
+class Digest(Base):
+    __tablename__ = "digests"
+    __table_args__ = (UniqueConstraint("session_date", "language"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_date: Mapped[date] = mapped_column(Date, nullable=False)
+    language: Mapped[str] = mapped_column(String(8), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class SiteText(Base):
+    __tablename__ = "site_texts"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value_en: Mapped[str] = mapped_column(Text, nullable=False)
+    value_uk: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class CollectionSetting(Base):
+    __tablename__ = "collection_settings"
+
+    exchange: Mapped[str] = mapped_column(String(16), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    run_at_local: Mapped[str] = mapped_column(String(8), nullable=False)
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    detail: Mapped[str | None] = mapped_column(Text)
+
+
+class AdminAuditLog(Base):
+    __tablename__ = "admin_audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    detail: Mapped[str | None] = mapped_column(Text)
+
+
+class ServiceStatus(Base):
+    __tablename__ = "service_status"
+
+    name: Mapped[str] = mapped_column(String(32), primary_key=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    detail: Mapped[str | None] = mapped_column(Text)

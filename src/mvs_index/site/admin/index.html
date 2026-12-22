@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MVS-Index admin</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Admin</h1>
+      <p>This page is for the loopback listener only.</p>
+      <form id="login-form">
+        <label>
+          Password
+          <input id="password" name="password" type="password" autocomplete="current-password" required />
+        </label>
+        <button type="submit">Sign in</button>
+      </form>
+      <p id="message"></p>
+      <button id="logout" type="button" hidden>Sign out</button>
+    </main>
+    <script src="/admin.js"></script>
+  </body>
+</html>

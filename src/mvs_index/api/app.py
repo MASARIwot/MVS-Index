@@ -1,0 +1,192 @@
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from mvs_index.api.auth import (
+    CSRF_COOKIE,
+    SESSION_COOKIE,
+    SESSION_MAX_AGE,
+    LoginRateLimiter,
+    PasswordVerifier,
+    SessionSigner,
+    csrf_matches,
+    new_csrf_token,
+)
+from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
+from mvs_index.db.models import AdminAuditLog, ServiceStatus, Ticker
+from mvs_index.settings import Settings, get_settings
+
+
+class LoginBody(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    resolved = settings or get_settings()
+    signer = SessionSigner(resolved.session_secret)
+    verifier = PasswordVerifier(resolved.admin_password_hash)
+    limiter = LoginRateLimiter(resolved.login_max_failures, resolved.login_window_seconds)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        init_engine(resolved)
+        yield
+        await dispose_engine()
+
+    app = FastAPI(title="MVS-Index", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app.state.settings = resolved
+    app.state.signer = signer
+    app.state.limiter = limiter
+
+    async def db_session() -> AsyncIterator[AsyncSession]:
+        factory = get_session_factory()
+        async with factory() as session:
+            yield session
+
+    def require_admin_gateway(request: Request) -> None:
+        token = request.headers.get("X-MVS-Admin-Gateway", "")
+        expected = resolved.admin_gateway_token
+        if not token or token != expected:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    def client_key(request: Request) -> str:
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+        if request.client:
+            return request.client.host
+        return "unknown"
+
+    def set_csrf_cookie(response: Response, token: str) -> None:
+        response.set_cookie(
+            CSRF_COOKIE,
+            token,
+            httponly=False,
+            samesite="strict",
+            secure=resolved.cookie_secure,
+            path="/",
+        )
+
+    def set_session_cookie(response: Response, token: str) -> None:
+        response.set_cookie(
+            SESSION_COOKIE,
+            token,
+            httponly=True,
+            samesite="strict",
+            secure=resolved.cookie_secure,
+            max_age=SESSION_MAX_AGE,
+            path="/",
+        )
+
+    def clear_session_cookie(response: Response) -> None:
+        response.delete_cookie(SESSION_COOKIE, path="/")
+
+    def require_csrf(request: Request) -> None:
+        if not csrf_matches(request.cookies.get(CSRF_COOKIE), request.headers.get("X-CSRF-Token")):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CSRF check failed")
+
+    def require_session(request: Request) -> None:
+        token = request.cookies.get(SESSION_COOKIE)
+        if not token or signer.read(token) is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not signed in")
+
+    @app.get("/healthz")
+    async def healthz(session: AsyncSession = Depends(db_session)) -> dict[str, str]:
+        await session.execute(text("SELECT 1"))
+        return {"status": "ok"}
+
+    @app.get("/api/v1/status")
+    async def public_status(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        rows = (await session.execute(select(ServiceStatus))).scalars().all()
+        worker = next((row for row in rows if row.name == "worker"), None)
+        return {
+            "as_of": datetime.now(UTC).isoformat(),
+            "worker_last_seen": worker.last_seen_at.isoformat() if worker else None,
+            "stale": worker is None,
+        }
+
+    @app.get("/api/v1/tickers")
+    async def list_tickers(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        tickers = (await session.execute(select(Ticker).order_by(Ticker.symbol))).scalars().all()
+        return {
+            "as_of": datetime.now(UTC).isoformat(),
+            "items": [
+                {
+                    "symbol": ticker.symbol,
+                    "name_en": ticker.name_en,
+                    "name_uk": ticker.name_uk,
+                    "exchange": ticker.exchange,
+                    "currency": ticker.currency,
+                }
+                for ticker in tickers
+            ],
+        }
+
+    @app.get("/api/v1/admin/csrf")
+    async def admin_csrf(
+        request: Request,
+        response: Response,
+        _: None = Depends(require_admin_gateway),
+    ) -> dict[str, str]:
+        token = request.cookies.get(CSRF_COOKIE) or new_csrf_token()
+        set_csrf_cookie(response, token)
+        return {"csrf_token": token}
+
+    @app.post("/api/v1/admin/login")
+    async def admin_login(
+        body: LoginBody,
+        request: Request,
+        response: Response,
+        session: AsyncSession = Depends(db_session),
+        _: None = Depends(require_admin_gateway),
+    ) -> dict[str, str]:
+        require_csrf(request)
+        key = client_key(request)
+        if limiter.too_many(key):
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many attempts")
+        if not verifier.verify(body.password):
+            limiter.record_failure(key)
+            session.add(AdminAuditLog(action="login_failed", detail=key))
+            await session.commit()
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid password")
+        limiter.reset(key)
+        session.add(AdminAuditLog(action="login", detail="admin"))
+        await session.commit()
+        set_session_cookie(response, signer.issue())
+        return {"status": "ok"}
+
+    @app.post("/api/v1/admin/logout")
+    async def admin_logout(
+        request: Request,
+        response: Response,
+        session: AsyncSession = Depends(db_session),
+        _: None = Depends(require_admin_gateway),
+    ) -> dict[str, str]:
+        require_csrf(request)
+        require_session(request)
+        session.add(AdminAuditLog(action="logout", detail="admin"))
+        await session.commit()
+        clear_session_cookie(response)
+        return {"status": "ok"}
+
+    @app.get("/api/v1/admin/me")
+    async def admin_me(
+        request: Request,
+        _: None = Depends(require_admin_gateway),
+    ) -> dict[str, str]:
+        require_session(request)
+        return {"subject": "admin"}
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_request: Request, exc: HTTPException) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+    return app

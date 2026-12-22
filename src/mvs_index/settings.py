@@ -1,0 +1,50 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Process settings loaded from the environment. Secrets are never logged."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+        populate_by_name=True,
+    )
+
+    database_url: str = Field(alias="DATABASE_URL")
+    db_pool_size: int = Field(default=3, alias="DB_POOL_SIZE")
+    db_max_overflow: int = Field(default=2, alias="DB_MAX_OVERFLOW")
+    admin_password_hash: str = Field(default="", alias="ADMIN_PASSWORD_HASH")
+    admin_password_hash_file: str = Field(default="", alias="ADMIN_PASSWORD_HASH_FILE")
+    session_secret: str = Field(alias="SESSION_SECRET")
+    cookie_secure: bool = Field(default=False, alias="COOKIE_SECURE")
+    admin_gateway_token: str = Field(alias="ADMIN_GATEWAY_TOKEN")
+    openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
+    openai_model: str = Field(default="gpt-4o-mini", alias="OPENAI_MODEL")
+    worker_interval_seconds: int = Field(default=30, alias="WORKER_INTERVAL_SECONDS")
+    login_max_failures: int = Field(default=5, alias="LOGIN_MAX_FAILURES")
+    login_window_seconds: int = Field(default=900, alias="LOGIN_WINDOW_SECONDS")
+
+    @model_validator(mode="after")
+    def load_hash_from_file(self) -> "Settings":
+        if self.admin_password_hash:
+            return self
+        if not self.admin_password_hash_file:
+            raise ValueError("ADMIN_PASSWORD_HASH or ADMIN_PASSWORD_HASH_FILE is required")
+        digest = Path(self.admin_password_hash_file).read_text(encoding="utf-8").strip()
+        if not digest:
+            raise ValueError("admin password hash file is empty")
+        self.admin_password_hash = digest
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+def clear_settings_cache() -> None:
+    get_settings.cache_clear()
