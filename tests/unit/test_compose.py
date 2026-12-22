@@ -23,3 +23,12 @@ def test_production_compose_publishes_admin_on_loopback_only() -> None:
 def test_local_overlay_is_the_only_place_that_adds_postgres() -> None:
     text = (ROOT / "docker-compose.local.yml").read_text()
     assert "image: postgres:16" in text
+
+
+def test_production_compose_names_published_images() -> None:
+    text = (ROOT / "docker-compose.yml").read_text()
+    assert "image: ghcr.io/masariwot/mvs-index-api:latest" in text
+    assert text.count("image: ghcr.io/masariwot/mvs-index-api:latest") == 2
+    assert "image: ghcr.io/masariwot/mvs-index-nginx:latest" in text
+    assert "build: ." in text
+    assert "dockerfile: Dockerfile.nginx" in text
