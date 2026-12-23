@@ -63,8 +63,9 @@
   --navy: #222262;
   --navy-active: #15153c;
   --text: #424242;
-  --muted: #6b6b6b;
-  --line: #eeeeee;
+  --muted: #6d6a78;
+  --line: #eceaf3;
+  --wash: #f6f5fb;
   --up: #1b7a3d;
   --down: #b42318;
   --card: #ffffff;
@@ -169,7 +170,7 @@ a:hover {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.35rem 1rem;
-  color: var(--muted);
+  color: var(--navy);
   font-size: 0.92rem;
 }
 .status-bar p {
@@ -189,6 +190,7 @@ main {
   background: #12122e;
   padding: 0;
   overflow: hidden;
+  border-radius: 16px;
 }
 .news-banner-stage {
   position: relative;
@@ -351,52 +353,65 @@ main {
 
 .title-search {
   width: 100%;
-  background: var(--card);
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  padding: 0.95rem 1.1rem 1.05rem;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(34, 34, 98, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 10px 28px rgba(34, 34, 98, 0.07);
+  padding: 1.05rem 1.15rem 1.15rem;
 }
 .title-search h2 {
-  margin-bottom: 0.45rem;
+  margin-bottom: 0.15rem;
+  font-family: "Marck Script", cursive;
+  font-size: 1.85rem;
+}
+.title-search-lead {
+  margin: 0 0 0.7rem;
+  color: var(--muted);
+  font-size: 0.95rem;
 }
 .title-search-label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  color: var(--muted);
-  font-size: 0.92rem;
+  display: block;
 }
 .title-search-input {
   width: 100%;
-  min-height: 44px;
-  padding: 0.55rem 0.8rem;
-  border: 1px solid #d8d8e4;
-  border-radius: 10px;
-  background: #fff;
+  min-height: 48px;
+  padding: 0.65rem 1rem;
+  border: 1.5px solid var(--navy);
+  border-radius: 999px;
+  background: var(--wash);
   color: var(--text);
   font: inherit;
 }
+.title-search-input::placeholder {
+  color: #8a8796;
+}
 .title-search-input:focus {
-  outline: 2px solid var(--navy);
-  outline-offset: 2px;
-  border-color: var(--navy);
+  outline: none;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(34, 34, 98, 0.16);
 }
 .title-search-results {
-  margin-top: 0.75rem;
+  margin-top: 0.85rem;
 }
 .title-search-results h3 {
-  margin: 0.7rem 0 0.35rem;
+  margin: 0.85rem 0 0.45rem;
+  font-family: "Marck Script", cursive;
+  font-size: 1.35rem;
 }
-.title-search-titles li {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
+.title-search-state {
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border-radius: 12px;
+  background: var(--wash);
+  color: var(--navy);
 }
-.title-search-titles img {
-  width: 36px;
-  height: 52px;
-  object-fit: cover;
-  background: #f4f4f8;
+.title-search-posters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 168px));
+  gap: 0.95rem 0.85rem;
+}
+.title-search-news .headline {
+  color: var(--navy);
 }
 
 .board {
@@ -414,9 +429,10 @@ main {
 
 .card {
   width: 100%;
-  background: var(--card);
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(34, 34, 98, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 10px 28px rgba(34, 34, 98, 0.07);
   padding: 1rem 1.1rem 1.1rem;
 }
 
@@ -426,15 +442,16 @@ h3 {
   color: var(--navy);
   margin: 0 0 0.55rem;
   font-weight: 400;
+  font-family: "Marck Script", cursive;
 }
 h1 {
-  font-size: 1.7rem;
+  font-size: 2rem;
 }
 h2 {
-  font-size: 1.25rem;
+  font-size: 1.55rem;
 }
 h3 {
-  font-size: 1.05rem;
+  font-size: 1.25rem;
 }
 
 .muted,
@@ -540,7 +557,9 @@ h3 {
   aspect-ratio: 2 / 3;
   object-fit: cover;
   background: #f4f4f8;
-  border: 1px solid var(--line);
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 6px 16px rgba(34, 34, 98, 0.12);
 }
 .poster-placeholder {
   display: flex;
@@ -800,6 +819,9 @@ h3 {
     text-overflow: unset;
   }
   .poster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .title-search-posters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

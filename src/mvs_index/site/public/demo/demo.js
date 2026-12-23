@@ -1058,8 +1058,8 @@ function matchesStoredQuery(value, query) {
 function renderTitleSearch(titles, headlines, posters) {
   const wrap = el("section", "title-search");
   wrap.append(el("h2", "", "Пошук"));
+  wrap.append(el("p", "title-search-lead", "Збережені тайтли та аніме-новини"));
   const label = el("label", "title-search-label");
-  label.append(el("span", "", "Тайтли та аніме-новини"));
   const input = el("input", "title-search-input");
   input.type = "search";
   input.placeholder = "Назва тайтла або заголовок новини";
@@ -1075,35 +1075,27 @@ function renderTitleSearch(titles, headlines, posters) {
     const query = input.value.trim().toLocaleLowerCase("uk");
     results.replaceChildren();
     if (!query) {
-      results.append(el("p", "empty-line", "Введіть назву тайтла або заголовок новини."));
+      results.append(el("p", "title-search-state", "Введіть назву тайтла або заголовок новини."));
       return;
     }
     const titleHits = (titles || []).filter((item) => matchesStoredQuery(item.title, query));
     const newsHits = (headlines || []).filter((item) => matchesStoredQuery(item.headline, query));
     if (!titleHits.length && !newsHits.length) {
-      results.append(el("p", "empty-line", "Серед збережених тайтлів і новин нічого не знайдено."));
+      results.append(el("p", "title-search-state", "Серед збережених тайтлів і новин нічого не знайдено."));
       return;
     }
     if (titleHits.length) {
       results.append(el("h3", "", "Тайтли"));
-      const list = el("ul", "stack title-search-titles");
+      const grid = el("div", "title-search-posters");
       for (const item of titleHits) {
-        const li = el("li");
-        const poster = posterByTitle.get(item.title);
-        if (poster && poster.coverUrl) {
-          const image = el("img");
-          image.src = poster.coverUrl;
-          image.alt = "";
-          li.append(image);
-        }
-        li.append(el("div", "", item.title));
-        list.append(li);
+        const poster = posterByTitle.get(item.title) || { title: item.title, coverUrl: "" };
+        grid.append(renderPosterCard(poster));
       }
-      results.append(list);
+      results.append(grid);
     }
     if (newsHits.length) {
       results.append(el("h3", "", "Аніме-новини"));
-      const list = el("ul", "stack headline-list");
+      const list = el("ul", "stack headline-list title-search-news");
       for (const item of newsHits) {
         appendAnimeHeadline(list, item);
       }

@@ -48,6 +48,9 @@ def test_demo_screens_stay_separate_from_the_current_page() -> None:
     assert "Введіть назву тайтла або заголовок новини." in script
     assert "Серед збережених тайтлів і новин нічого не знайдено." in script
     assert "renderTitleSearch" in script
+    assert "title-search-posters" in script
+    assert "title-search-posters" in css
+    assert "title-search-state" in css
     assert "namedStoredPoster" in script
     assert "Немає зображення" in script
     assert "Наступні заголовки з Anime News Network." in script
