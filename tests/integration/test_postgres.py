@@ -39,6 +39,7 @@ async def test_app_role_connects_to_mvs_index_database() -> None:
     assert user == "mvs_index"
     assert superuser is False
     assert "tickers" in tables
+    assert "news_items" in tables
     assert "admin_audit_log" in tables
 
 

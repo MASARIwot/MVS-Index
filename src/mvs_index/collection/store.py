@@ -7,8 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mvs_index.collection.ports import DailyBar, PublishedFxRate
-from mvs_index.db.models import DailyPrice, FxRate, Ticker
+from mvs_index.collection.ports import DailyBar, NewsHeadline, PublishedFxRate
+from mvs_index.db.models import DailyPrice, FxRate, NewsItem, Ticker
 
 
 async def upsert_daily_bar(session: AsyncSession, ticker_id: int, bar: DailyBar) -> None:
@@ -54,6 +54,24 @@ async def upsert_fx_rate(session: AsyncSession, quote: PublishedFxRate) -> None:
         },
     )
     await session.execute(statement)
+
+
+async def insert_news_item(session: AsyncSession, ticker_id: int, item: NewsHeadline) -> bool:
+    """Insert one headline. The same link for the same ticker is stored once."""
+    statement = (
+        insert(NewsItem)
+        .values(
+            ticker_id=ticker_id,
+            url=item.url,
+            headline=item.headline,
+            source=item.source,
+            published_at=item.published_at,
+        )
+        .on_conflict_do_nothing(constraint="news_items_url_ticker_id_key")
+        .returning(NewsItem.id)
+    )
+    result = await session.execute(statement)
+    return result.scalar_one_or_none() is not None
 
 
 async def last_price_date(session: AsyncSession, ticker_id: int) -> date | None:

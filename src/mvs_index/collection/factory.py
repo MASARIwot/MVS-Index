@@ -4,16 +4,18 @@ from mvs_index.collection.frankfurter import FrankfurterUsdJpyProvider
 from mvs_index.collection.fx import FxCollector
 from mvs_index.collection.http import HttpxTextFetcher
 from mvs_index.collection.nbu import NbuUsdUahProvider
+from mvs_index.collection.news import NewsCollector
 from mvs_index.collection.ports import Collector
 from mvs_index.collection.prices import PriceCollector
 from mvs_index.collection.stooq import StooqPriceProvider
 from mvs_index.collection.stubs import StubCollector
 from mvs_index.collection.yahoo import YahooPriceProvider
+from mvs_index.collection.yahoo_news import YahooNewsProvider
 from mvs_index.settings import Settings
 
 
 def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Collector]:
-    """Wire live price and FX providers. News, AniList, and Steam stay stubs."""
+    """Wire live price, FX, and news providers. AniList and Steam stay stubs."""
     resolved_clock = clock or SystemClock()
     fetcher = HttpxTextFetcher()
     prices = FallbackPriceProvider(
@@ -28,7 +30,7 @@ def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Coll
             resolved_clock,
             backfill_days=settings.price_backfill_days,
         ),
-        StubCollector("news"),
+        NewsCollector(YahooNewsProvider()),
         StubCollector("anilist"),
         StubCollector("steam"),
     ]

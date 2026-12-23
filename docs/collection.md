@@ -1,6 +1,6 @@
-# Daily prices and FX rates
+# Daily prices, FX rates, and ticker news
 
-The worker stores daily prices and dated FX rates. The API only reads what the worker stored.
+The worker stores daily prices, dated FX rates, and current Yahoo headlines. The API only reads what the worker stored.
 
 ## Prices
 
@@ -15,6 +15,12 @@ Each row uses the ticker exchange's session date. Tokyo closes at 15:30 JST. US 
 - Conversion uses the rate for the price session date.
 - If a rate is missing, the older published rate is kept and its date is shown. A fixed number is never substituted.
 
+## News
+
+Ticker news comes from Yahoo through `yfinance`. Each stored item keeps the headline, link, source, and time. The same link for the same ticker is stored once.
+
+Collection stores the headlines Yahoo currently lists. It does not backfill older news and does not request a historical range.
+
 ## Out of scope here
 
-News, AniList, Steam, sentiment, and trend rules stay for later issues.
+AniList, Steam, sentiment, and trend rules stay for later issues.
