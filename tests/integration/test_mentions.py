@@ -171,3 +171,65 @@ async def test_steam_collector_stores_mapped_games_only(settings: Settings) -> N
     assert Decimal(str(rows[0].value)) == Decimal("18422")
     assert payload[0]["source"] == "steam"
     assert payload[0]["title"] == "Counter-Strike 2"
+
+
+@pytest.mark.asyncio
+async def test_public_mentions_return_every_latest_title_and_stored_history(api_client) -> None:
+    factory = get_session_factory()
+    async with factory() as session:
+        await _reset_mentions(session)
+        titles = []
+        for index in range(26):
+            title = Title(
+                kind="anime",
+                name_en=f"Title {index:02d}",
+                name_uk=f"Title {index:02d}",
+                external_id=str(1000 + index),
+            )
+            session.add(title)
+            titles.append(title)
+        one_piece = Title(kind="anime", name_en="ONE PIECE", name_uk="ONE PIECE", external_id="21")
+        session.add(one_piece)
+        await session.flush()
+        for title in [*titles, one_piece]:
+            session.add(
+                MentionSnapshot(
+                    title_id=title.id,
+                    snapshot_date=date(2026, 12, 22),
+                    source="anilist_trending",
+                    value=Decimal("10"),
+                )
+            )
+            session.add(
+                MentionSnapshot(
+                    title_id=title.id,
+                    snapshot_date=date(2026, 12, 23),
+                    source="anilist_trending",
+                    value=Decimal("12"),
+                )
+            )
+            session.add(
+                MentionSnapshot(
+                    title_id=title.id,
+                    snapshot_date=date(2026, 12, 23),
+                    source="anilist_popularity",
+                    value=Decimal("100"),
+                )
+            )
+        await session.commit()
+
+    latest = await api_client.get("/api/v1/mentions")
+    history = await api_client.get("/api/v1/mentions/history")
+
+    assert latest.status_code == 200
+    latest_titles = {item["title"] for item in latest.json()["items"]}
+    assert "ONE PIECE" in latest_titles
+    assert len(latest_titles) == 27
+    assert {item["snapshot_date"] for item in latest.json()["items"]} == {"2026-12-23"}
+    assert history.status_code == 200
+    history_days = {
+        item["snapshot_date"]
+        for item in history.json()["items"]
+        if item["title"] == "ONE PIECE" and item["source"] == "anilist_trending"
+    }
+    assert history_days == {"2026-12-22", "2026-12-23"}

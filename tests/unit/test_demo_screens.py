@@ -70,10 +70,18 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "title-search-state" in css
     assert "namedStoredPoster" in script
     assert "Немає зображення" in script
-    assert "Наступні заголовки з Anime News Network." in script
-    assert "TITLE_TREND_PREVIEW" in script
-    assert "AniList popularity" in script
-    assert "minmax(0, 1.4fr)" not in css
+    assert "усі аніме-новини" in script
+    assert "Популярність" in script
+    assert "У тренді" in script
+    assert "Смуги" in script
+    assert "Список" in script
+    assert "Лінія" in script
+    assert "Збережено 1 день. Лінію зміни ще не можна намалювати." in script
+    assert "AniList popularity" not in script
+    assert "AniList trending" not in script
+    assert 'readJson("/api/v1/mentions/history"' in script
+    assert "decodeHtml" in script
+    assert 'headline.lang = "en"' in script
     assert "Останні заголовки вже показані в банері." in script
     assert "Прогноз трендів" in script
     assert "не сигнал купувати" in script
@@ -96,6 +104,9 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "min-height: 44px" in css
     assert "920px" not in css
     assert "minmax(260px, 300px)" in css
+    assert "line-clamp: 2" not in css
+    assert "max-width: 42rem" in css
+    assert ".rank-bar-fill" in css
     assert "location ^~ /demo/" in nginx
     assert "try_files $uri $uri/ /index.html;" in nginx
 
