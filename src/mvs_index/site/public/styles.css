@@ -146,9 +146,10 @@ a:hover {
   display: flex;
   align-items: center;
   min-height: 2.6rem;
-  padding: 0 0.7rem;
+  padding: 0 0.55rem;
   font-family: "Marck Script", cursive;
-  font-size: 1.35rem;
+  font-size: 1.25rem;
+  white-space: nowrap;
   border-bottom: 3px solid transparent;
   text-decoration: none;
 }
@@ -187,16 +188,26 @@ main {
 
 .news-banner {
   width: 100%;
-  background: #12122e;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(34, 34, 98, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 10px 28px rgba(34, 34, 98, 0.07);
   padding: 0;
   overflow: hidden;
-  border-radius: 16px;
+}
+.news-banner:focus {
+  outline: none;
+}
+.news-banner:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 3px;
 }
 .news-banner-stage {
   position: relative;
   width: 100%;
-  height: min(62vh, 560px);
-  min-height: 420px;
+  height: 220px;
+  min-height: 180px;
+  background: #1a1a3a;
 }
 .news-banner-image,
 .news-banner-placeholder {
@@ -220,37 +231,20 @@ main {
   color: rgba(255, 255, 255, 0.78);
   font-size: 0.95rem;
 }
-.news-banner-shade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    to top,
-    rgba(10, 10, 28, 0.92) 0%,
-    rgba(10, 10, 28, 0.55) 38%,
-    rgba(10, 10, 28, 0.12) 68%,
-    rgba(10, 10, 28, 0.04) 100%
-  );
-}
 .news-banner-copy {
-  position: absolute;
-  left: 4.6rem;
-  right: 4.6rem;
-  bottom: 2.7rem;
-  z-index: 2;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  padding: 0.9rem 1.1rem 0.2rem;
 }
 .news-banner-title {
   margin: 0;
-  font-family: "Marck Script", cursive;
-  font-size: 2.45rem;
-  line-height: 1.15;
-  color: #fff;
+  font-family: "Scada", sans-serif;
+  font-size: 1.35rem;
+  line-height: 1.35;
+  color: var(--navy);
   overflow-wrap: anywhere;
-  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.45);
 }
 .news-banner-title a {
   color: inherit;
@@ -259,16 +253,33 @@ main {
 .news-banner-title a:hover {
   text-decoration: underline;
 }
-.news-banner-source {
+.news-banner-meta {
   margin: 0;
-  color: rgba(255, 255, 255, 0.86);
+  color: var(--muted);
+  font-size: 0.95rem;
 }
-.news-banner-status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
+.news-banner-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+  padding: 0.35rem 0.7rem 0.7rem;
+}
+.news-banner-pause {
+  font-family: "Scada", sans-serif;
+  color: var(--navy);
+  background: #fff;
+  border: 1px solid var(--navy);
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.3rem 0.85rem;
+  cursor: pointer;
+}
+.news-banner-counter {
+  margin: 0;
+  color: var(--navy);
+  font-size: 0.95rem;
+  min-width: 3.2rem;
 }
 .news-banner-prev,
 .news-banner-next {
@@ -307,19 +318,19 @@ main {
   background: rgba(255, 255, 255, 0.3);
 }
 .news-banner-prev:focus-visible,
-.news-banner-next:focus-visible,
-.news-banner-dot:focus-visible {
+.news-banner-next:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 3px;
 }
+.news-banner-pause:focus-visible,
+.news-banner-dot:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 3px;
+}
 .news-banner-dots {
-  position: absolute;
-  left: 50%;
-  bottom: 0.35rem;
-  z-index: 3;
   display: flex;
   align-items: center;
-  transform: translateX(-50%);
+  margin-left: auto;
 }
 .news-banner-dot {
   width: 44px;
@@ -340,15 +351,15 @@ main {
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.42);
+  background: rgba(34, 34, 98, 0.28);
   transform: translate(-50%, -50%);
 }
 .news-banner-dot:hover::after {
-  background: rgba(255, 255, 255, 0.78);
+  background: rgba(34, 34, 98, 0.62);
 }
 .news-banner-dot.is-active::after {
   width: 22px;
-  background: #fff;
+  background: var(--navy);
 }
 
 .title-search {
@@ -628,6 +639,20 @@ h3 {
   grid-column: 3 / 4;
   grid-row: 1 / 3;
 }
+.price-chart-hint {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.board-left .price-row .price-chart-hint {
+  grid-column: 1 / -1;
+}
+.calendar-days h3 {
+  margin: 0.7rem 0 0.2rem;
+}
+.index-hero .muted {
+  margin-bottom: 0.55rem;
+}
 .chart .uplot,
 .chart .u-wrap,
 .chart canvas {
@@ -660,7 +685,7 @@ h3 {
 .price-row {
   display: grid;
   grid-template-columns: 5.5rem minmax(0, 1fr) auto auto;
-  gap: 0.4rem 0.75rem;
+  gap: 0.2rem 0.75rem;
   align-items: baseline;
 }
 .price-row .symbol {
@@ -770,7 +795,13 @@ h3 {
 .news-board .news-panel h2 {
   margin-bottom: 0.55rem;
 }
+.news-board .news-panel .muted {
+  margin-bottom: 0.55rem;
+}
 @media (min-width: 1101px) {
+  .news-board {
+    grid-template-columns: minmax(280px, 1.2fr) minmax(280px, 1.2fr) minmax(240px, 0.9fr);
+  }
   .news-board .news-panel,
   .news-board .news-panel[hidden] {
     display: block;
@@ -856,21 +887,21 @@ h3 {
 
 @media (max-width: 720px) {
   .news-banner-stage {
-    height: 360px;
-    min-height: 320px;
-  }
-  .news-banner-copy {
-    left: 3.5rem;
-    right: 3.5rem;
-    bottom: 2.5rem;
+    height: 168px;
+    min-height: 148px;
   }
   .news-banner-title {
-    font-size: 1.55rem;
+    font-size: 1.12rem;
   }
   .news-banner-prev,
   .news-banner-next {
     width: 44px;
     height: 44px;
+  }
+  .news-banner-dots {
+    margin-left: 0;
+    width: 100%;
+    justify-content: center;
   }
   .desktop-nav {
     display: none;
@@ -925,8 +956,9 @@ h3 {
     align-items: center;
     justify-content: center;
     min-height: 44px;
-    padding: 0.35rem 0.15rem;
-    font-size: 0.82rem;
+    padding: 0.35rem 0.12rem;
+    font-size: 0.72rem;
+    line-height: 1.15;
     text-align: center;
     text-decoration: none;
     color: var(--navy);

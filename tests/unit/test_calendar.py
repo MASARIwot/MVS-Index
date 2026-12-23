@@ -87,11 +87,13 @@ def test_public_page_lists_calendar_without_invented_events() -> None:
     assert 'href="/calendar"' in html
     assert 'readJson("/api/v1/calendar")' in script
     assert "Майбутніх дат ще немає." in script
+    assert "Сайт дати не вигадує" in script
+    assert "calendarKindLabelUk" in script
     assert "renderHomeCalendar" in script
     assert "nearestUpcomingItems" in script
     assert "HOME_CALENDAR_PREVIEW" in script
     assert "Найближчі релізи" in script
-    assert "Збережених майбутніх дат ще немає." in script
+    assert "Календар наповниться, коли з’являться збережені прем’єри і фінали." in script
     assert "Не вдалося отримати календар." in script
     assert "увесь календар" in script
     assert "title-calendar" in css
