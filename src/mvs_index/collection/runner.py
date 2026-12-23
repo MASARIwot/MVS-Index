@@ -11,7 +11,7 @@ class CollectionRunner:
         self._collectors = collectors
 
     async def run(self, session: AsyncSession) -> list[str]:
-        results = [await collector.collect() for collector in self._collectors]
+        results = [await collector.collect(session) for collector in self._collectors]
         now = datetime.now(UTC)
         status = await session.get(ServiceStatus, "collection")
         detail = ",".join(results)

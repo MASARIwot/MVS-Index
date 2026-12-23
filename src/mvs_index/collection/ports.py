@@ -1,4 +1,59 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 from typing import Protocol
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+
+@dataclass(frozen=True)
+class DailyBar:
+    """One completed daily session from a price provider."""
+
+    session_date: date
+    open: Decimal | None
+    high: Decimal | None
+    low: Decimal | None
+    close: Decimal
+    volume: Decimal | None
+
+
+@dataclass(frozen=True)
+class PublishedFxRate:
+    """One officially published FX quote. Missing dates are omitted, never invented."""
+
+    base: str
+    quote: str
+    rate_date: date
+    rate: Decimal
+    source: str
+
+
+class PriceProvider(Protocol):
+    """Daily OHLCV source. The collector depends on this, not a vendor SDK."""
+
+    name: str
+
+    async def history(self, symbol: str, start: date, end: date) -> list[DailyBar]:
+        """Return bars with session dates in the inclusive range."""
+
+
+class FxProvider(Protocol):
+    """Dated FX source. Returns only dates the publisher actually issued."""
+
+    name: str
+
+    async def rates(self, start: date, end: date) -> list[PublishedFxRate]:
+        """Return published rates in the inclusive range. Omit missing dates."""
+
+
+class TextFetcher(Protocol):
+    """HTTP GET that returns response text. Tests inject fixtures instead of the network."""
+
+    async def get_text(self, url: str) -> str:
+        """Fetch `url` and return the body as text."""
 
 
 class Collector(Protocol):
@@ -6,5 +61,5 @@ class Collector(Protocol):
 
     name: str
 
-    async def collect(self) -> str:
+    async def collect(self, session: AsyncSession) -> str:
         """Collect one batch and return a short status string."""

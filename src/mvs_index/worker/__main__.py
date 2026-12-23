@@ -3,19 +3,27 @@ import logging
 from datetime import UTC, datetime
 
 from mvs_index.analysis.runner import AnalysisRunner
+from mvs_index.collection.factory import live_collectors
+from mvs_index.collection.ports import Collector
 from mvs_index.collection.runner import CollectionRunner
-from mvs_index.collection.stubs import default_stub_collectors
+from mvs_index.collection.seed import seed_collection_defaults
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
 from mvs_index.db.models import ServiceStatus
-from mvs_index.settings import get_settings
+from mvs_index.settings import Settings, get_settings
 
 logger = logging.getLogger("mvs_index.worker")
 
 
-async def run_once() -> None:
+async def run_once(
+    settings: Settings | None = None,
+    collectors: list[Collector] | None = None,
+) -> None:
+    resolved = settings or get_settings()
     factory = get_session_factory()
-    collection = CollectionRunner(default_stub_collectors())
+    collection = CollectionRunner(collectors or live_collectors(resolved))
     analysis = AnalysisRunner()
+    async with factory() as session:
+        await seed_collection_defaults(session)
     async with factory() as session:
         await collection.run(session)
     async with factory() as session:
@@ -24,10 +32,10 @@ async def run_once() -> None:
         now = datetime.now(UTC)
         status = await session.get(ServiceStatus, "worker")
         if status is None:
-            session.add(ServiceStatus(name="worker", last_seen_at=now, detail="skeleton"))
+            session.add(ServiceStatus(name="worker", last_seen_at=now, detail="collecting"))
         else:
             status.last_seen_at = now
-            status.detail = "skeleton"
+            status.detail = "collecting"
         await session.commit()
 
 
@@ -37,7 +45,7 @@ async def loop() -> None:
     try:
         while True:
             try:
-                await run_once()
+                await run_once(settings)
             except Exception:
                 logger.exception("worker cycle failed")
             await asyncio.sleep(settings.worker_interval_seconds)

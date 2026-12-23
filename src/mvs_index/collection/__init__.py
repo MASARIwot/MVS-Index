@@ -1,1 +1,1 @@
-"""Data collection. Live providers arrive in a later issue; this package holds the interfaces."""
+"""Data collection: daily prices and dated FX rates, plus stubs for later sources."""

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mvs_index.analysis.quotes import latest_fx_payload, latest_price_payloads
 from mvs_index.api.auth import (
     CSRF_COOKIE,
     SESSION_COOKIE,
@@ -129,6 +130,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 for ticker in tickers
             ],
         }
+
+    @app.get("/api/v1/prices")
+    async def list_prices(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        return {
+            "as_of": datetime.now(UTC).isoformat(),
+            "items": await latest_price_payloads(session),
+        }
+
+    @app.get("/api/v1/fx")
+    async def list_fx(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        requested = datetime.now(UTC).date()
+        payload = await latest_fx_payload(session, requested)
+        payload["as_of"] = datetime.now(UTC).isoformat()
+        return payload
 
     @app.get("/api/v1/admin/csrf")
     async def admin_csrf(
