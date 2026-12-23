@@ -6,7 +6,13 @@ from decimal import Decimal
 from mvs_index.analysis.http import SentimentRequestError
 from mvs_index.analysis.sentiment import PROMPT_VERSION, HeadlineSentiment, SentimentPayloadError
 from mvs_index.collection.errors import ProviderError
-from mvs_index.collection.ports import AniListMedia, DailyBar, NewsHeadline, PublishedFxRate
+from mvs_index.collection.ports import (
+    AniListMedia,
+    AnimeNewsHeadline,
+    DailyBar,
+    NewsHeadline,
+    PublishedFxRate,
+)
 
 
 class FakeFetcher:
@@ -53,6 +59,25 @@ class FakeNewsProvider:
         if self._fail:
             raise ProviderError(f"{self.name} failed")
         return list(self._headlines.get(symbol, []))
+
+
+class FakeAnimeNewsProvider:
+    def __init__(
+        self,
+        name: str,
+        headlines: list[AnimeNewsHeadline],
+        fail: bool = False,
+    ) -> None:
+        self.name = name
+        self._headlines = headlines
+        self._fail = fail
+        self.calls = 0
+
+    async def headlines(self) -> list[AnimeNewsHeadline]:
+        self.calls += 1
+        if self._fail:
+            raise ProviderError(f"{self.name} failed")
+        return list(self._headlines)
 
 
 class FakePoster:
@@ -190,4 +215,18 @@ def headline(
         headline=title,
         source=source,
         published_at=published_at or datetime(2026, 12, 22, 12, 0, tzinfo=UTC),
+    )
+
+
+def anime_headline(
+    url: str,
+    title: str,
+    source: str = "Anime News Network",
+    published_at: datetime | None = None,
+) -> AnimeNewsHeadline:
+    return AnimeNewsHeadline(
+        url=url,
+        headline=title,
+        source=source,
+        published_at=published_at or datetime(2026, 12, 23, 14, 0, tzinfo=UTC),
     )

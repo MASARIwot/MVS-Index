@@ -24,16 +24,17 @@ def test_demo_screens_stay_separate_from_the_current_page() -> None:
     assert 'readJson("/api/v1/mentions")' in script
     assert 'readJson("/api/v1/trends")' in script
     assert 'readJson("/api/v1/news")' in script
+    assert 'readJson("/api/v1/anime-news")' in script
     assert "graphql.anilist.co" in script
     assert "poster-grid" in css
     assert "Немає постера" in script
     assert "Аніме-новини" in script
-    assert "Окремого джерела аніме-новин немає." in script
-    assert "новини компаній" in script
+    assert "Не вдалося отримати аніме-новини." in script
+    assert "Anime News Network" in script
+    assert "appendAnimeHeadline" in script
     assert "Прогноз трендів" in script
     assert "не сигнал купувати" in script
     assert "прогноз аніме-тренду скласти не можна" in script
-    assert "animeNewsItems" in script
     assert "titleHistoryCanPredict" in script
     assert "rangeCrossesYears" in script
     assert "year: includeYear" in script
