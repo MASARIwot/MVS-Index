@@ -69,6 +69,9 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert 'readJson("/api/v1/demo")' in script
     assert 'readJson("/api/v1/feed")' in script
     assert "title-board" in script
+    assert "title-calendar" in css
+    assert "Найближчі релізи" in script
+    assert "Збережених майбутніх дат ще немає." in script
     assert "company-board" in script
     assert "ignasi_pattern_s.png" in css
     assert "#222262" in css
@@ -105,7 +108,9 @@ def test_public_pages_use_the_accepted_title_screens() -> None:
     assert 'href="/styles.css"' in html
     assert 'location.pathname.startsWith("/demo/")' in script
     assert "renderTitleSearch" in script
+    assert "renderHomeCalendar" in script
     assert 'readJson("/api/v1/anime-news")' in script
+    assert 'readJson("/api/v1/calendar")' in script
     assert "ignasi_pattern_s.png" in css
     assert "#222262" in css
     assert "Marck Script" in css

@@ -17,7 +17,7 @@ Create and edit events on the loopback admin after sign-in. Public `/admin` stay
 
 ## Public page
 
-`GET /api/v1/calendar` returns stored events ordered by date. The public calendar page lists each stored event next to its date.
+`GET /api/v1/calendar` returns stored events ordered by date. The public calendar page lists each stored upcoming event next to its date. The title page at `/` shows the nearest stored upcoming events from that same list. An empty calendar is a valid empty state on both pages. The site does not invent dates, titles, or events.
 
 ## Out of scope here
 

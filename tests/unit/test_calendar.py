@@ -83,9 +83,18 @@ def test_payload_includes_related_ticker_and_title_when_known() -> None:
 def test_public_page_lists_calendar_without_invented_events() -> None:
     html = (ROOT / "src/mvs_index/site/public/index.html").read_text()
     script = (ROOT / "src/mvs_index/site/public/app.js").read_text()
+    css = (ROOT / "src/mvs_index/site/public/styles.css").read_text()
     assert 'href="/calendar"' in html
     assert 'readJson("/api/v1/calendar")' in script
     assert "Майбутніх дат ще немає." in script
+    assert "renderHomeCalendar" in script
+    assert "nearestUpcomingItems" in script
+    assert "HOME_CALENDAR_PREVIEW" in script
+    assert "Найближчі релізи" in script
+    assert "Збережених майбутніх дат ще немає." in script
+    assert "Не вдалося отримати календар." in script
+    assert "увесь календар" in script
+    assert "title-calendar" in css
     nginx = (ROOT / "nginx/nginx.conf").read_text()
     assert "location ^~ /admin" in nginx
     assert "return 404;" in nginx
