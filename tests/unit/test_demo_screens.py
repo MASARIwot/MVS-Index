@@ -37,9 +37,17 @@ def test_demo_screens_stay_separate_from_the_current_page() -> None:
     assert "appendAnimeHeadline" in script
     assert "news-banner" in script
     assert "news-banner" in css
+    assert "news-banner-dot" in script
+    assert "news-banner-shade" in css
     assert "prefers-reduced-motion" in script
     assert "Наступна новина" in script
     assert "Попередня новина" in script
+    assert "Назад" not in script
+    assert "Далі" not in script
+    assert "Пошук" in script
+    assert "Введіть назву тайтла або заголовок новини." in script
+    assert "Серед збережених тайтлів і новин нічого не знайдено." in script
+    assert "renderTitleSearch" in script
     assert "namedStoredPoster" in script
     assert "Немає зображення" in script
     assert "Наступні заголовки з Anime News Network." in script

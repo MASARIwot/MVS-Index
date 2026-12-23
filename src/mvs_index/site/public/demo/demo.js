@@ -832,6 +832,22 @@ function stopBanner() {
   }
 }
 
+function bannerIcon(direction) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", direction === "prev" ? "M15 5 L8 12 L15 19" : "M9 5 L16 12 L9 19");
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  svg.append(path);
+  return svg;
+}
+
 function renderNewsBanner(items, posters) {
   const slides = (items || []).slice(0, BANNER_SLIDE_COUNT);
   if (!slides.length) {
@@ -842,20 +858,32 @@ function renderNewsBanner(items, posters) {
   banner.setAttribute("aria-label", "Головні аніме-новини");
   const stage = el("div", "news-banner-stage");
   const imageWrap = el("div", "news-banner-image");
+  const shade = el("div", "news-banner-shade");
   const copy = el("div", "news-banner-copy");
   const headline = el("h2", "news-banner-title");
   const source = el("p", "news-banner-source");
-  const controls = el("div", "news-banner-controls");
-  const previous = el("button", "news-banner-prev", "Назад");
+  copy.append(headline, source);
+  const previous = el("button", "news-banner-prev");
   previous.type = "button";
   previous.setAttribute("aria-label", "Попередня новина");
-  const next = el("button", "news-banner-next", "Далі");
+  previous.append(bannerIcon("prev"));
+  const next = el("button", "news-banner-next");
   next.type = "button";
   next.setAttribute("aria-label", "Наступна новина");
+  next.append(bannerIcon("next"));
+  const dots = el("div", "news-banner-dots");
+  dots.setAttribute("role", "tablist");
+  dots.setAttribute("aria-label", "Слайди банера");
+  const dotButtons = slides.map((_, slideIndex) => {
+    const dot = el("button", "news-banner-dot");
+    dot.type = "button";
+    dot.setAttribute("aria-label", `Новина ${slideIndex + 1}`);
+    dots.append(dot);
+    return dot;
+  });
   const status = el("p", "news-banner-status");
-  controls.append(previous, status, next);
-  copy.append(headline, source, controls);
-  stage.append(imageWrap, copy);
+  status.setAttribute("aria-live", "polite");
+  stage.append(imageWrap, shade, copy, previous, next, dots, status);
   banner.append(stage);
 
   let index = 0;
@@ -891,6 +919,11 @@ function renderNewsBanner(items, posters) {
     status.textContent = `${index + 1} / ${slides.length}`;
     banner.dataset.slide = String(index);
     banner.dataset.imageKind = picture.kind;
+    dotButtons.forEach((dot, slideIndex) => {
+      const active = slideIndex === index;
+      dot.classList.toggle("is-active", active);
+      dot.setAttribute("aria-current", active ? "true" : "false");
+    });
   }
 
   function start() {
@@ -918,6 +951,24 @@ function renderNewsBanner(items, posters) {
   next.addEventListener("click", () => {
     show(index + 1);
     start();
+  });
+  dotButtons.forEach((dot, slideIndex) => {
+    dot.addEventListener("click", () => {
+      show(slideIndex);
+      start();
+    });
+  });
+  banner.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      show(index - 1);
+      start();
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      show(index + 1);
+      start();
+    }
   });
   banner.addEventListener("mouseenter", pause);
   banner.addEventListener("mouseleave", () => {
@@ -998,6 +1049,73 @@ function titleTrendMeta(item) {
   return parts.join(" · ");
 }
 
+function matchesStoredQuery(value, query) {
+  return String(value || "")
+    .toLocaleLowerCase("uk")
+    .includes(query);
+}
+
+function renderTitleSearch(titles, headlines, posters) {
+  const wrap = el("section", "title-search");
+  wrap.append(el("h2", "", "Пошук"));
+  const label = el("label", "title-search-label");
+  label.append(el("span", "", "Тайтли та аніме-новини"));
+  const input = el("input", "title-search-input");
+  input.type = "search";
+  input.placeholder = "Назва тайтла або заголовок новини";
+  input.setAttribute("aria-label", "Пошук збережених тайтлів і аніме-новин");
+  label.append(input);
+  const results = el("div", "title-search-results");
+  results.setAttribute("aria-live", "polite");
+  wrap.append(label, results);
+
+  const posterByTitle = new Map((posters || []).map((item) => [item.title, item]));
+
+  function renderResults() {
+    const query = input.value.trim().toLocaleLowerCase("uk");
+    results.replaceChildren();
+    if (!query) {
+      results.append(el("p", "empty-line", "Введіть назву тайтла або заголовок новини."));
+      return;
+    }
+    const titleHits = (titles || []).filter((item) => matchesStoredQuery(item.title, query));
+    const newsHits = (headlines || []).filter((item) => matchesStoredQuery(item.headline, query));
+    if (!titleHits.length && !newsHits.length) {
+      results.append(el("p", "empty-line", "Серед збережених тайтлів і новин нічого не знайдено."));
+      return;
+    }
+    if (titleHits.length) {
+      results.append(el("h3", "", "Тайтли"));
+      const list = el("ul", "stack title-search-titles");
+      for (const item of titleHits) {
+        const li = el("li");
+        const poster = posterByTitle.get(item.title);
+        if (poster && poster.coverUrl) {
+          const image = el("img");
+          image.src = poster.coverUrl;
+          image.alt = "";
+          li.append(image);
+        }
+        li.append(el("div", "", item.title));
+        list.append(li);
+      }
+      results.append(list);
+    }
+    if (newsHits.length) {
+      results.append(el("h3", "", "Аніме-новини"));
+      const list = el("ul", "stack headline-list");
+      for (const item of newsHits) {
+        appendAnimeHeadline(list, item);
+      }
+      results.append(list);
+    }
+  }
+
+  input.addEventListener("input", renderResults);
+  renderResults();
+  return wrap;
+}
+
 function renderTitleTrends(trends, limit = TREND_PREVIEW) {
   const wrap = el("div");
   const items = titleTrendItems(trends, limit);
@@ -1046,6 +1164,8 @@ async function renderToday(view) {
       view.append(banner);
     }
   }
+
+  view.append(renderTitleSearch(storedTitles, storedHeadlines, posters));
 
   const layout = board("title-board");
   const postersCard = card();
