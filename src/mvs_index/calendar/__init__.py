@@ -1,1 +1,1 @@
-"""Fan calendar events stored by the admin and read by the public API."""
+"""Fan calendar events stored by collection or admin and read by the public API."""

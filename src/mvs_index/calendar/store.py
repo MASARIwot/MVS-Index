@@ -1,11 +1,11 @@
-"""Persist calendar events. Admin owns the dates until a stable source exists."""
+"""Persist calendar events from admin writes and collected public dates."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.calendar.draft import CalendarDraft, CalendarError, CalendarNotFound
@@ -95,6 +95,63 @@ class CalendarStore:
         if stored is None:
             raise CalendarError("Calendar event was not stored")
         return stored
+
+    async def upsert_collected(
+        self,
+        session: AsyncSession,
+        *,
+        source: str,
+        external_id: str,
+        event_date: date,
+        kind: str,
+        title_en: str,
+        title_uk: str,
+        title_id: int | None,
+    ) -> CalendarEvent:
+        """Insert or refresh one collected event. Admin ticker links stay in place."""
+        existing = await session.scalar(
+            select(CalendarEvent).where(
+                CalendarEvent.source == source,
+                CalendarEvent.external_id == external_id,
+            )
+        )
+        if existing is None:
+            event = CalendarEvent(
+                title_id=title_id,
+                event_date=event_date,
+                kind=kind,
+                label_en=title_en,
+                label_uk=title_uk,
+                source=source,
+                external_id=external_id,
+            )
+            session.add(event)
+            await session.flush()
+            return event
+        existing.title_id = title_id
+        existing.event_date = event_date
+        existing.kind = kind
+        existing.label_en = title_en
+        existing.label_uk = title_uk
+        await session.flush()
+        return existing
+
+    async def delete_missing_upcoming(
+        self,
+        session: AsyncSession,
+        *,
+        source: str,
+        today: date,
+        keep_external_ids: set[str],
+    ) -> None:
+        """Drop collected upcoming rows the source no longer lists. Past rows stay."""
+        statement = delete(CalendarEvent).where(
+            CalendarEvent.source == source,
+            CalendarEvent.event_date >= today,
+        )
+        if keep_external_ids:
+            statement = statement.where(CalendarEvent.external_id.not_in(keep_external_ids))
+        await session.execute(statement)
 
     async def list_tickers(self, session: AsyncSession) -> list[Ticker]:
         result = await session.execute(select(Ticker).order_by(Ticker.symbol))
