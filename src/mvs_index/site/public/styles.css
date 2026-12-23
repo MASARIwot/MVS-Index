@@ -521,7 +521,7 @@ main {
 .release-kind-season_finale .release-kind {
   color: #3d3d78;
 }
-.release-title,
+h3.release-title,
 .release-title-link {
   margin: 0;
   color: var(--navy);
@@ -869,7 +869,7 @@ h3 {
 .board-left .price-row .price-chart-hint {
   grid-column: 1 / -1;
 }
-.calendar-days h3 {
+.calendar-days .calendar-day {
   margin: 0.85rem 0 0.4rem;
 }
 .index-hero .muted {
