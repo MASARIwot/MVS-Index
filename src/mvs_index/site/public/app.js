@@ -15,7 +15,7 @@ const state = {
   chart: null,
   chartItems: [],
   chartKey: "value",
-  newsTab: "headlines",
+  newsTab: "anime",
   routeName: "today",
   bannerTimer: 0,
 };
@@ -428,10 +428,28 @@ function renderPriceList(items) {
     );
     const delta = el("span", `delta ${changeClass(item.day_change)}`.trim(), formatChange(item.day_change));
     grid.append(quote, delta);
+    grid.append(el("span", "price-chart-hint", "Відкриває графік компанії"));
     row.append(grid);
     list.append(row);
   }
   return list;
+}
+
+function demoDisclaimerUk(disclaimer) {
+  if (!disclaimer || disclaimer === "Demo, not a buy signal.") {
+    return "Демо, це не сигнал купувати.";
+  }
+  return disclaimer;
+}
+
+function demoHistoryNoteUk(note) {
+  if (note === "Data is still short.") {
+    return "Даних ще мало.";
+  }
+  if (note === "Data is still short. Demo computed from price only.") {
+    return "Даних ще мало. Демо пораховане лише з ціни.";
+  }
+  return note;
 }
 
 function appendHeadline(list, item, { linkTicker = true } = {}) {
@@ -537,14 +555,14 @@ function renderCompanyFacts(item) {
 
 function renderDemoList(items, disclaimer) {
   const wrap = el("div");
-  wrap.append(el("p", "muted", disclaimer || "Demo, not a buy signal."));
+  wrap.append(el("p", "muted", demoDisclaimerUk(disclaimer)));
   const list = el("ul", "stack");
   if (!items || items.length === 0) {
     list.append(el("li", "empty-line", "Демо-напряму ще немає."));
     wrap.append(list);
     return wrap;
   }
-  const notes = [...new Set(items.map((item) => item.history_note).filter(Boolean))];
+  const notes = [...new Set(items.map((item) => demoHistoryNoteUk(item.history_note)).filter(Boolean))];
   if (notes.length) {
     wrap.append(el("p", "muted", notes.join(" ")));
   }
@@ -572,7 +590,7 @@ function renderDemoList(items, disclaimer) {
 
 function renderDemoCompact(items, disclaimer) {
   const wrap = el("div");
-  wrap.append(el("p", "muted", disclaimer || "Демо, це не сигнал купувати."));
+  wrap.append(el("p", "muted", demoDisclaimerUk(disclaimer)));
   const list = el("ul", "stack");
   if (!items || items.length === 0) {
     list.append(el("li", "empty-line", "Демо-напряму ще немає."));
@@ -771,11 +789,6 @@ function renderNewsBanner(items, posters) {
   banner.setAttribute("aria-label", "Головні аніме-новини");
   const stage = el("div", "news-banner-stage");
   const imageWrap = el("div", "news-banner-image");
-  const shade = el("div", "news-banner-shade");
-  const copy = el("div", "news-banner-copy");
-  const headline = el("h2", "news-banner-title");
-  const source = el("p", "news-banner-source");
-  copy.append(headline, source);
   const previous = el("button", "news-banner-prev");
   previous.type = "button";
   previous.setAttribute("aria-label", "Попередня новина");
@@ -784,6 +797,18 @@ function renderNewsBanner(items, posters) {
   next.type = "button";
   next.setAttribute("aria-label", "Наступна новина");
   next.append(bannerIcon("next"));
+  stage.append(imageWrap, previous, next);
+
+  const copy = el("div", "news-banner-copy");
+  const headline = el("h2", "news-banner-title");
+  const meta = el("p", "news-banner-meta");
+  copy.append(headline, meta);
+
+  const controls = el("div", "news-banner-controls");
+  const pauseButton = el("button", "news-banner-pause", "Пауза");
+  pauseButton.type = "button";
+  pauseButton.setAttribute("aria-pressed", "false");
+  const counter = el("p", "news-banner-counter");
   const dots = el("div", "news-banner-dots");
   dots.setAttribute("role", "tablist");
   dots.setAttribute("aria-label", "Слайди банера");
@@ -794,13 +819,15 @@ function renderNewsBanner(items, posters) {
     dots.append(dot);
     return dot;
   });
-  const status = el("p", "news-banner-status");
-  status.setAttribute("aria-live", "polite");
-  stage.append(imageWrap, shade, copy, previous, next, dots, status);
-  banner.append(stage);
+  controls.append(pauseButton, counter, dots);
+  banner.append(stage, copy, controls);
 
   let index = 0;
-  let paused = false;
+  const pauseReasons = new Set();
+
+  function bannerMeta(item) {
+    return [formatOsloTime(item.published_at), item.source].filter(Boolean).join(" · ");
+  }
 
   function show(nextIndex) {
     index = (nextIndex + slides.length) % slides.length;
@@ -828,8 +855,8 @@ function renderNewsBanner(items, posters) {
     } else {
       headline.append(document.createTextNode(item.headline));
     }
-    source.textContent = item.source || "";
-    status.textContent = `${index + 1} / ${slides.length}`;
+    meta.textContent = bannerMeta(item);
+    counter.textContent = `${index + 1} / ${slides.length}`;
     banner.dataset.slide = String(index);
     banner.dataset.imageKind = picture.kind;
     dotButtons.forEach((dot, slideIndex) => {
@@ -841,20 +868,27 @@ function renderNewsBanner(items, posters) {
 
   function start() {
     stopBanner();
-    if (paused || prefersReducedMotion() || slides.length < 2) {
+    if (pauseReasons.size || prefersReducedMotion() || slides.length < 2) {
       return;
     }
     state.bannerTimer = window.setInterval(() => show(index + 1), BANNER_INTERVAL_MS);
   }
 
-  function pause() {
-    paused = true;
+  function pause(reason) {
+    pauseReasons.add(reason);
     stopBanner();
   }
 
-  function resume() {
-    paused = false;
+  function resume(reason) {
+    pauseReasons.delete(reason);
     start();
+  }
+
+  function syncPauseButton() {
+    const userPaused = pauseReasons.has("user");
+    pauseButton.textContent = userPaused ? "Продовжити" : "Пауза";
+    pauseButton.setAttribute("aria-pressed", userPaused ? "true" : "false");
+    pauseButton.setAttribute("aria-label", userPaused ? "Продовжити зміну новин" : "Зупинити зміну новин");
   }
 
   previous.addEventListener("click", () => {
@@ -864,6 +898,14 @@ function renderNewsBanner(items, posters) {
   next.addEventListener("click", () => {
     show(index + 1);
     start();
+  });
+  pauseButton.addEventListener("click", () => {
+    if (pauseReasons.has("user")) {
+      resume("user");
+    } else {
+      pause("user");
+    }
+    syncPauseButton();
   });
   dotButtons.forEach((dot, slideIndex) => {
     dot.addEventListener("click", () => {
@@ -883,20 +925,19 @@ function renderNewsBanner(items, posters) {
       start();
     }
   });
-  banner.addEventListener("mouseenter", pause);
-  banner.addEventListener("mouseleave", () => {
-    if (!banner.contains(document.activeElement)) {
-      resume();
-    }
-  });
-  banner.addEventListener("focusin", pause);
+  for (const control of [previous, next, pauseButton, dots]) {
+    control.addEventListener("mouseenter", () => pause("controls"));
+    control.addEventListener("mouseleave", () => resume("controls"));
+  }
+  banner.addEventListener("focusin", () => pause("focus"));
   banner.addEventListener("focusout", (event) => {
-    if (!banner.contains(event.relatedTarget) && !banner.matches(":hover")) {
-      resume();
+    if (!banner.contains(event.relatedTarget)) {
+      resume("focus");
     }
   });
 
   show(0);
+  syncPauseButton();
   start();
   return banner;
 }
@@ -1151,17 +1192,62 @@ async function renderToday(view) {
   view.append(layout.wrap);
 }
 
+function renderIndexSummary(indexPayload, historyItems) {
+  const section = card();
+  section.classList.add("index-hero");
+  section.append(el("h1", "", "Аніме Індекс"));
+  section.append(
+    el(
+      "p",
+      "muted",
+      "Індекс зі збережених денних цін студій і видавців. Рядок компанії відкриває її графік.",
+    ),
+  );
+  const valueLine = el("p", "index-value");
+  if (indexPayload && indexPayload.value) {
+    valueLine.append(
+      el("strong", "", `${formatNumber(indexPayload.value)} ${indexPayload.currency || ""}`.trim()),
+    );
+    valueLine.append(
+      el("span", `delta ${changeClass(indexPayload.day_change)}`.trim(), formatChange(indexPayload.day_change)),
+    );
+    if (indexPayload.session_date) {
+      valueLine.append(el("span", "muted", `сесія ${formatSessionDate(indexPayload.session_date)}`));
+    }
+  } else {
+    valueLine.append(el("span", "muted", "Індексу ще немає."));
+  }
+  section.append(valueLine);
+  if (indexPayload && indexPayload.stale) {
+    section.append(
+      el("p", "muted", "Останнє закриття біржі взято з попередньої сесії або курс застарів."),
+    );
+  }
+  const chartHost = el("div", "chart");
+  chartHost.id = "index-chart";
+  section.append(chartHost);
+  if (!historyItems.length) {
+    section.append(el("p", "empty-line", "Збереженої історії індексу ще немає."));
+  }
+  return { section, chartHost };
+}
+
 async function renderPrices(view) {
-  const [status, prices, facts, demo] = await Promise.all([
+  const [status, prices, facts, demo, indexPayload, indexHistory] = await Promise.all([
     readJson("/api/v1/status"),
     readJson("/api/v1/prices"),
     readJson("/api/v1/facts"),
     readJson("/api/v1/demo"),
+    readJson("/api/v1/index"),
+    readJson("/api/v1/index/history"),
   ]);
   setUpdated(status);
+  const historyItems = (indexHistory && indexHistory.items) || [];
+  const indexSummary = renderIndexSummary(indexPayload, historyItems);
+  view.append(indexSummary.section);
+
   const layout = board("prices-board");
-  const pricesCard = card();
-  pricesCard.append(el("h1", "", "Ціни"));
+  const pricesCard = card("Ціни компаній");
   pricesCard.append(renderPriceList(prices.items || []));
   layout.left.append(pricesCard);
 
@@ -1173,6 +1259,7 @@ async function renderPrices(view) {
   demoCard.append(renderDemoList(demo.items || [], demo.disclaimer));
   layout.right.append(demoCard);
   view.append(layout.wrap);
+  drawChart(indexSummary.chartHost, historyItems, "value");
 }
 
 async function renderCompany(view, symbol) {
@@ -1192,7 +1279,7 @@ async function renderCompany(view, symbol) {
     const missing = card();
     missing.append(el("h1", "", "Невідомий тікер"));
     missing.append(el("p", "muted", `Компанії ${symbol} немає в збережених даних.`));
-    missing.append(link(sitePath("/prices"), "усі ціни"));
+    missing.append(link(sitePath("/prices"), "Аніме Індекс"));
     view.append(missing);
     return;
   }
@@ -1202,7 +1289,7 @@ async function renderCompany(view, symbol) {
   const layout = board("company-board");
   const hero = card();
   hero.classList.add("company-hero");
-  hero.append(link(sitePath("/prices"), "усі ціни", "back-link"));
+  hero.append(link(sitePath("/prices"), "Аніме Індекс", "back-link"));
   hero.append(el("h1", "", `${name}`));
   const quote = el("p", "quote-line");
   quote.append(el("span", "muted", symbol));
@@ -1283,7 +1370,7 @@ async function renderCompany(view, symbol) {
         el(
           "li",
           "",
-          `${formatSessionDate(item.event_date)} · ${calendarKindLabel(item)} · ${item.title_en}`,
+          `${formatSessionDate(item.event_date)} · ${calendarKindLabelUk(item)} · ${item.title_uk || item.title_en}`,
         ),
       );
     }
@@ -1295,24 +1382,35 @@ async function renderCompany(view, symbol) {
   drawChart(chartHost, (history && history.items) || [], "close");
 }
 
-function renderNewsBlocks(view, news, mentions, trends) {
+function renderNewsBlocks(view, animeNews, news, mentions, trends, animeNewsUnavailable) {
   const section = el("div", "news-screen");
   const heading = card();
   heading.append(el("h1", "", "Новини"));
+  heading.append(
+    el(
+      "p",
+      "muted",
+      "Аніме-новини Anime News Network. Біржові заголовки зібрані окремо і підписані як заголовки акцій.",
+    ),
+  );
   const tabs = el("div", "tabs news-tabs");
   const panels = {
-    headlines: card("Заголовки"),
+    anime: card("Аніме-новини"),
+    headlines: card("Заголовки акцій"),
     mentions: card("Згадки"),
     trends: card("Тренди тайтлів"),
   };
+  panels.anime.classList.add("news-panel");
   panels.headlines.classList.add("news-panel");
   panels.mentions.classList.add("news-panel");
   panels.trends.classList.add("news-panel");
+  panels.anime.dataset.newsPanel = "anime";
   panels.headlines.dataset.newsPanel = "headlines";
   panels.mentions.dataset.newsPanel = "mentions";
   panels.trends.dataset.newsPanel = "trends";
   const labels = [
-    ["headlines", "Заголовки"],
+    ["anime", "Аніме"],
+    ["headlines", "Заголовки акцій"],
     ["mentions", "Згадки"],
     ["trends", "Тренди тайтлів"],
   ];
@@ -1328,9 +1426,23 @@ function renderNewsBlocks(view, news, mentions, trends) {
   heading.append(tabs);
   section.append(heading);
 
+  const animeList = el("ul", "stack headline-list");
+  if (animeNewsUnavailable) {
+    animeList.append(el("li", "empty-line", "Не вдалося отримати аніме-новини."));
+  } else if (!(animeNews.items || []).length) {
+    animeList.append(el("li", "empty-line", "Збережених аніме-новин ще немає."));
+  } else {
+    panels.anime.append(el("p", "muted", "Збережені заголовки Anime News Network."));
+    for (const item of animeNews.items) {
+      appendAnimeHeadline(animeList, item);
+    }
+  }
+  panels.anime.append(animeList);
+
   const headlineList = el("ul", "stack headline-list");
+  panels.headlines.append(el("p", "muted", "Біржові заголовки компаній з цього індексу."));
   if (!(news.items || []).length) {
-    headlineList.append(el("li", "empty-line", "Заголовків ще немає."));
+    headlineList.append(el("li", "empty-line", "Заголовків акцій ще немає."));
   } else {
     for (const item of news.items) {
       appendHeadline(headlineList, item);
@@ -1384,9 +1496,9 @@ function renderNewsBlocks(view, news, mentions, trends) {
   panels.trends.append(trendList);
 
   const layout = board("news-board");
-  layout.left.append(panels.headlines);
-  layout.center.append(panels.mentions);
-  layout.right.append(panels.trends);
+  layout.left.append(panels.anime);
+  layout.center.append(panels.headlines);
+  layout.right.append(panels.mentions, panels.trends);
   const wide = isWideScreen();
   for (const [key, panel] of Object.entries(panels)) {
     panel.hidden = !wide && state.newsTab !== key;
@@ -1403,7 +1515,14 @@ async function renderNews(view) {
     readJson("/api/v1/trends"),
   ]);
   setUpdated(status);
-  renderNewsBlocks(view, news, mentions, trends);
+  let animeNews = { items: [] };
+  let animeNewsUnavailable = false;
+  try {
+    animeNews = await readJson("/api/v1/anime-news");
+  } catch (_error) {
+    animeNewsUnavailable = true;
+  }
+  renderNewsBlocks(view, animeNews, news, mentions, trends, animeNewsUnavailable);
 }
 
 function osloDate(now = new Date()) {
@@ -1444,11 +1563,17 @@ function renderHomeCalendar(calendar, unavailable) {
     section.append(el("p", "empty-line", "Не вдалося отримати календар."));
     return section;
   }
-  section.append(el("p", "title-calendar-lead", "Найближчі збережені дати з календаря."));
   const upcoming = nearestUpcomingItems((calendar && calendar.items) || []);
   if (upcoming.length === 0) {
-    section.append(el("p", "empty-line", "Збережених майбутніх дат ще немає."));
+    section.append(
+      el(
+        "p",
+        "empty-line",
+        "Майбутніх дат ще немає. Календар наповниться, коли з’являться збережені прем’єри і фінали.",
+      ),
+    );
   } else {
+    section.append(el("p", "title-calendar-lead", "Найближчі збережені дати з календаря."));
     const list = el("ul", "stack title-calendar-list");
     for (const item of upcoming) {
       appendCalendarEvent(list, item);
@@ -1459,28 +1584,64 @@ function renderHomeCalendar(calendar, unavailable) {
   return section;
 }
 
+function calendarTitleName(item) {
+  const ukrainian = String(item.title_uk || "").trim();
+  const english = String(item.title_en || "").trim();
+  if (ukrainian && english && ukrainian !== english) {
+    return ukrainian;
+  }
+  return ukrainian || english;
+}
+
+function calendarEventLine(item, { includeDate = true } = {}) {
+  const related = String(item.related_title_uk || item.related_title || "").trim();
+  const title = calendarTitleName(item);
+  const parts = [];
+  if (includeDate) {
+    parts.push(formatSessionDate(item.event_date));
+  }
+  parts.push(calendarKindLabelUk(item), title);
+  if (related && related !== title) {
+    parts.push(related);
+  }
+  if (item.symbol) {
+    parts.push(item.symbol);
+  }
+  return parts.filter(Boolean).join(" · ");
+}
+
 function renderCalendarEvents(items) {
-  const list = el("ul", "stack");
+  const wrap = el("div", "calendar-days");
   const ordered = upcomingItems(items);
   if (ordered.length === 0) {
-    list.append(el("li", "empty-line", "Майбутніх дат ще немає."));
-    return list;
+    wrap.append(
+      el(
+        "p",
+        "empty-line",
+        "Майбутніх дат ще немає. Сайт дати не вигадує. Тут з’являться збережені прем’єри і фінали сезонів, а пізніше анонси студій і релізи ігор, якщо їх додадуть.",
+      ),
+    );
+    return wrap;
   }
+  let currentDate = "";
+  let list = null;
   for (const item of ordered) {
-    const li = el("li");
-    const related = [];
-    if (item.related_title) {
-      related.push(item.related_title);
+    if (item.event_date !== currentDate) {
+      currentDate = item.event_date;
+      wrap.append(el("h3", "", formatSessionDate(currentDate)));
+      list = el("ul", "stack");
+      wrap.append(list);
     }
-    const text = `${formatSessionDate(item.event_date)} · ${calendarKindLabel(item)} · ${item.title_en}`;
+    const li = el("li");
+    const text = calendarEventLine(item, { includeDate: false });
     if (item.symbol) {
-      li.append(link(companyPath(item.symbol), `${text} · ${item.symbol}`));
+      li.append(link(companyPath(item.symbol), text));
     } else {
-      li.append(document.createTextNode(related.length ? `${text} · ${related.join(" · ")}` : text));
+      li.append(document.createTextNode(text));
     }
     list.append(li);
   }
-  return list;
+  return wrap;
 }
 
 function renderFeed(items) {
@@ -1491,7 +1652,7 @@ function renderFeed(items) {
   }
   for (const item of items) {
     const li = el("li");
-    const line = `${formatSessionDate(item.event_date)} · ${calendarKindLabel(item)} · ${item.title_en}`;
+    const line = calendarEventLine(item);
     if (item.symbol) {
       li.append(link(companyPath(item.symbol), `${line} · ${item.symbol}`));
     } else {
@@ -1542,24 +1703,18 @@ async function renderCalendar(view) {
     readJson("/api/v1/feed"),
   ]);
   setUpdated(status);
-  const layout = board("calendar-board");
+  const feedItems = feed.items || [];
   const calendarCard = card();
   calendarCard.append(el("h1", "", "Календар"));
   calendarCard.append(renderCalendarEvents(calendar.items || []));
+  if (!feedItems.length) {
+    view.append(calendarCard);
+    return;
+  }
+  const layout = board("calendar-board");
   layout.left.append(calendarCard);
-
-  const aboutCard = card("Про цей екран");
-  aboutCard.append(
-    el(
-      "p",
-      "muted",
-      "Ліворуч майбутні дати з уже збереженого календаря. Праворуч стрічка «що вийшло», якщо подія вже є в календарі.",
-    ),
-  );
-  layout.center.append(aboutCard);
-
   const feedCard = card("Що вийшло");
-  feedCard.append(renderFeed(feed.items || []));
+  feedCard.append(renderFeed(feedItems));
   layout.right.append(feedCard);
   view.append(layout.wrap);
 }

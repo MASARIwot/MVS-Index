@@ -14,7 +14,7 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert 'href="/demo/"' in html
     assert 'href="/demo/prices"' in html
     assert "Тайтли" in html
-    assert "Ціни" in html
+    assert "Аніме Індекс" in html
     assert "Новини" in html
     assert "Календар" in html
     assert "Обране" in html
@@ -43,10 +43,22 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "news-banner" in script
     assert "news-banner" in css
     assert "news-banner-dot" in script
-    assert "news-banner-shade" in css
+    assert "news-banner-pause" in script
+    assert "news-banner-counter" in script
+    assert 'pause("controls")' in script
+    assert 'pause("focus")' in script
+    assert 'banner.addEventListener("mouseenter", pause)' not in script
     assert "prefers-reduced-motion" in script
     assert "Наступна новина" in script
     assert "Попередня новина" in script
+    assert "Заголовки акцій" in script
+    assert 'readJson("/api/v1/index")' in script
+    assert 'readJson("/api/v1/index/history")' in script
+    assert "index-chart" in script
+    assert "Відкриває графік компанії" in script
+    assert "Демо, це не сигнал купувати." in script
+    assert "Прем’єра" in script
+    assert "Сайт дати не вигадує" in script
     assert "Назад" not in script
     assert "Далі" not in script
     assert "Пошук" in script
@@ -75,7 +87,7 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "title-board" in script
     assert "title-calendar" in css
     assert "Найближчі релізи" in script
-    assert "Збережених майбутніх дат ще немає." in script
+    assert "Майбутніх дат ще немає. Календар наповниться" in script
     assert "company-board" in script
     assert "ignasi_pattern_s.png" in css
     assert "#222262" in css
@@ -101,7 +113,7 @@ def test_public_pages_use_the_accepted_title_screens() -> None:
     assert 'href="/calendar"' in html
     assert 'href="/favorites"' in html
     assert "Тайтли" in html
-    assert "Ціни" in html
+    assert "Аніме Індекс" in html
     assert "Новини" in html
     assert "Календар" in html
     assert "Обране" in html
