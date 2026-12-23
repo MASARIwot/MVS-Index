@@ -38,7 +38,7 @@ def feed_company_payload(company: FeedCompany) -> dict[str, object]:
     }
 
 
-def feed_item_payload(item: FeedItem) -> dict[str, object]:
-    payload = calendar_event_payload(item.event)
+def feed_item_payload(item: FeedItem, poster_url: str | None = None) -> dict[str, object]:
+    payload = calendar_event_payload(item.event, poster_url=poster_url)
     payload["companies"] = [feed_company_payload(company) for company in item.companies]
     return payload

@@ -78,6 +78,27 @@ def test_payload_includes_related_ticker_and_title_when_known() -> None:
     assert payload["title_en"] == "Game launch"
     assert payload["symbol"] == "7974.T"
     assert payload["related_title"] == "Example Game"
+    assert payload["poster_url"] is None
+
+
+def test_payload_keeps_stored_poster_url_when_given() -> None:
+    payload = calendar_event_payload(
+        StoredCalendarEvent(
+            id=8,
+            event_date=date(2026, 12, 23),
+            kind=PREMIERE,
+            title_en="Season premiere",
+            title_uk="Season premiere",
+            title_id=4,
+            related_title="Season premiere",
+            related_title_uk="Season premiere",
+            ticker_id=None,
+            symbol=None,
+            poster_path="/posters/21.jpg",
+        ),
+        poster_url="/posters/21.jpg",
+    )
+    assert payload["poster_url"] == "/posters/21.jpg"
 
 
 def test_public_page_lists_calendar_without_invented_events() -> None:
@@ -97,6 +118,13 @@ def test_public_page_lists_calendar_without_invented_events() -> None:
     assert "Не вдалося отримати календар." in script
     assert "увесь календар" in script
     assert "title-calendar" in css
+    assert "release-card" in script
+    assert "release-card" in css
+    assert "release-poster-empty" in script
+    assert "formatReleaseDate" in script
+    assert "isStoredPosterPath(item.poster_url)" in script
+    assert "graphql.anilist.co" not in script
+    assert "s4.anilist.co" not in script
     nginx = (ROOT / "nginx/nginx.conf").read_text()
     assert "location ^~ /admin" in nginx
     assert "return 404;" in nginx

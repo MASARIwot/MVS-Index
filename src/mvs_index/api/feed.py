@@ -9,6 +9,8 @@ from typing import Any
 from fastapi import Depends, FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mvs_index.analysis.mentions import visible_poster_url
+from mvs_index.collection.posters import PosterLibrary
 from mvs_index.feed.payloads import feed_item_payload
 from mvs_index.feed.store import FeedStore
 
@@ -17,6 +19,7 @@ def register_feed_routes(
     app: FastAPI,
     *,
     db_session: Callable[..., Any],
+    posters: PosterLibrary,
 ) -> None:
     store = FeedStore()
 
@@ -25,5 +28,11 @@ def register_feed_routes(
         items = await store.list_items(session)
         return {
             "as_of": datetime.now(UTC).isoformat(),
-            "items": [feed_item_payload(item) for item in items],
+            "items": [
+                feed_item_payload(
+                    item,
+                    poster_url=visible_poster_url(item.event.poster_path, posters),
+                )
+                for item in items
+            ],
         }

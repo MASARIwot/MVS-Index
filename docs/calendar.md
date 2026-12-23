@@ -23,7 +23,7 @@ Create and edit events on the loopback admin after sign-in. Public `/admin` stay
 
 ## Public page
 
-`GET /api/v1/calendar` returns stored events ordered by date. The public calendar page lists each stored upcoming event next to its date. The title page at `/` shows the nearest stored upcoming events from that same list. An empty calendar is a valid empty state on both pages. The site does not invent dates, titles, or events.
+`GET /api/v1/calendar` returns stored events ordered by date. Each item includes `poster_url` only when the related title already has a stored poster file. The public calendar page lists each stored upcoming event as a compact card with the stored date, the kind, the title, and that poster. The title page at `/` shows the nearest stored upcoming events from that same list in the same card treatment. If no poster file exists, the card keeps a quiet empty poster slot. Opening either page does not fetch poster images from AniList. An empty calendar is a valid empty state on both pages. The site does not invent dates, titles, or events.
 
 ## Out of scope here
 

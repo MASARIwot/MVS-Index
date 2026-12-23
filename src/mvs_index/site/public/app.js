@@ -312,19 +312,6 @@ function calendarKindLabelUk(item) {
   return calendarKindLabel(item);
 }
 
-function calendarEventText(item) {
-  const title = item.title_uk || item.title_en || "";
-  const related = item.related_title_uk || item.related_title || "";
-  const parts = [formatSessionDate(item.event_date), calendarKindLabelUk(item), title];
-  if (related && related !== title) {
-    parts.push(related);
-  }
-  if (item.symbol) {
-    parts.push(item.symbol);
-  }
-  return parts.filter(Boolean).join(" · ");
-}
-
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) {
@@ -2030,15 +2017,103 @@ function nearestUpcomingItems(items, limit = HOME_CALENDAR_PREVIEW) {
   return upcomingItems(items).slice(0, limit);
 }
 
-function appendCalendarEvent(list, item) {
-  const li = el("li");
-  const text = calendarEventText(item);
-  if (item.symbol) {
-    li.append(link(companyPath(item.symbol), text));
-  } else {
-    li.append(document.createTextNode(text));
+function formatReleaseDate(value) {
+  if (!value) {
+    return "";
   }
-  list.append(li);
+  const parsed = new Date(`${value}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  return parsed
+    .toLocaleDateString("uk-UA", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    })
+    .replace(/\s*р\.$/u, "");
+}
+
+function calendarTitleName(item) {
+  const ukrainian = String(item.title_uk || "").trim();
+  const english = String(item.title_en || "").trim();
+  if (ukrainian && english && ukrainian !== english) {
+    return ukrainian;
+  }
+  return ukrainian || english;
+}
+
+function releasePoster(item, { eager = false } = {}) {
+  const title = calendarTitleName(item) || "Тайтл";
+  const posterUrl = isStoredPosterPath(item.poster_url) ? item.poster_url : "";
+  const frame = el("div", "release-poster");
+  if (posterUrl) {
+    const image = el("img");
+    image.src = posterUrl;
+    image.alt = title;
+    image.loading = eager ? "eager" : "lazy";
+    image.addEventListener("error", () => {
+      image.replaceWith(releasePosterEmpty(title));
+    });
+    frame.append(image);
+    return frame;
+  }
+  frame.append(releasePosterEmpty(title));
+  return frame;
+}
+
+function releasePosterEmpty(title) {
+  const box = el("div", "release-poster-empty");
+  box.setAttribute("aria-label", `${title}: немає постера`);
+  return box;
+}
+
+function renderReleaseCard(item, { showDate = true, eagerPoster = false } = {}) {
+  const title = calendarTitleName(item);
+  const kind = calendarKindLabelUk(item);
+  const cardNode = el("article", "release-card");
+  if (item.kind) {
+    cardNode.classList.add(`release-kind-${item.kind}`);
+  }
+  cardNode.append(releasePoster(item, { eager: eagerPoster }));
+
+  const body = el("div", "release-card-body");
+  if (showDate) {
+    const date = el("time", "release-date", formatReleaseDate(item.event_date));
+    if (item.event_date) {
+      date.dateTime = item.event_date;
+    }
+    body.append(date);
+  }
+  const kindBadge = el("span", "release-kind", kind);
+  const heading = el("h3", "release-title", title);
+  heading.title = title;
+  if (item.symbol) {
+    const titleLink = link(companyPath(item.symbol), title, "release-title-link");
+    titleLink.title = title;
+    heading.replaceChildren(titleLink);
+  }
+  body.append(kindBadge, heading);
+
+  const related = String(item.related_title_uk || item.related_title || "").trim();
+  if (related && related !== title) {
+    const relatedLine = el("p", "release-related", related);
+    relatedLine.title = related;
+    body.append(relatedLine);
+  }
+  cardNode.append(body);
+  return cardNode;
+}
+
+function renderReleaseList(items, className, { showDate = true, eagerPoster = false } = {}) {
+  const list = el("ul", className);
+  for (const item of items) {
+    const li = el("li");
+    li.append(renderReleaseCard(item, { showDate, eagerPoster }));
+    list.append(li);
+  }
+  return list;
 }
 
 function renderHomeCalendar(calendar, unavailable) {
@@ -2059,40 +2134,12 @@ function renderHomeCalendar(calendar, unavailable) {
     );
   } else {
     section.append(el("p", "title-calendar-lead", "Найближчі збережені дати з календаря."));
-    const list = el("ul", "stack title-calendar-list");
-    for (const item of upcoming) {
-      appendCalendarEvent(list, item);
-    }
-    section.append(list);
+    section.append(
+      renderReleaseList(upcoming, "release-list title-calendar-list", { eagerPoster: true }),
+    );
   }
   section.append(link(sitePath("/calendar"), "увесь календар"));
   return section;
-}
-
-function calendarTitleName(item) {
-  const ukrainian = String(item.title_uk || "").trim();
-  const english = String(item.title_en || "").trim();
-  if (ukrainian && english && ukrainian !== english) {
-    return ukrainian;
-  }
-  return ukrainian || english;
-}
-
-function calendarEventLine(item, { includeDate = true } = {}) {
-  const related = String(item.related_title_uk || item.related_title || "").trim();
-  const title = calendarTitleName(item);
-  const parts = [];
-  if (includeDate) {
-    parts.push(formatSessionDate(item.event_date));
-  }
-  parts.push(calendarKindLabelUk(item), title);
-  if (related && related !== title) {
-    parts.push(related);
-  }
-  if (item.symbol) {
-    parts.push(item.symbol);
-  }
-  return parts.filter(Boolean).join(" · ");
 }
 
 function renderCalendarEvents(items) {
@@ -2113,17 +2160,12 @@ function renderCalendarEvents(items) {
   for (const item of ordered) {
     if (item.event_date !== currentDate) {
       currentDate = item.event_date;
-      wrap.append(el("h3", "", formatSessionDate(currentDate)));
-      list = el("ul", "stack");
+      wrap.append(el("h3", "calendar-day", formatReleaseDate(currentDate)));
+      list = el("ul", "release-list calendar-day-list");
       wrap.append(list);
     }
     const li = el("li");
-    const text = calendarEventLine(item, { includeDate: false });
-    if (item.symbol) {
-      li.append(link(companyPath(item.symbol), text));
-    } else {
-      li.append(document.createTextNode(text));
-    }
+    li.append(renderReleaseCard(item, { showDate: false }));
     list.append(li);
   }
   return wrap;
@@ -2136,13 +2178,8 @@ function renderFeed(items) {
     return list;
   }
   for (const item of items) {
-    const li = el("li");
-    const line = calendarEventLine(item);
-    if (item.symbol) {
-      li.append(link(companyPath(item.symbol), `${line} · ${item.symbol}`));
-    } else {
-      li.append(document.createTextNode(line));
-    }
+    const li = el("li", "feed-release");
+    li.append(renderReleaseCard(item));
     list.append(li);
     for (const company of item.companies || []) {
       const companyLi = el("li");

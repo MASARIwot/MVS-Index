@@ -277,6 +277,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         require_admin_gateway=require_admin_gateway,
         require_session=require_session,
         require_csrf=require_csrf,
+        posters=posters,
     )
     register_company_routes(
         app,
@@ -286,7 +287,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         require_csrf=require_csrf,
     )
     register_favorite_routes(app, db_session=db_session)
-    register_feed_routes(app, db_session=db_session)
+    register_feed_routes(app, db_session=db_session, posters=posters)
 
     @app.get("/api/v1/admin/csrf")
     async def admin_csrf(

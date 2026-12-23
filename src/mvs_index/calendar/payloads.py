@@ -6,7 +6,10 @@ from mvs_index.calendar.kinds import kind_label
 from mvs_index.calendar.store import StoredCalendarEvent
 
 
-def calendar_event_payload(event: StoredCalendarEvent) -> dict[str, object]:
+def calendar_event_payload(
+    event: StoredCalendarEvent,
+    poster_url: str | None = None,
+) -> dict[str, object]:
     return {
         "id": event.id,
         "event_date": event.event_date.isoformat(),
@@ -18,4 +21,5 @@ def calendar_event_payload(event: StoredCalendarEvent) -> dict[str, object]:
         "related_title": event.related_title,
         "related_title_uk": event.related_title_uk,
         "symbol": event.symbol,
+        "poster_url": poster_url,
     }

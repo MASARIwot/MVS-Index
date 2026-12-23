@@ -105,6 +105,7 @@ def test_empty_feed_payload_invents_no_companies_or_prices() -> None:
     assert payload["title_en"] == "Season premiere"
     assert payload["symbol"] is None
     assert payload["companies"] == []
+    assert payload["poster_url"] is None
 
 
 def test_joined_feed_payload_keeps_stored_price_and_headline() -> None:

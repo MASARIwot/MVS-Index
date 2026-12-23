@@ -94,7 +94,9 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert 'readJson("/api/v1/feed")' in script
     assert "title-board" in script
     assert "title-calendar" in css
+    assert "release-card" in css
     assert "Найближчі релізи" in script
+    assert "renderReleaseCard" in script
     assert "Майбутніх дат ще немає. Календар наповниться" in script
     assert "company-board" in script
     assert "ignasi_pattern_s.png" in css
