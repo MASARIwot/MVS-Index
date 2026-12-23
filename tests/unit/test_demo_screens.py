@@ -27,6 +27,9 @@ def test_demo_screens_stay_separate_from_the_current_page() -> None:
     assert 'readJson("/api/v1/anime-news")' in script
     assert "graphql.anilist.co" in script
     assert "poster-grid" in css
+    assert "overflow-wrap: break-word" in css
+    assert "text-wrap: pretty" in css
+    assert "line-clamp: 4" in css
     assert "Немає постера" in script
     assert "Аніме-новини" in script
     assert "Не вдалося отримати аніме-новини." in script

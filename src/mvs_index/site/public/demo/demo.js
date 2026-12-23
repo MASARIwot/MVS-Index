@@ -778,7 +778,9 @@ function renderPosterCard(item) {
   } else {
     figure.append(posterPlaceholder(item.title));
   }
-  figure.append(el("figcaption", "", item.title));
+  const caption = el("figcaption", "", item.title);
+  caption.title = item.title;
+  figure.append(caption);
   return figure;
 }
 
