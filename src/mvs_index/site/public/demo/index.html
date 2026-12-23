@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MVS-Index demo</title>
+    <link rel="icon" href="/img/logo.png" />
+    <link rel="stylesheet" href="/vendor/uPlot.min.css" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/demo/" data-link>
+        <img src="/img/logo.png" alt="Melodic Voice Studio logo" />
+        <span>
+          MelodicVoiceStudio
+          <small>тепло та з любов’ю =)</small>
+        </span>
+      </a>
+      <nav class="desktop-nav" aria-label="Екрани">
+        <a href="/demo/" data-link data-nav="today">Тайтли</a>
+        <a href="/demo/prices" data-link data-nav="prices">Ціни</a>
+        <a href="/demo/news" data-link data-nav="news">Новини</a>
+        <a href="/demo/calendar" data-link data-nav="calendar">Календар</a>
+        <a href="/demo/favorites" data-link data-nav="favorites">Обране</a>
+      </nav>
+    </header>
+
+    <div class="status-bar">
+      <p id="disclaimer">Демо, це не фінансова порада.</p>
+      <p id="updated">Час оновлення: завантаження…</p>
+    </div>
+
+    <main id="view" tabindex="-1">
+      <p class="muted">Завантаження…</p>
+    </main>
+
+    <nav class="mobile-nav" aria-label="Екрани">
+      <a href="/demo/" data-link data-nav="today">Тайтли</a>
+      <a href="/demo/prices" data-link data-nav="prices">Ціни</a>
+      <a href="/demo/news" data-link data-nav="news">Новини</a>
+      <a href="/demo/calendar" data-link data-nav="calendar">Календар</a>
+      <a href="/demo/favorites" data-link data-nav="favorites">Обране</a>
+    </nav>
+
+    <script src="/vendor/uPlot.iife.min.js"></script>
+    <script src="/favorites.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

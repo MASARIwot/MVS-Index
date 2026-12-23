@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mvs_index.analysis.anime_news import latest_anime_news_payloads
 from mvs_index.analysis.headlines import latest_news_payloads
 from mvs_index.analysis.history import index_history_payload, price_history_payload
 from mvs_index.analysis.journal import DISCLAIMER
@@ -202,6 +203,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "as_of": datetime.now(UTC).isoformat(),
             "items": await latest_news_payloads(session),
+        }
+
+    @app.get("/api/v1/anime-news")
+    async def list_anime_news(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        return {
+            "as_of": datetime.now(UTC).isoformat(),
+            "items": await latest_anime_news_payloads(session),
         }
 
     @app.get("/api/v1/mentions")

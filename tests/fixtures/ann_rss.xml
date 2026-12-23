@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>Anime News Network</title>
+    <link>https://www.animenewsnetwork.com/</link>
+    <item>
+      <title>The Worst Anime of Fall 2026</title>
+      <link>https://www.animenewsnetwork.com/seasonal/2026/fall/.244125</link>
+      <pubDate>Wed, 23 Dec 2026 09:00:00 -0500</pubDate>
+    </item>
+    <item>
+      <title>The Worst Anime of Fall 2026</title>
+      <link>https://www.animenewsnetwork.com/seasonal/2026/fall/.244125</link>
+      <pubDate>Wed, 23 Dec 2026 09:00:00 -0500</pubDate>
+    </item>
+    <item>
+      <title>Nia Liston: The Merciless Maiden ‒ Episode 12</title>
+      <link>https://www.animenewsnetwork.com/review/nia-liston-the-merciless-maiden/episode-12/.245146</link>
+      <pubDate>Wed, 23 Dec 2026 08:30:00 -0500</pubDate>
+    </item>
+    <item>
+      <title>Missing date is skipped</title>
+      <link>https://www.animenewsnetwork.com/news/missing-date</link>
+    </item>
+    <item>
+      <title>Unsafe scheme is skipped</title>
+      <link>javascript:alert(1)</link>
+      <pubDate>Wed, 23 Dec 2026 07:00:00 -0500</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -18,7 +18,7 @@ After sign-in, the loopback admin can add a title or studio and map either one t
 
 ## Public page
 
-`GET /api/v1/companies` returns one card per stored ticker. `GET /api/v1/companies/{symbol}` returns that ticker's card, or 404 when the ticker is unknown. The public page lists each card in the current MelodicVoiceStudio layout.
+`GET /api/v1/companies` returns one card per stored ticker. `GET /api/v1/companies/{symbol}` returns that ticker's card, or 404 when the ticker is unknown. The public prices page opens that card at `/companies/{symbol}`.
 
 ## Out of scope here
 

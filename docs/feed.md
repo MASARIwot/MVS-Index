@@ -15,7 +15,7 @@ An empty calendar is valid. The feed then stays empty. Seed data does not invent
 
 ## Public page
 
-`GET /api/v1/feed` returns stored events newest first. The public page lists each event next to the mapped company price and that day’s headlines, in the current MelodicVoiceStudio layout.
+`GET /api/v1/feed` returns stored events newest first. The public calendar page lists each event next to the mapped company price and that day’s headlines.
 
 ## Out of scope here
 

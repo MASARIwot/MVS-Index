@@ -18,6 +18,7 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     prices = await api_client.get("/api/v1/prices")
     fx = await api_client.get("/api/v1/fx")
     news = await api_client.get("/api/v1/news")
+    anime_news = await api_client.get("/api/v1/anime-news")
     mentions = await api_client.get("/api/v1/mentions")
     facts = await api_client.get("/api/v1/facts")
     trends = await api_client.get("/api/v1/trends")
@@ -31,6 +32,7 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     index_history = await api_client.get("/api/v1/index/history")
     digest = await api_client.get("/api/v1/digest")
     news_items = news.json()["items"]
+    anime_news_items = anime_news.json()["items"]
     assert status.status_code == 200
     assert "as_of" in status.json()
     assert tickers.status_code == 200
@@ -49,6 +51,15 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     assert isinstance(news_items, list)
     if news_items:
         assert "sentiment_score" in news_items[0]
+    assert anime_news.status_code == 200
+    assert isinstance(anime_news_items, list)
+    if anime_news_items:
+        assert "headline" in anime_news_items[0]
+        assert "url" in anime_news_items[0]
+        assert "source" in anime_news_items[0]
+        assert "published_at" in anime_news_items[0]
+        assert "image_url" in anime_news_items[0]
+        assert "symbol" not in anime_news_items[0]
     assert mentions.status_code == 200
     assert isinstance(mentions.json()["items"], list)
     assert facts.status_code == 200

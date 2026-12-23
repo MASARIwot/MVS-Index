@@ -10,15 +10,15 @@ The walking skeleton starts nginx, the FastAPI `api`, and the `worker`. Producti
 |---|---|
 | `nginx` | Serves the public static site and proxies `/api/` to FastAPI. Admin is bound to `127.0.0.1` only. |
 | `api` | Reads stored data and accepts admin login. Does not collect prices or call a model. |
-| `worker` | Collects daily prices, dated FX rates, current Yahoo headlines, and daily AniList and Steam snapshots, scores stored headlines when an OpenAI key is set, then stores facts, trends, the demo journal, the daily digest, and a heartbeat. |
+| `worker` | Collects daily prices, dated FX rates, current Yahoo headlines, current Anime News Network headlines, and daily AniList and Steam snapshots, scores stored headlines when an OpenAI key is set, then stores facts, trends, the demo journal, the daily digest, and a heartbeat. |
 
 Postgres is not a second production process. See [docs/database.md](docs/database.md) for the one-time database and role create step.
 
-The public page reads stored prices, FX, news, facts, trends, the demo forecast, the calendar, company cards, favorites, the what-came-out feed, and mentions. It charts stored index values and stored ticker closes from `GET /api/v1/index/history` and `GET /api/v1/prices/history`. The page refreshes from those public routes on an interval. Opening the page does not call a model.
+The public home at `/` is the anime title page. It reads stored anime titles, stored Anime News Network headlines, and stored title trends. Search looks through those stored titles and headlines. Stock news, prices, the calendar, and favorites stay on `/news`, `/prices`, `/calendar`, and `/favorites`. A ticker opens `/companies/{symbol}` with stored closes from `GET /api/v1/prices/history`. The accepted screen demo remains at `/demo/`. Opening a page does not call a model.
 
 Admin login, cookie flags, CSRF, and the rate limit are described in [docs/admin.md](docs/admin.md). Until DNS and HTTPS exist, open admin only through an SSH tunnel. The public IP serves the public site and the public API.
 
-Image publish and the OVH test deploy are described in [docs/deploy.md](docs/deploy.md). Daily prices, dated FX rates, ticker news, and mention snapshots are described in [docs/collection.md](docs/collection.md). Headline sentiment is described in [docs/sentiment.md](docs/sentiment.md). Facts, trends, and the demo journal are described in [docs/analysis.md](docs/analysis.md). The fan calendar is described in [docs/calendar.md](docs/calendar.md). The “what came out” feed is described in [docs/feed.md](docs/feed.md). Company cards are described in [docs/companies.md](docs/companies.md). Favorites are described in [docs/favorites.md](docs/favorites.md). The Yuko read routes are described in [docs/telegram.md](docs/telegram.md).
+Image publish and the OVH test deploy are described in [docs/deploy.md](docs/deploy.md). Daily prices, dated FX rates, ticker news, anime news, and mention snapshots are described in [docs/collection.md](docs/collection.md). Headline sentiment is described in [docs/sentiment.md](docs/sentiment.md). Facts, trends, and the demo journal are described in [docs/analysis.md](docs/analysis.md). The fan calendar is described in [docs/calendar.md](docs/calendar.md). The “what came out” feed is described in [docs/feed.md](docs/feed.md). Company cards are described in [docs/companies.md](docs/companies.md). Favorites are described in [docs/favorites.md](docs/favorites.md). The Yuko read routes are described in [docs/telegram.md](docs/telegram.md).
 
 ## Local run
 
@@ -32,6 +32,7 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 ```
 
 - Public site: http://127.0.0.1:8088
+- Screen demo: http://127.0.0.1:8088/demo/
 - Admin (loopback): http://127.0.0.1:8080
 - API health: http://127.0.0.1:8088/healthz
 
@@ -58,7 +59,7 @@ On `main`, GitHub Actions publishes `ghcr.io/masariwot/mvs-index-api` and `ghcr.
 
 ## Layout
 
-- `src/mvs_index/collection` — daily prices, dated FX rates, current Yahoo headlines, and daily AniList and Steam snapshots
+- `src/mvs_index/collection` — daily prices, dated FX rates, current Yahoo headlines, current Anime News Network headlines, and daily AniList and Steam snapshots
 - `src/mvs_index/analysis` — index, FX by date, trading day, headline sentiment, facts, trends, demo trend, daily digest
 - `src/mvs_index/calendar` — admin-owned fan calendar events
 - `src/mvs_index/feed` — public what-came-out rows from stored calendar events, mapped prices, and that day’s headlines

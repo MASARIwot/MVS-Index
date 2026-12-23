@@ -1,4 +1,6 @@
 from mvs_index.collection.anilist import AniListChartProvider
+from mvs_index.collection.anime_news import AnimeNewsCollector
+from mvs_index.collection.ann_news import AnimeNewsNetworkProvider
 from mvs_index.collection.clock import Clock, SystemClock
 from mvs_index.collection.fallback import FallbackPriceProvider
 from mvs_index.collection.frankfurter import FrankfurterUsdJpyProvider
@@ -17,7 +19,7 @@ from mvs_index.settings import Settings
 
 
 def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Collector]:
-    """Wire live price, FX, news, AniList, and Steam providers."""
+    """Wire live price, FX, news, anime news, AniList, and Steam providers."""
     resolved_clock = clock or SystemClock()
     fetcher = HttpxTextFetcher()
     prices = FallbackPriceProvider(
@@ -33,6 +35,7 @@ def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Coll
             backfill_days=settings.price_backfill_days,
         ),
         NewsCollector(YahooNewsProvider()),
+        AnimeNewsCollector(AnimeNewsNetworkProvider(fetcher), fetcher),
         AniListCollector(AniListChartProvider(fetcher), resolved_clock),
         SteamCollector(SteamCurrentPlayersProvider(fetcher), resolved_clock),
     ]

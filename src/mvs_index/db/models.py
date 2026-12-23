@@ -142,6 +142,18 @@ class NewsItem(Base):
     sentiment_scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class AnimeNewsItem(Base):
+    __tablename__ = "anime_news_items"
+    __table_args__ = (UniqueConstraint("url", name="anime_news_items_url_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    headline: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(String(120), nullable=False)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    image_url: Mapped[str | None] = mapped_column(Text)
+
+
 class SentimentScore(Base):
     __tablename__ = "sentiment_scores"
     __table_args__ = (UniqueConstraint("ticker_id", "session_date"),)

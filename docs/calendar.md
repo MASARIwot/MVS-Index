@@ -17,7 +17,7 @@ Create and edit events on the loopback admin after sign-in. Public `/admin` stay
 
 ## Public page
 
-`GET /api/v1/calendar` returns stored events ordered by date. The public page lists each event next to its date in the current MelodicVoiceStudio layout.
+`GET /api/v1/calendar` returns stored events ordered by date. The public calendar page lists each stored event next to its date.
 
 ## Out of scope here
 

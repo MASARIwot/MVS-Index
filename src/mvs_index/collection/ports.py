@@ -42,6 +42,17 @@ class NewsHeadline:
 
 
 @dataclass(frozen=True)
+class AnimeNewsHeadline:
+    """One current anime headline. History is not reconstructed from this record."""
+
+    url: str
+    headline: str
+    source: str
+    published_at: datetime
+    image_url: str | None = None
+
+
+@dataclass(frozen=True)
 class AniListMedia:
     """Current AniList trending and popularity. Daily trend history is omitted."""
 
@@ -77,6 +88,15 @@ class NewsProvider(Protocol):
 
     async def headlines(self, symbol: str) -> list[NewsHeadline]:
         """Return the headlines Yahoo currently lists for `symbol`."""
+
+
+class AnimeNewsProvider(Protocol):
+    """Current anime headlines. Callers must not ask for a historical range."""
+
+    name: str
+
+    async def headlines(self) -> list[AnimeNewsHeadline]:
+        """Return the headlines the anime news feed currently lists."""
 
 
 class TextFetcher(Protocol):

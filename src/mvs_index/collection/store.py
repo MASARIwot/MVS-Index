@@ -7,8 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mvs_index.collection.ports import DailyBar, NewsHeadline, PublishedFxRate
+from mvs_index.collection.ports import AnimeNewsHeadline, DailyBar, NewsHeadline, PublishedFxRate
 from mvs_index.db.models import (
+    AnimeNewsItem,
     DailyPrice,
     FxRate,
     MentionSnapshot,
@@ -80,6 +81,41 @@ async def insert_news_item(session: AsyncSession, ticker_id: int, item: NewsHead
     )
     result = await session.execute(statement)
     return result.scalar_one_or_none() is not None
+
+
+async def stored_anime_news_images(session: AsyncSession) -> dict[str, str]:
+    rows = (
+        await session.execute(
+            select(AnimeNewsItem.url, AnimeNewsItem.image_url).where(
+                AnimeNewsItem.image_url.is_not(None)
+            )
+        )
+    ).all()
+    return {url: image_url for url, image_url in rows if image_url}
+
+
+async def upsert_anime_news_item(session: AsyncSession, item: AnimeNewsHeadline) -> bool:
+    """Insert one anime headline. The same link is stored once. A later image can fill in."""
+    statement = (
+        insert(AnimeNewsItem)
+        .values(
+            url=item.url,
+            headline=item.headline,
+            source=item.source,
+            published_at=item.published_at,
+            image_url=item.image_url,
+        )
+        .on_conflict_do_nothing(constraint="anime_news_items_url_key")
+        .returning(AnimeNewsItem.id)
+    )
+    result = await session.execute(statement)
+    inserted = result.scalar_one_or_none() is not None
+    if inserted or not item.image_url:
+        return inserted
+    existing = await session.scalar(select(AnimeNewsItem).where(AnimeNewsItem.url == item.url))
+    if existing is not None and not existing.image_url:
+        existing.image_url = item.image_url
+    return False
 
 
 async def last_price_date(session: AsyncSession, ticker_id: int) -> date | None:

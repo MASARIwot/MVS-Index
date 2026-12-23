@@ -83,9 +83,9 @@ def test_payload_includes_related_ticker_and_title_when_known() -> None:
 def test_public_page_lists_calendar_without_invented_events() -> None:
     html = (ROOT / "src/mvs_index/site/public/index.html").read_text()
     script = (ROOT / "src/mvs_index/site/public/app.js").read_text()
-    assert 'id="calendar"' in html
-    assert 'fetch("/api/v1/calendar")' in script
-    assert "No calendar events yet." in script
+    assert 'href="/calendar"' in html
+    assert 'readJson("/api/v1/calendar")' in script
+    assert "Майбутніх дат ще немає." in script
     nginx = (ROOT / "nginx/nginx.conf").read_text()
     assert "location ^~ /admin" in nginx
     assert "return 404;" in nginx

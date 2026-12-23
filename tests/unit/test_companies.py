@@ -67,9 +67,9 @@ def test_public_page_lists_company_cards_without_invented_titles() -> None:
     html = (ROOT / "src/mvs_index/site/public/index.html").read_text()
     script = (ROOT / "src/mvs_index/site/public/app.js").read_text()
     admin = (ROOT / "src/mvs_index/site/admin/index.html").read_text()
-    assert 'id="companies"' in html
-    assert 'fetch("/api/v1/companies")' in script
-    assert "No linked titles or studios." in script
+    assert 'href="/prices"' in html
+    assert "readJson(`/api/v1/companies/${encodeURIComponent(symbol)}`" in script
+    assert "Прив’язаних тайтлів і студій ще немає." in script
     assert 'id="company-panel"' in admin
     nginx = (ROOT / "nginx/nginx.conf").read_text()
     assert "location ^~ /admin" in nginx

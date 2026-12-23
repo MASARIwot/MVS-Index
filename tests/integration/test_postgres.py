@@ -43,6 +43,7 @@ async def test_app_role_connects_to_mvs_index_database() -> None:
     assert "title_tickers" in tables
     assert "studio_tickers" in tables
     assert "news_items" in tables
+    assert "anime_news_items" in tables
     assert "ticker_facts" in tables
     assert "mention_trends" in tables
     assert "demo_trend_calls" in tables
