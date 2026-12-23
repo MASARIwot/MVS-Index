@@ -1,0 +1,141 @@
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from mvs_index.collection.errors import ProviderError
+from mvs_index.collection.ports import AniListMedia, JsonPoster
+
+ANILIST_URL = "https://graphql.anilist.co"
+# One AniList page is enough for a daily snapshot. Do not page a large catalog.
+CHART_PAGE_SIZE = 10
+TRENDING_SORT = "TRENDING_DESC"
+POPULARITY_SORT = "POPULARITY_DESC"
+ALLOWED_SORTS = frozenset({TRENDING_SORT, POPULARITY_SORT})
+
+# Current Media fields only. The historical `trends` connection is omitted on purpose.
+CHART_QUERY = """
+query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
+  Page(page: $page, perPage: $perPage) {
+    media(type: ANIME, sort: $sort, isAdult: false) {
+      id
+      title { romaji english }
+      trending
+      popularity
+    }
+  }
+}
+"""
+
+IDS_QUERY = """
+query ($ids: [Int], $perPage: Int) {
+  Page(page: 1, perPage: $perPage) {
+    media(id_in: $ids, type: ANIME) {
+      id
+      title { romaji english }
+      trending
+      popularity
+    }
+  }
+}
+"""
+
+
+def _text(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
+def _non_negative_int(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    if value < 0:
+        return None
+    return value
+
+
+def parse_anilist_media(row: Any) -> AniListMedia | None:
+    if not isinstance(row, dict):
+        return None
+    media_id = row.get("id")
+    if isinstance(media_id, bool) or not isinstance(media_id, int) or media_id <= 0:
+        return None
+    title = row.get("title") if isinstance(row.get("title"), dict) else {}
+    english = _text(title.get("english"))
+    romaji = _text(title.get("romaji"))
+    name = english or romaji
+    if name is None:
+        return None
+    trending = _non_negative_int(row.get("trending"))
+    popularity = _non_negative_int(row.get("popularity"))
+    if trending is None or popularity is None:
+        return None
+    return AniListMedia(
+        media_id=media_id,
+        name_en=name[:200],
+        name_romaji=(romaji or name)[:200],
+        trending=trending,
+        popularity=popularity,
+    )
+
+
+def media_from_payload(payload: str) -> list[AniListMedia]:
+    try:
+        body = json.loads(payload)
+    except json.JSONDecodeError as exc:
+        raise ProviderError("anilist returned invalid JSON") from exc
+    if not isinstance(body, dict):
+        raise ProviderError("anilist returned an unusable payload")
+    if body.get("errors"):
+        raise ProviderError("anilist returned GraphQL errors")
+    data = body.get("data")
+    page = data.get("Page") if isinstance(data, dict) else None
+    rows = page.get("media") if isinstance(page, dict) else None
+    if not isinstance(rows, list):
+        raise ProviderError("anilist returned no media page")
+    media: list[AniListMedia] = []
+    seen: set[int] = set()
+    for row in rows:
+        item = parse_anilist_media(row)
+        if item is None or item.media_id in seen:
+            continue
+        seen.add(item.media_id)
+        media.append(item)
+    return media
+
+
+class AniListChartProvider:
+    """Current AniList trending and popularity pages. Does not request trend history."""
+
+    name = "anilist"
+
+    def __init__(self, poster: JsonPoster, url: str = ANILIST_URL) -> None:
+        self._poster = poster
+        self._url = url
+
+    async def chart(self, sort: str) -> list[AniListMedia]:
+        if sort not in ALLOWED_SORTS:
+            raise ProviderError(f"unsupported AniList sort {sort}")
+        payload = await self._poster.post_json(
+            self._url,
+            {
+                "query": CHART_QUERY,
+                "variables": {"page": 1, "perPage": CHART_PAGE_SIZE, "sort": [sort]},
+            },
+        )
+        return media_from_payload(payload)
+
+    async def media_by_ids(self, media_ids: list[int]) -> list[AniListMedia]:
+        unique_ids = list(dict.fromkeys(media_id for media_id in media_ids if media_id > 0))
+        if not unique_ids:
+            return []
+        payload = await self._poster.post_json(
+            self._url,
+            {
+                "query": IDS_QUERY,
+                "variables": {"ids": unique_ids, "perPage": min(len(unique_ids), 50)},
+            },
+        )
+        return media_from_payload(payload)

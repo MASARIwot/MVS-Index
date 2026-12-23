@@ -12,12 +12,13 @@ async def test_healthz(api_client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
-async def test_public_status_tickers_prices_fx_and_news(api_client: AsyncClient) -> None:
+async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: AsyncClient) -> None:
     status = await api_client.get("/api/v1/status")
     tickers = await api_client.get("/api/v1/tickers")
     prices = await api_client.get("/api/v1/prices")
     fx = await api_client.get("/api/v1/fx")
     news = await api_client.get("/api/v1/news")
+    mentions = await api_client.get("/api/v1/mentions")
     assert status.status_code == 200
     assert "as_of" in status.json()
     assert tickers.status_code == 200
@@ -29,6 +30,8 @@ async def test_public_status_tickers_prices_fx_and_news(api_client: AsyncClient)
     assert "usd_uah" in fx.json()
     assert news.status_code == 200
     assert isinstance(news.json()["items"], list)
+    assert mentions.status_code == 200
+    assert isinstance(mentions.json()["items"], list)
 
 
 @pytest.mark.asyncio

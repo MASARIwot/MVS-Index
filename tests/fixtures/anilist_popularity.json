@@ -1,0 +1,20 @@
+{
+  "data": {
+    "Page": {
+      "media": [
+        {
+          "id": 16498,
+          "title": {"romaji": "Shingeki no Kyojin", "english": "Attack on Titan"},
+          "trending": 97,
+          "popularity": 801221
+        },
+        {
+          "id": 1535,
+          "title": {"romaji": "Death Note", "english": "Death Note"},
+          "trending": 41,
+          "popularity": 790002
+        }
+      ]
+    }
+  }
+}

@@ -195,13 +195,15 @@ main > section > article > .info h1 {
 }
 
 #tickers,
-#news {
+#news,
+#mentions {
   list-style: none;
   margin: 0.5rem 0 0;
   padding: 0;
 }
 #tickers li,
-#news li {
+#news li,
+#mentions li {
   border-top: 1px solid #eeeeee;
   padding: 0.5rem 0;
   color: #424242;

@@ -8,7 +8,15 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.collection.ports import DailyBar, NewsHeadline, PublishedFxRate
-from mvs_index.db.models import DailyPrice, FxRate, NewsItem, Ticker
+from mvs_index.db.models import (
+    DailyPrice,
+    FxRate,
+    MentionSnapshot,
+    NewsItem,
+    Ticker,
+    Title,
+    TitleTicker,
+)
 
 
 async def upsert_daily_bar(session: AsyncSession, ticker_id: int, bar: DailyBar) -> None:
@@ -106,3 +114,61 @@ async def fx_series(session: AsyncSession, base: str, quote: str) -> dict[date, 
 async def active_tickers(session: AsyncSession) -> list[Ticker]:
     result = await session.execute(select(Ticker).where(Ticker.active.is_(True)).order_by(Ticker.symbol))
     return list(result.scalars().all())
+
+
+async def titles_with_external_id(session: AsyncSession, kind: str) -> list[Title]:
+    result = await session.execute(
+        select(Title)
+        .where(Title.kind == kind, Title.external_id.is_not(None))
+        .order_by(Title.id)
+    )
+    return list(result.scalars().all())
+
+
+async def mapped_titles(session: AsyncSession, kind: str) -> list[Title]:
+    """Titles an admin linked to a ticker. Mapping is not inferred from a public API."""
+    result = await session.execute(
+        select(Title)
+        .join(TitleTicker, TitleTicker.title_id == Title.id)
+        .where(Title.kind == kind, Title.external_id.is_not(None))
+        .order_by(Title.id)
+    )
+    return list(result.scalars().unique().all())
+
+
+async def get_or_create_title(
+    session: AsyncSession,
+    kind: str,
+    external_id: str,
+    name_en: str,
+    name_uk: str,
+) -> Title:
+    existing = await session.scalar(
+        select(Title).where(Title.kind == kind, Title.external_id == external_id)
+    )
+    if existing is not None:
+        return existing
+    title = Title(kind=kind, name_en=name_en, name_uk=name_uk, external_id=external_id)
+    session.add(title)
+    await session.flush()
+    return title
+
+
+async def upsert_mention_snapshot(
+    session: AsyncSession,
+    title_id: int,
+    snapshot_date: date,
+    source: str,
+    value: Decimal,
+) -> None:
+    statement = insert(MentionSnapshot).values(
+        title_id=title_id,
+        snapshot_date=snapshot_date,
+        source=source,
+        value=value,
+    )
+    statement = statement.on_conflict_do_update(
+        constraint="mention_snapshots_title_id_snapshot_date_source_key",
+        set_={"value": statement.excluded.value},
+    )
+    await session.execute(statement)

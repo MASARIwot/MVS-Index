@@ -1,1 +1,1 @@
-"""Data collection: daily prices, dated FX rates, and current Yahoo headlines."""
+"""Data collection: prices, FX, headlines, and daily AniList and Steam snapshots."""

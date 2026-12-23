@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from mvs_index.collection.errors import ProviderError
-from mvs_index.collection.ports import DailyBar, NewsHeadline, PublishedFxRate
+from mvs_index.collection.ports import AniListMedia, DailyBar, NewsHeadline, PublishedFxRate
 
 
 class FakeFetcher:
@@ -53,6 +53,68 @@ class FakeNewsProvider:
         return list(self._headlines.get(symbol, []))
 
 
+class FakePoster:
+    def __init__(self, bodies: dict[str, str]) -> None:
+        self.bodies = bodies
+        self.calls: list[tuple[str, dict[str, object]]] = []
+
+    async def post_json(self, url: str, payload: dict[str, object]) -> str:
+        self.calls.append((url, payload))
+        variables = payload.get("variables")
+        sort = None
+        if isinstance(variables, dict):
+            raw_sort = variables.get("sort")
+            if isinstance(raw_sort, list) and raw_sort:
+                sort = str(raw_sort[0])
+            if variables.get("ids") is not None:
+                sort = "ids"
+        key = sort or url
+        if key in self.bodies:
+            return self.bodies[key]
+        raise ProviderError(f"no fixture for {key}")
+
+
+class FakeAniListProvider:
+    def __init__(
+        self,
+        charts: dict[str, list[AniListMedia]],
+        by_id: dict[int, AniListMedia] | None = None,
+        fail: bool = False,
+    ) -> None:
+        self.name = "anilist"
+        self._charts = charts
+        self._by_id = by_id or {}
+        self._fail = fail
+        self.chart_calls: list[str] = []
+        self.id_calls: list[list[int]] = []
+
+    async def chart(self, sort: str) -> list[AniListMedia]:
+        self.chart_calls.append(sort)
+        if self._fail:
+            raise ProviderError("anilist failed")
+        return list(self._charts.get(sort, []))
+
+    async def media_by_ids(self, media_ids: list[int]) -> list[AniListMedia]:
+        self.id_calls.append(list(media_ids))
+        if self._fail:
+            raise ProviderError("anilist failed")
+        return [self._by_id[media_id] for media_id in media_ids if media_id in self._by_id]
+
+
+class FakeSteamProvider:
+    def __init__(self, counts: dict[str, int], fail: bool = False) -> None:
+        self.name = "steam"
+        self._counts = counts
+        self._fail = fail
+        self.calls: list[str] = []
+
+    async def current_players(self, app_id: str) -> int:
+        self.calls.append(app_id)
+        if self._fail or app_id not in self._counts:
+            raise ProviderError(f"steam failed for {app_id}")
+        return self._counts[app_id]
+
+
 class FakeFxProvider:
     def __init__(self, name: str, rows: list[PublishedFxRate], fail: bool = False) -> None:
         self.name = name
@@ -72,6 +134,21 @@ def bar(day: date, close: str) -> DailyBar:
 
 def fx(quote: str, day: date, rate: str, source: str) -> PublishedFxRate:
     return PublishedFxRate("USD", quote, day, Decimal(rate), source)
+
+
+def anilist_media(
+    media_id: int,
+    name: str,
+    trending: int,
+    popularity: int,
+) -> AniListMedia:
+    return AniListMedia(
+        media_id=media_id,
+        name_en=name,
+        name_romaji=name,
+        trending=trending,
+        popularity=popularity,
+    )
 
 
 def headline(
