@@ -6,6 +6,14 @@ const calendarForm = document.getElementById("calendar-form");
 const calendarMessage = document.getElementById("calendar-message");
 const calendarList = document.getElementById("calendar-list");
 const cancelEdit = document.getElementById("calendar-cancel");
+const companyPanel = document.getElementById("company-panel");
+const companyMessage = document.getElementById("company-message");
+const titleForm = document.getElementById("title-form");
+const studioForm = document.getElementById("studio-form");
+const titleMapForm = document.getElementById("title-map-form");
+const studioMapForm = document.getElementById("studio-map-form");
+const titleLinkList = document.getElementById("title-link-list");
+const studioLinkList = document.getElementById("studio-link-list");
 
 async function csrfToken() {
   const response = await fetch("/api/v1/admin/csrf", { credentials: "same-origin" });
@@ -22,12 +30,12 @@ function resetCalendarForm() {
   cancelEdit.hidden = true;
 }
 
-function fillSelect(select, items, valueOf, labelOf) {
+function fillSelect(select, items, valueOf, labelOf, emptyLabel) {
   const current = select.value;
   select.replaceChildren();
   const empty = document.createElement("option");
   empty.value = "";
-  empty.textContent = "None";
+  empty.textContent = emptyLabel || "None";
   select.append(empty);
   for (const item of items) {
     const option = document.createElement("option");
@@ -95,19 +103,125 @@ async function loadCalendar() {
   renderCalendarEvents(events.items || []);
 }
 
+function renderLinks(listEl, items, emptyText, labelOf, unmapPath) {
+  listEl.replaceChildren();
+  if (items.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = emptyText;
+    listEl.append(li);
+    return;
+  }
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.textContent = `${labelOf(item)} `;
+    const unmap = document.createElement("button");
+    unmap.type = "button";
+    unmap.textContent = "Unmap";
+    unmap.addEventListener("click", async () => {
+      companyMessage.textContent = "";
+      try {
+        const token = await csrfToken();
+        const response = await fetch(`${unmapPath}/${item.id}`, {
+          method: "DELETE",
+          credentials: "same-origin",
+          headers: { "X-CSRF-Token": token },
+        });
+        if (!response.ok) {
+          companyMessage.textContent = "Could not unmap.";
+          return;
+        }
+        await loadCompanies();
+        companyMessage.textContent = "Unmapped.";
+      } catch (_error) {
+        companyMessage.textContent = "Admin is unavailable.";
+      }
+    });
+    li.append(unmap);
+    listEl.append(li);
+  }
+}
+
+async function loadCompanies() {
+  const response = await fetch("/api/v1/admin/companies", { credentials: "same-origin" });
+  if (!response.ok) {
+    throw new Error("companies");
+  }
+  const body = await response.json();
+  fillSelect(
+    document.getElementById("map-title-id"),
+    body.titles || [],
+    (item) => String(item.id),
+    (item) => `${item.name_en} · ${item.kind}`,
+    "Select a title",
+  );
+  fillSelect(
+    document.getElementById("map-studio-id"),
+    body.studios || [],
+    (item) => String(item.id),
+    (item) => item.name_en,
+    "Select a studio",
+  );
+  fillSelect(
+    document.getElementById("map-title-symbol"),
+    body.tickers || [],
+    (item) => item.symbol,
+    (item) => `${item.symbol} · ${item.name_en}`,
+    "Select a ticker",
+  );
+  fillSelect(
+    document.getElementById("map-studio-symbol"),
+    body.tickers || [],
+    (item) => item.symbol,
+    (item) => `${item.symbol} · ${item.name_en}`,
+    "Select a ticker",
+  );
+  renderLinks(
+    titleLinkList,
+    body.title_links || [],
+    "No title mappings yet.",
+    (item) => `${item.symbol} · ${item.name_en} · ${item.kind}`,
+    "/api/v1/admin/title-tickers",
+  );
+  renderLinks(
+    studioLinkList,
+    body.studio_links || [],
+    "No studio mappings yet.",
+    (item) => `${item.symbol} · ${item.name_en}`,
+    "/api/v1/admin/studio-tickers",
+  );
+}
+
+async function postAdmin(path, payload) {
+  const token = await csrfToken();
+  return fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Token": token,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
 async function refreshSession() {
   const response = await fetch("/api/v1/admin/me", { credentials: "same-origin" });
   const signedIn = response.ok;
   form.hidden = signedIn;
   logoutButton.hidden = !signedIn;
   calendarPanel.hidden = !signedIn;
+  companyPanel.hidden = !signedIn;
   messageEl.textContent = signedIn ? "Signed in." : "";
   if (signedIn) {
     await loadCalendar();
+    await loadCompanies();
   } else {
     resetCalendarForm();
     calendarList.replaceChildren();
     calendarMessage.textContent = "";
+    titleLinkList.replaceChildren();
+    studioLinkList.replaceChildren();
+    companyMessage.textContent = "";
   }
 }
 
@@ -192,6 +306,90 @@ calendarForm.addEventListener("submit", async (event) => {
 cancelEdit.addEventListener("click", () => {
   resetCalendarForm();
   calendarMessage.textContent = "";
+});
+
+titleForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  companyMessage.textContent = "";
+  try {
+    const response = await postAdmin("/api/v1/admin/titles", {
+      kind: document.getElementById("title-kind").value,
+      name_en: document.getElementById("catalog-title-en").value,
+      name_uk: document.getElementById("catalog-title-uk").value || null,
+      external_id: document.getElementById("catalog-title-external").value || null,
+    });
+    if (!response.ok) {
+      companyMessage.textContent = "Could not save the title.";
+      return;
+    }
+    titleForm.reset();
+    await loadCompanies();
+    companyMessage.textContent = "Title saved.";
+  } catch (_error) {
+    companyMessage.textContent = "Admin is unavailable.";
+  }
+});
+
+studioForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  companyMessage.textContent = "";
+  try {
+    const response = await postAdmin("/api/v1/admin/studios", {
+      name_en: document.getElementById("studio-en").value,
+      name_uk: document.getElementById("studio-uk").value || null,
+    });
+    if (!response.ok) {
+      companyMessage.textContent = "Could not save the studio.";
+      return;
+    }
+    studioForm.reset();
+    await loadCompanies();
+    companyMessage.textContent = "Studio saved.";
+  } catch (_error) {
+    companyMessage.textContent = "Admin is unavailable.";
+  }
+});
+
+titleMapForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  companyMessage.textContent = "";
+  try {
+    const titleId = document.getElementById("map-title-id").value;
+    const response = await postAdmin("/api/v1/admin/title-tickers", {
+      title_id: titleId ? Number(titleId) : null,
+      symbol: document.getElementById("map-title-symbol").value,
+    });
+    if (!response.ok) {
+      companyMessage.textContent = "Could not map the title.";
+      return;
+    }
+    titleMapForm.reset();
+    await loadCompanies();
+    companyMessage.textContent = "Title mapped.";
+  } catch (_error) {
+    companyMessage.textContent = "Admin is unavailable.";
+  }
+});
+
+studioMapForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  companyMessage.textContent = "";
+  try {
+    const studioId = document.getElementById("map-studio-id").value;
+    const response = await postAdmin("/api/v1/admin/studio-tickers", {
+      studio_id: studioId ? Number(studioId) : null,
+      symbol: document.getElementById("map-studio-symbol").value,
+    });
+    if (!response.ok) {
+      companyMessage.textContent = "Could not map the studio.";
+      return;
+    }
+    studioMapForm.reset();
+    await loadCompanies();
+    companyMessage.textContent = "Studio mapped.";
+  } catch (_error) {
+    companyMessage.textContent = "Admin is unavailable.";
+  }
 });
 
 refreshSession().catch(() => {

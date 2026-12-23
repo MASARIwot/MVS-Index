@@ -46,4 +46,4 @@ The public label is: Demo, not a buy signal.
 
 ## Out of scope here
 
-Company cards, favorites, Yuko, DNS, and VPS deploy stay for later issues. The fan calendar is described in [calendar.md](calendar.md).
+Favorites, Yuko, DNS, and VPS deploy stay for later issues. The fan calendar is described in [calendar.md](calendar.md). Company cards are described in [companies.md](companies.md).

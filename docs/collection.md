@@ -35,8 +35,8 @@ If the title-to-ticker mapping is empty, Steam stores nothing. The rewrite plan 
 
 ## Title mapping
 
-There is no reliable public API that links a title to a ticker. That link stays in the admin `title_tickers` table.
+There is no reliable public API that links a title to a ticker. That link stays in the admin `title_tickers` table. Company cards read those stored links, plus studio links, as described in [companies.md](companies.md).
 
 ## Out of scope here
 
-Headline sentiment is described in [sentiment.md](sentiment.md). Facts, trends, and the demo journal are described in [analysis.md](analysis.md). The fan calendar is described in [calendar.md](calendar.md).
+Headline sentiment is described in [sentiment.md](sentiment.md). Facts, trends, and the demo journal are described in [analysis.md](analysis.md). The fan calendar is described in [calendar.md](calendar.md). Company cards are described in [companies.md](companies.md).

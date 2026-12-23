@@ -155,6 +155,36 @@ function renderCalendar(listEl, items) {
   }
 }
 
+function linkedNames(items) {
+  if (!items || items.length === 0) {
+    return "";
+  }
+  return items.map((item) => item.name_en).join(", ");
+}
+
+function renderCompanies(listEl, items) {
+  listEl.replaceChildren();
+  if (items.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "No company cards yet.";
+    listEl.append(li);
+    return;
+  }
+  for (const item of items) {
+    const li = document.createElement("li");
+    const titles = linkedNames(item.titles);
+    const studios = linkedNames(item.studios);
+    if (!titles && !studios) {
+      li.textContent = `${item.symbol} · ${item.name_en} · No linked titles or studios.`;
+    } else {
+      const titleText = titles || "none";
+      const studioText = studios || "none";
+      li.textContent = `${item.symbol} · ${item.name_en} · titles: ${titleText} · studios: ${studioText}`;
+    }
+    listEl.append(li);
+  }
+}
+
 function renderNews(listEl, items) {
   listEl.replaceChildren();
   for (const item of items) {
@@ -188,6 +218,7 @@ async function load() {
   const trendsEl = document.getElementById("trends");
   const demoEl = document.getElementById("demo");
   const calendarEl = document.getElementById("calendar");
+  const companiesEl = document.getElementById("companies");
   try {
     const [
       statusResponse,
@@ -199,6 +230,7 @@ async function load() {
       trendsResponse,
       demoResponse,
       calendarResponse,
+      companiesResponse,
     ] = await Promise.all([
       fetch("/api/v1/status"),
       fetch("/api/v1/prices"),
@@ -209,6 +241,7 @@ async function load() {
       fetch("/api/v1/trends"),
       fetch("/api/v1/demo"),
       fetch("/api/v1/calendar"),
+      fetch("/api/v1/companies"),
     ]);
     if (
       !statusResponse.ok ||
@@ -219,7 +252,8 @@ async function load() {
       !factsResponse.ok ||
       !trendsResponse.ok ||
       !demoResponse.ok ||
-      !calendarResponse.ok
+      !calendarResponse.ok ||
+      !companiesResponse.ok
     ) {
       throw new Error("unavailable");
     }
@@ -232,6 +266,7 @@ async function load() {
     const trends = await trendsResponse.json();
     const demo = await demoResponse.json();
     const calendar = await calendarResponse.json();
+    const companies = await companiesResponse.json();
     statusEl.textContent = status.worker_last_seen
       ? `Worker last seen ${status.worker_last_seen}`
       : "Worker has not reported yet.";
@@ -255,6 +290,7 @@ async function load() {
     renderTrends(trendsEl, trends.items || []);
     renderDemo(demoEl, demo.items || [], demo.disclaimer);
     renderCalendar(calendarEl, calendar.items || []);
+    renderCompanies(companiesEl, companies.items || []);
     renderNews(newsEl, news.items || []);
     renderMentions(mentionsEl, mentions.items || []);
   } catch (_error) {

@@ -20,17 +20,27 @@ button {
   padding: 0.4rem 0.6rem;
 }
 
-#calendar-list {
+#calendar-list,
+#title-link-list,
+#studio-link-list {
   list-style: none;
   margin: 1rem 0 0;
   padding: 0;
 }
 
-#calendar-list li {
+#calendar-list li,
+#title-link-list li,
+#studio-link-list li {
   border-top: 1px solid #dddddd;
   padding: 0.5rem 0;
 }
 
-#calendar-form button {
+#calendar-form button,
+#company-panel button {
   margin-right: 0.5rem;
+}
+
+#company-panel h3 {
+  font-size: 1rem;
+  margin: 1.25rem 0 0.5rem;
 }

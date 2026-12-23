@@ -63,6 +63,80 @@
         <p id="calendar-message"></p>
         <ul id="calendar-list"></ul>
       </section>
+      <section id="company-panel" hidden>
+        <h2>Company cards</h2>
+        <p>Admin maps stored titles and studios to a ticker. An unmapped ticker stays empty.</p>
+        <form id="title-form">
+          <h3>Add title</h3>
+          <label>
+            Kind
+            <select id="title-kind" name="kind" required>
+              <option value="anime">Anime</option>
+              <option value="game">Game</option>
+            </select>
+          </label>
+          <label>
+            Name (English)
+            <input id="catalog-title-en" name="name_en" maxlength="200" required />
+          </label>
+          <label>
+            Name (Ukrainian)
+            <input id="catalog-title-uk" name="name_uk" maxlength="200" />
+          </label>
+          <label>
+            External id
+            <input id="catalog-title-external" name="external_id" maxlength="64" />
+          </label>
+          <button type="submit">Save title</button>
+        </form>
+        <form id="studio-form">
+          <h3>Add studio</h3>
+          <label>
+            Name (English)
+            <input id="studio-en" name="name_en" maxlength="200" required />
+          </label>
+          <label>
+            Name (Ukrainian)
+            <input id="studio-uk" name="name_uk" maxlength="200" />
+          </label>
+          <button type="submit">Save studio</button>
+        </form>
+        <form id="title-map-form">
+          <h3>Map title</h3>
+          <label>
+            Title
+            <select id="map-title-id" name="title_id" required>
+              <option value="">Select a title</option>
+            </select>
+          </label>
+          <label>
+            Ticker
+            <select id="map-title-symbol" name="symbol" required>
+              <option value="">Select a ticker</option>
+            </select>
+          </label>
+          <button type="submit">Map title</button>
+        </form>
+        <form id="studio-map-form">
+          <h3>Map studio</h3>
+          <label>
+            Studio
+            <select id="map-studio-id" name="studio_id" required>
+              <option value="">Select a studio</option>
+            </select>
+          </label>
+          <label>
+            Ticker
+            <select id="map-studio-symbol" name="symbol" required>
+              <option value="">Select a ticker</option>
+            </select>
+          </label>
+          <button type="submit">Map studio</button>
+        </form>
+        <p id="company-message"></p>
+        <ul id="title-link-list"></ul>
+        <ul id="studio-link-list"></ul>
+      </section>
     </main>
     <script src="/admin.js"></script>
   </body>

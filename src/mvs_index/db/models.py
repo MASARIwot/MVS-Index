@@ -64,6 +64,15 @@ class TitleTicker(Base):
     ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id"), nullable=False)
 
 
+class StudioTicker(Base):
+    __tablename__ = "studio_tickers"
+    __table_args__ = (UniqueConstraint("studio_id", "ticker_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    studio_id: Mapped[int] = mapped_column(ForeignKey("studios.id"), nullable=False)
+    ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id"), nullable=False)
+
+
 class CalendarEvent(Base):
     __tablename__ = "calendar_events"
     __table_args__ = (
