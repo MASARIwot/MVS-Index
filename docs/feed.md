@@ -1,6 +1,6 @@
 # What came out
 
-The public feed lists stored calendar events. A new season, finale, studio announcement, or game release appears only when that event is already in the calendar. The worker does not collect calendar rows. Admin owns those dates.
+The public feed lists stored calendar events. A new season, finale, studio announcement, or game release appears only when that event is already in the calendar. The worker stores upcoming AniList premieres and finales. Admin can still add other dates.
 
 Each feed row keeps:
 

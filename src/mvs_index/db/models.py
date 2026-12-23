@@ -80,6 +80,7 @@ class CalendarEvent(Base):
             "kind IN ('premiere', 'season_finale', 'studio_announcement', 'game_release')",
             name="calendar_events_kind",
         ),
+        UniqueConstraint("source", "external_id", name="calendar_events_source_external_id_key"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -89,6 +90,8 @@ class CalendarEvent(Base):
     kind: Mapped[str] = mapped_column(String(32), nullable=False)
     label_en: Mapped[str] = mapped_column(String(300), nullable=False)
     label_uk: Mapped[str] = mapped_column(String(300), nullable=False)
+    source: Mapped[str | None] = mapped_column(String(32))
+    external_id: Mapped[str | None] = mapped_column(String(64))
 
 
 class DailyPrice(Base):

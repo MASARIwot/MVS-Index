@@ -9,6 +9,7 @@ from mvs_index.collection.errors import ProviderError
 from mvs_index.collection.ports import (
     AniListMedia,
     AnimeNewsHeadline,
+    CalendarDate,
     DailyBar,
     NewsHeadline,
     PublishedFxRate,
@@ -95,6 +96,14 @@ class FakePoster:
                 sort = str(raw_sort[0])
             if variables.get("ids") is not None:
                 sort = "ids"
+        query = str(payload.get("query") or "")
+        page = 1
+        if isinstance(variables, dict) and isinstance(variables.get("page"), int):
+            page = variables["page"]
+        if "query Premieres" in query:
+            sort = f"premieres:{page}" if f"premieres:{page}" in self.bodies else "premieres"
+        elif "query Finales" in query:
+            sort = f"finales:{page}" if f"finales:{page}" in self.bodies else "finales"
         key = sort or url
         if key in self.bodies:
             return self.bodies[key]
@@ -126,6 +135,24 @@ class FakeAniListProvider:
         if self._fail:
             raise ProviderError("anilist failed")
         return [self._by_id[media_id] for media_id in media_ids if media_id in self._by_id]
+
+
+class FakeCalendarDateProvider:
+    def __init__(
+        self,
+        dates: list[CalendarDate],
+        fail: bool = False,
+    ) -> None:
+        self.name = "anilist"
+        self._dates = dates
+        self._fail = fail
+        self.calls: list[date] = []
+
+    async def upcoming(self, today: date) -> list[CalendarDate]:
+        self.calls.append(today)
+        if self._fail:
+            raise ProviderError("anilist calendar failed")
+        return list(self._dates)
 
 
 class FakeSteamProvider:

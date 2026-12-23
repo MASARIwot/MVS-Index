@@ -1,0 +1,33 @@
+{
+  "data": {
+    "Page": {
+      "pageInfo": { "hasNextPage": false },
+      "media": [
+        {
+          "id": 219548,
+          "status": "NOT_YET_RELEASED",
+          "title": { "romaji": "Spirit Circle", "english": "Spirit Circle" },
+          "startDate": { "year": 2026, "month": 12, "day": 27 }
+        },
+        {
+          "id": 138511,
+          "status": "NOT_YET_RELEASED",
+          "title": { "romaji": "Fate/kaleid liner Prisma☆Illya: FINALE", "english": null },
+          "startDate": { "year": 2027, "month": null, "day": null }
+        },
+        {
+          "id": 1,
+          "status": "CANCELLED",
+          "title": { "romaji": "Cancelled Work", "english": "Cancelled Work" },
+          "startDate": { "year": 2026, "month": 12, "day": 28 }
+        },
+        {
+          "id": 168102,
+          "status": "NOT_YET_RELEASED",
+          "title": { "romaji": "Star Gate", "english": "Star Gate" },
+          "startDate": { "year": 2026, "month": 12, "day": 20 }
+        }
+      ]
+    }
+  }
+}

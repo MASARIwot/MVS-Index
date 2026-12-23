@@ -1,6 +1,6 @@
-# Daily prices, FX rates, ticker news, anime news, and mention snapshots
+# Daily prices, FX rates, ticker news, anime news, calendar dates, and mention snapshots
 
-The worker stores daily prices, dated FX rates, current Yahoo headlines, current Anime News Network headlines, and daily AniList and Steam snapshots. The API only reads what the worker stored.
+The worker stores daily prices, dated FX rates, current Yahoo headlines, current Anime News Network headlines, upcoming AniList calendar dates, and daily AniList and Steam snapshots. The API only reads what the worker stored.
 
 ## Prices
 
@@ -42,6 +42,10 @@ AniList titles are stored so snapshots have a title row. The worker does not lin
 Each day the worker stores the current Steam player count for games an admin mapped to a ticker. The public player-count endpoint has no history, so earlier days are not reconstructed.
 
 If the title-to-ticker mapping is empty, Steam stores nothing. The rewrite plan and the starter ticker seed name companies, not game titles, so this slice does not invent a starter game catalog.
+
+## Calendar
+
+Upcoming anime premieres and season finales come from AniList GraphQL, the same public source as the daily title snapshots. No API key is required. The worker stores a premiere when AniList published a complete `startDate`, and a season finale when it published a complete `endDate`, inside the next 90 days. Incomplete dates are skipped. Collected rows update when AniList moves a date. Details are in [calendar.md](calendar.md).
 
 ## Title mapping
 

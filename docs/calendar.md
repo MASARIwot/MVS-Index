@@ -1,6 +1,6 @@
 # Fan calendar
 
-Admin stores premieres, season finales, studio announcements, and game releases. Until a stable source exists, those dates are not collected from the network.
+The worker stores upcoming premieres and season finales from AniList. Admin can still add premieres, season finales, studio announcements, and game releases. The worker does not invent dates, titles, or events.
 
 Each stored event keeps:
 
@@ -9,11 +9,17 @@ Each stored event keeps:
 - the title in English and Ukrainian
 - the related ticker or title, when that link is known
 
-An empty calendar is valid. The worker does not invent events.
+AniList is the public source already used for daily title snapshots. The worker asks AniList GraphQL for anime whose published `startDate` or `endDate` falls in the next 90 days. A date is stored only when AniList published the year, month, and day. A year-only or month-only date is skipped. English or romaji titles are stored as published. AniList does not publish Ukrainian titles, so the Ukrainian label uses that same published name until a later translation exists.
+
+Collected rows keep the AniList id and kind, so a later worker cycle updates a moved date instead of inserting a second row. Upcoming collected rows that AniList no longer lists are removed. Past collected rows stay for the feed. Admin rows are left alone. Studio announcements and game releases stay admin-owned, because this project has no public source for those kinds.
+
+The calendar collector runs on every worker cycle, with the other collectors. `WORKER_INTERVAL_SECONDS` sets that cycle. The default is 30 seconds.
+
+An empty calendar is valid. If AniList currently publishes no complete upcoming dates, and admin has stored none, the public calendar stays empty. If the AniList request fails, the worker stores nothing new for that run and keeps the dates already saved.
 
 ## Admin
 
-Create and edit events on the loopback admin after sign-in. Public `/admin` stays closed. Writes need the admin gateway header, a session cookie, and `X-CSRF-Token`. Related tickers and titles must already exist. This slice does not add title or ticker editing.
+Create and edit events on the loopback admin after sign-in. Public `/admin` stays closed. Writes need the admin gateway header, a session cookie, and `X-CSRF-Token`. Related tickers and titles must already exist. This slice does not add title or ticker editing. A later worker cycle refreshes collected AniList rows from the source.
 
 ## Public page
 

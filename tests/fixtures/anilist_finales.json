@@ -1,0 +1,21 @@
+{
+  "data": {
+    "Page": {
+      "pageInfo": { "hasNextPage": false },
+      "media": [
+        {
+          "id": 195604,
+          "status": "RELEASING",
+          "title": { "romaji": "Black Clover 2nd Season", "english": "Black Clover Season 2" },
+          "endDate": { "year": 2026, "month": 12, "day": 26 }
+        },
+        {
+          "id": 205907,
+          "status": "RELEASING",
+          "title": { "romaji": "Huo Wang", "english": "Huo Wang" },
+          "endDate": { "year": 2027, "month": 3, "day": null }
+        }
+      ]
+    }
+  }
+}

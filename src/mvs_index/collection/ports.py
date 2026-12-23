@@ -63,6 +63,16 @@ class AniListMedia:
     popularity: int
 
 
+@dataclass(frozen=True)
+class CalendarDate:
+    """One complete upcoming date published by a calendar source. Incomplete dates are omitted."""
+
+    media_id: int
+    event_date: date
+    kind: str
+    title_en: str
+
+
 class PriceProvider(Protocol):
     """Daily OHLCV source. The collector depends on this, not a vendor SDK."""
 
@@ -123,6 +133,15 @@ class AniListProvider(Protocol):
 
     async def media_by_ids(self, media_ids: list[int]) -> list[AniListMedia]:
         """Return current trending and popularity for the given AniList ids."""
+
+
+class CalendarDateProvider(Protocol):
+    """Upcoming premiere and finale dates. Incomplete source dates are omitted."""
+
+    name: str
+
+    async def upcoming(self, today: date) -> list[CalendarDate]:
+        """Return complete upcoming dates the source currently publishes."""
 
 
 class SteamPlayersProvider(Protocol):
