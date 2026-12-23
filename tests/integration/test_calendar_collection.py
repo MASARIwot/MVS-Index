@@ -11,19 +11,24 @@ from mvs_index.collection.calendar import CalendarCollector
 from mvs_index.collection.clock import FrozenClock
 from mvs_index.collection.ports import CalendarDate
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
-from mvs_index.db.models import CalendarEvent, Title
+from mvs_index.db.models import CalendarEvent, ServiceStatus, Title
 from mvs_index.settings import Settings
 
 pytestmark = pytest.mark.integration
 
 TODAY = date(2026, 12, 23)
 CLOCK = FrozenClock(datetime(2026, 12, 23, 8, 0, tzinfo=UTC))
+LATER_CLOCK = FrozenClock(datetime(2026, 12, 23, 14, 0, tzinfo=UTC))
 PREMIERE_DATE = CalendarDate(219548, date(2026, 12, 27), PREMIERE, "Spirit Circle")
 FINALE_DATE = CalendarDate(195604, date(2026, 12, 26), SEASON_FINALE, "Black Clover Season 2")
+IMMEDIATE = 0
 
 
 async def _reset_calendar(session) -> None:
     await session.execute(delete(CalendarEvent))
+    status = await session.get(ServiceStatus, "calendar")
+    if status is not None:
+        await session.delete(status)
     await session.commit()
 
 
@@ -35,8 +40,8 @@ async def test_calendar_collector_stores_published_dates_once(settings: Settings
 
     async with factory() as session:
         await _reset_calendar(session)
-        first = await CalendarCollector(provider, CLOCK).collect(session)
-        second = await CalendarCollector(provider, CLOCK).collect(session)
+        first = await CalendarCollector(provider, CLOCK, interval_seconds=IMMEDIATE).collect(session)
+        second = await CalendarCollector(provider, CLOCK, interval_seconds=IMMEDIATE).collect(session)
         rows = (
             await session.execute(select(CalendarEvent).order_by(CalendarEvent.event_date))
         ).scalars().all()
@@ -68,8 +73,8 @@ async def test_calendar_collector_updates_a_moved_published_date(settings: Setti
 
     async with factory() as session:
         await _reset_calendar(session)
-        await CalendarCollector(first_provider, CLOCK).collect(session)
-        await CalendarCollector(second_provider, CLOCK).collect(session)
+        await CalendarCollector(first_provider, CLOCK, interval_seconds=IMMEDIATE).collect(session)
+        await CalendarCollector(second_provider, CLOCK, interval_seconds=IMMEDIATE).collect(session)
         rows = (await session.execute(select(CalendarEvent))).scalars().all()
 
     await dispose_engine()
@@ -100,8 +105,8 @@ async def test_calendar_collector_keeps_admin_rows_and_drops_missing_upcoming(
             ),
         )
         await session.commit()
-        await CalendarCollector(first_provider, CLOCK).collect(session)
-        await CalendarCollector(later_provider, CLOCK).collect(session)
+        await CalendarCollector(first_provider, CLOCK, interval_seconds=IMMEDIATE).collect(session)
+        await CalendarCollector(later_provider, CLOCK, interval_seconds=IMMEDIATE).collect(session)
         rows = (
             await session.execute(select(CalendarEvent).order_by(CalendarEvent.id))
         ).scalars().all()
@@ -124,8 +129,8 @@ async def test_failed_calendar_source_stores_nothing_new(settings: Settings) -> 
 
     async with factory() as session:
         await _reset_calendar(session)
-        await CalendarCollector(stored, CLOCK).collect(session)
-        result = await CalendarCollector(failed, CLOCK).collect(session)
+        await CalendarCollector(stored, CLOCK, interval_seconds=IMMEDIATE).collect(session)
+        result = await CalendarCollector(failed, CLOCK, interval_seconds=IMMEDIATE).collect(session)
         rows = (await session.execute(select(CalendarEvent))).scalars().all()
 
     await dispose_engine()
@@ -143,10 +148,35 @@ async def test_empty_calendar_source_leaves_the_public_list_empty(settings: Sett
 
     async with factory() as session:
         await _reset_calendar(session)
-        result = await CalendarCollector(provider, CLOCK).collect(session)
+        result = await CalendarCollector(provider, CLOCK, interval_seconds=IMMEDIATE).collect(session)
         listed = await CalendarStore().list_events(session)
 
     await dispose_engine()
 
     assert result == "calendar:0:failed:0"
     assert listed == []
+
+
+@pytest.mark.asyncio
+async def test_calendar_collector_waits_for_its_own_interval(settings: Settings) -> None:
+    init_engine(settings)
+    factory = get_session_factory()
+    provider = FakeCalendarDateProvider([PREMIERE_DATE])
+
+    async with factory() as session:
+        await _reset_calendar(session)
+        first = await CalendarCollector(provider, CLOCK).collect(session)
+        skipped = await CalendarCollector(provider, CLOCK).collect(session)
+        refreshed = await CalendarCollector(provider, LATER_CLOCK).collect(session)
+        status = await session.get(ServiceStatus, "calendar")
+
+    await dispose_engine()
+
+    assert first == "calendar:1:failed:0"
+    assert skipped == "calendar:skipped"
+    assert refreshed == "calendar:1:failed:0"
+    assert provider.calls == [TODAY, TODAY]
+    assert status is not None
+    assert status.detail == "calendar:1:failed:0"
+    assert settings.calendar_interval_seconds == 21600
+    assert settings.worker_interval_seconds == 30

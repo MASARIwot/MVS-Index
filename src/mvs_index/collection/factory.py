@@ -39,6 +39,10 @@ def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Coll
         NewsCollector(YahooNewsProvider()),
         AnimeNewsCollector(AnimeNewsNetworkProvider(fetcher), fetcher),
         AniListCollector(AniListChartProvider(fetcher), resolved_clock),
-        CalendarCollector(AniListCalendarProvider(fetcher), resolved_clock),
+        CalendarCollector(
+            AniListCalendarProvider(fetcher),
+            resolved_clock,
+            interval_seconds=settings.calendar_interval_seconds,
+        ),
         SteamCollector(SteamCurrentPlayersProvider(fetcher), resolved_clock),
     ]
