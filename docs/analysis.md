@@ -54,7 +54,7 @@ The API only reads the stored digest. See [telegram.md](telegram.md).
 
 ## Stored history for charts
 
-`GET /api/v1/prices/history?symbol=` returns that ticker's stored daily closes in date order. `GET /api/v1/index/history` returns the stored index values for the latest index version. Both routes only read rows the worker already stored. They do not collect a new bar, recompute the index, or call a model. An unknown symbol returns 404. A known ticker with no stored closes returns an empty `items` list.
+`GET /api/v1/prices/history?symbol=` returns that ticker's stored daily closes in date order. `GET /api/v1/index/history` returns the stored index values for the latest index version. `GET /api/v1/mentions` returns every stored title snapshot for the latest snapshot day. `GET /api/v1/mentions/history` returns the stored daily snapshots only, in title and date order. These routes only read rows the worker already stored. They do not collect a new bar, recompute the index, fill a missing day, or call a model. An unknown symbol returns 404. A known ticker with no stored closes returns an empty `items` list.
 
 ## Out of scope here
 
