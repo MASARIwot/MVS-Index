@@ -19,6 +19,50 @@
       </form>
       <p id="message"></p>
       <button id="logout" type="button" hidden>Sign out</button>
+      <section id="calendar-panel" hidden>
+        <h2>Calendar</h2>
+        <p>Admin owns these dates until a stable source exists. An empty calendar is valid.</p>
+        <form id="calendar-form">
+          <input id="event-id" type="hidden" />
+          <label>
+            Date
+            <input id="event-date" name="event_date" type="date" required />
+          </label>
+          <label>
+            Kind
+            <select id="event-kind" name="kind" required>
+              <option value="premiere">Premiere</option>
+              <option value="season_finale">Season finale</option>
+              <option value="studio_announcement">Studio announcement</option>
+              <option value="game_release">Game release</option>
+            </select>
+          </label>
+          <label>
+            Title (English)
+            <input id="title-en" name="title_en" maxlength="300" required />
+          </label>
+          <label>
+            Title (Ukrainian)
+            <input id="title-uk" name="title_uk" maxlength="300" />
+          </label>
+          <label>
+            Related ticker
+            <select id="event-symbol" name="symbol">
+              <option value="">None</option>
+            </select>
+          </label>
+          <label>
+            Related title
+            <select id="event-title-id" name="title_id">
+              <option value="">None</option>
+            </select>
+          </label>
+          <button type="submit">Save event</button>
+          <button id="calendar-cancel" type="button" hidden>Cancel edit</button>
+        </form>
+        <p id="calendar-message"></p>
+        <ul id="calendar-list"></ul>
+      </section>
     </main>
     <script src="/admin.js"></script>
   </body>

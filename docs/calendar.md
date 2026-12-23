@@ -1,0 +1,24 @@
+# Fan calendar
+
+Admin stores premieres, season finales, studio announcements, and game releases. Until a stable source exists, those dates are not collected from the network.
+
+Each stored event keeps:
+
+- the event date
+- the kind: `premiere`, `season_finale`, `studio_announcement`, or `game_release`
+- the title in English and Ukrainian
+- the related ticker or title, when that link is known
+
+An empty calendar is valid. The worker does not invent events.
+
+## Admin
+
+Create and edit events on the loopback admin after sign-in. Public `/admin` stays closed. Writes need the admin gateway header, a session cookie, and `X-CSRF-Token`. Related tickers and titles must already exist. This slice does not add title or ticker editing.
+
+## Public page
+
+`GET /api/v1/calendar` returns stored events ordered by date. The public page lists each event next to its date in the current MelodicVoiceStudio layout.
+
+## Out of scope here
+
+Company cards, favorites, the later “what came out” feed, Yuko, DNS, VPS deploy, and OpenAI keys.

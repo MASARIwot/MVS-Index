@@ -39,4 +39,4 @@ There is no reliable public API that links a title to a ticker. That link stays 
 
 ## Out of scope here
 
-The calendar stays for a later issue. Headline sentiment is described in [sentiment.md](sentiment.md). Facts, trends, and the demo journal are described in [analysis.md](analysis.md).
+Headline sentiment is described in [sentiment.md](sentiment.md). Facts, trends, and the demo journal are described in [analysis.md](analysis.md). The fan calendar is described in [calendar.md](calendar.md).

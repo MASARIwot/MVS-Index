@@ -1,0 +1,91 @@
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from mvs_index.calendar.draft import CalendarDraft, CalendarError
+from mvs_index.calendar.kinds import (
+    CALENDAR_KINDS,
+    GAME_RELEASE,
+    PREMIERE,
+    SEASON_FINALE,
+    STUDIO_ANNOUNCEMENT,
+    kind_label,
+)
+from mvs_index.calendar.payloads import calendar_event_payload
+from mvs_index.calendar.store import StoredCalendarEvent
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_allowed_calendar_kinds() -> None:
+    assert CALENDAR_KINDS == (
+        PREMIERE,
+        SEASON_FINALE,
+        STUDIO_ANNOUNCEMENT,
+        GAME_RELEASE,
+    )
+    assert kind_label(PREMIERE) == "Premiere"
+    assert kind_label(SEASON_FINALE) == "Season finale"
+    assert kind_label(STUDIO_ANNOUNCEMENT) == "Studio announcement"
+    assert kind_label(GAME_RELEASE) == "Game release"
+
+
+def test_draft_keeps_optional_relations_empty() -> None:
+    draft = CalendarDraft.from_fields(
+        event_date=date(2026, 4, 5),
+        kind="premiere",
+        title_en="  Season premiere  ",
+    )
+    assert draft.title_en == "Season premiere"
+    assert draft.title_uk == "Season premiere"
+    assert draft.symbol is None
+    assert draft.title_id is None
+
+
+def test_draft_rejects_unknown_kind_and_blank_title() -> None:
+    with pytest.raises(CalendarError, match="Unknown calendar kind"):
+        CalendarDraft.from_fields(
+            event_date=date(2026, 4, 5),
+            kind="earnings",
+            title_en="Not a fan event",
+        )
+    with pytest.raises(CalendarError, match="Title is required"):
+        CalendarDraft.from_fields(
+            event_date=date(2026, 4, 5),
+            kind="premiere",
+            title_en="   ",
+        )
+
+
+def test_payload_includes_related_ticker_and_title_when_known() -> None:
+    payload = calendar_event_payload(
+        StoredCalendarEvent(
+            id=7,
+            event_date=date(2026, 12, 24),
+            kind=GAME_RELEASE,
+            title_en="Game launch",
+            title_uk="Реліз гри",
+            title_id=3,
+            related_title="Example Game",
+            related_title_uk="Приклад гри",
+            ticker_id=1,
+            symbol="7974.T",
+        )
+    )
+    assert payload["event_date"] == "2026-12-24"
+    assert payload["kind"] == GAME_RELEASE
+    assert payload["title_en"] == "Game launch"
+    assert payload["symbol"] == "7974.T"
+    assert payload["related_title"] == "Example Game"
+
+
+def test_public_page_lists_calendar_without_invented_events() -> None:
+    html = (ROOT / "src/mvs_index/site/public/index.html").read_text()
+    script = (ROOT / "src/mvs_index/site/public/app.js").read_text()
+    assert 'id="calendar"' in html
+    assert 'fetch("/api/v1/calendar")' in script
+    assert "No calendar events yet." in script
+    nginx = (ROOT / "nginx/nginx.conf").read_text()
+    assert "location ^~ /admin" in nginx
+    assert "return 404;" in nginx

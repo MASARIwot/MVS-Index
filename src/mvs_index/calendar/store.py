@@ -1,0 +1,143 @@
+"""Persist calendar events. Admin owns the dates until a stable source exists."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from mvs_index.calendar.draft import CalendarDraft, CalendarError, CalendarNotFound
+from mvs_index.db.models import CalendarEvent, Ticker, Title
+
+
+@dataclass(frozen=True)
+class StoredCalendarEvent:
+    id: int
+    event_date: date
+    kind: str
+    title_en: str
+    title_uk: str
+    title_id: int | None
+    related_title: str | None
+    related_title_uk: str | None
+    ticker_id: int | None
+    symbol: str | None
+
+
+class CalendarStore:
+    """Reads and writes stored calendar events. Does not invent dates or titles."""
+
+    async def list_events(self, session: AsyncSession) -> list[StoredCalendarEvent]:
+        rows = (
+            await session.execute(
+                select(CalendarEvent, Title.name_en, Title.name_uk, Ticker.symbol)
+                .outerjoin(Title, Title.id == CalendarEvent.title_id)
+                .outerjoin(Ticker, Ticker.id == CalendarEvent.ticker_id)
+                .order_by(CalendarEvent.event_date, CalendarEvent.id)
+            )
+        ).all()
+        return [
+            self._stored(event, related_en, related_uk, symbol)
+            for event, related_en, related_uk, symbol in rows
+        ]
+
+    async def get_event(self, session: AsyncSession, event_id: int) -> StoredCalendarEvent | None:
+        row = (
+            await session.execute(
+                select(CalendarEvent, Title.name_en, Title.name_uk, Ticker.symbol)
+                .outerjoin(Title, Title.id == CalendarEvent.title_id)
+                .outerjoin(Ticker, Ticker.id == CalendarEvent.ticker_id)
+                .where(CalendarEvent.id == event_id)
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        event, related_en, related_uk, symbol = row
+        return self._stored(event, related_en, related_uk, symbol)
+
+    async def create(self, session: AsyncSession, draft: CalendarDraft) -> StoredCalendarEvent:
+        title_id, ticker_id = await self._resolve_relations(session, draft)
+        event = CalendarEvent(
+            title_id=title_id,
+            ticker_id=ticker_id,
+            event_date=draft.event_date,
+            kind=draft.kind,
+            label_en=draft.title_en,
+            label_uk=draft.title_uk,
+        )
+        session.add(event)
+        await session.flush()
+        stored = await self.get_event(session, event.id)
+        if stored is None:
+            raise CalendarError("Calendar event was not stored")
+        return stored
+
+    async def update(
+        self,
+        session: AsyncSession,
+        event_id: int,
+        draft: CalendarDraft,
+    ) -> StoredCalendarEvent:
+        event = await session.get(CalendarEvent, event_id)
+        if event is None:
+            raise CalendarNotFound("Calendar event not found")
+        title_id, ticker_id = await self._resolve_relations(session, draft)
+        event.title_id = title_id
+        event.ticker_id = ticker_id
+        event.event_date = draft.event_date
+        event.kind = draft.kind
+        event.label_en = draft.title_en
+        event.label_uk = draft.title_uk
+        await session.flush()
+        stored = await self.get_event(session, event.id)
+        if stored is None:
+            raise CalendarError("Calendar event was not stored")
+        return stored
+
+    async def list_tickers(self, session: AsyncSession) -> list[Ticker]:
+        result = await session.execute(select(Ticker).order_by(Ticker.symbol))
+        return list(result.scalars().all())
+
+    async def list_titles(self, session: AsyncSession) -> list[Title]:
+        result = await session.execute(select(Title).order_by(Title.name_en, Title.id))
+        return list(result.scalars().all())
+
+    async def _resolve_relations(
+        self,
+        session: AsyncSession,
+        draft: CalendarDraft,
+    ) -> tuple[int | None, int | None]:
+        title_id = draft.title_id
+        ticker_id = None
+        if title_id is not None:
+            title = await session.get(Title, title_id)
+            if title is None:
+                raise CalendarError("Related title was not found")
+        if draft.symbol is not None:
+            ticker = await session.scalar(select(Ticker).where(Ticker.symbol == draft.symbol))
+            if ticker is None:
+                raise CalendarError("Related ticker was not found")
+            ticker_id = ticker.id
+        return title_id, ticker_id
+
+    def _stored(
+        self,
+        event: CalendarEvent,
+        related_en: str | None,
+        related_uk: str | None,
+        symbol: str | None,
+    ) -> StoredCalendarEvent:
+        return StoredCalendarEvent(
+            id=event.id,
+            event_date=event.event_date,
+            kind=event.kind,
+            title_en=event.label_en,
+            title_uk=event.label_uk,
+            title_id=event.title_id,
+            related_title=related_en,
+            related_title_uk=related_uk,
+            ticker_id=event.ticker_id,
+            symbol=symbol,
+        )
