@@ -60,6 +60,36 @@ def test_price_only_when_sentiment_history_is_short() -> None:
     assert result.direction == "down"
 
 
+def test_price_only_when_only_mentions_are_short() -> None:
+    nyse = get_exchange("XNYS")
+    result = evaluate_demo_trend(
+        TrendInputs(
+            price_momentum=Decimal("0.02"),
+            sentiment_slope=Decimal("0.05"),
+            mention_change=None,
+        ),
+        exchange=nyse,
+        session_date=date(2026, 12, 18),
+    )
+    assert result.mode == "price_only"
+    assert result.direction == "up"
+
+
+def test_price_only_when_only_sentiment_is_short() -> None:
+    tokyo = get_exchange("XTKS")
+    result = evaluate_demo_trend(
+        TrendInputs(
+            price_momentum=Decimal("0.00"),
+            sentiment_slope=None,
+            mention_change=Decimal("0.20"),
+        ),
+        exchange=tokyo,
+        session_date=date(2026, 12, 18),
+    )
+    assert result.mode == "price_only"
+    assert result.direction == "flat"
+
+
 def test_insufficient_without_price_history() -> None:
     nyse = get_exchange("XNYS")
     result = evaluate_demo_trend(

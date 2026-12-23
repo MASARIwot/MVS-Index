@@ -19,6 +19,10 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     fx = await api_client.get("/api/v1/fx")
     news = await api_client.get("/api/v1/news")
     mentions = await api_client.get("/api/v1/mentions")
+    facts = await api_client.get("/api/v1/facts")
+    trends = await api_client.get("/api/v1/trends")
+    demo = await api_client.get("/api/v1/demo")
+    journal = await api_client.get("/api/v1/journal")
     news_items = news.json()["items"]
     assert status.status_code == 200
     assert "as_of" in status.json()
@@ -35,6 +39,15 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
         assert "sentiment_score" in news_items[0]
     assert mentions.status_code == 200
     assert isinstance(mentions.json()["items"], list)
+    assert facts.status_code == 200
+    assert isinstance(facts.json()["items"], list)
+    assert trends.status_code == 200
+    assert isinstance(trends.json()["items"], list)
+    assert demo.status_code == 200
+    assert demo.json()["disclaimer"] == "Demo, not a buy signal."
+    assert isinstance(demo.json()["items"], list)
+    assert journal.status_code == 200
+    assert isinstance(journal.json()["items"], list)
 
 
 @pytest.mark.asyncio

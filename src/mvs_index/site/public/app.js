@@ -36,6 +36,86 @@ function mentionLabel(source) {
   return source;
 }
 
+function formatChange(value) {
+  if (value === null || value === undefined || value === "") {
+    return "n/a";
+  }
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    return value;
+  }
+  const percent = number * 100;
+  const sign = percent > 0 ? "+" : "";
+  return `${sign}${percent.toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+}
+
+function renderFacts(listEl, items) {
+  listEl.replaceChildren();
+  for (const item of items) {
+    const li = document.createElement("li");
+    if (!item.session_date) {
+      li.textContent = `${item.symbol} · facts not stored yet`;
+      listEl.append(li);
+      continue;
+    }
+    const sentiment =
+      item.news_sentiment === null || item.news_sentiment === undefined
+        ? "sentiment n/a"
+        : `sentiment ${formatNumber(item.news_sentiment)}`;
+    const volume =
+      item.volume === null || item.volume === undefined
+        ? "volume n/a"
+        : `volume ${formatNumber(item.volume)}`;
+    li.textContent = `${item.symbol} · day ${formatChange(item.day_change)} · period ${formatChange(item.period_change)} · ${volume} · ${sentiment} · vs index ${formatChange(item.vs_index)} · session ${item.session_date}`;
+    listEl.append(li);
+  }
+}
+
+function renderTrends(listEl, items) {
+  listEl.replaceChildren();
+  if (items.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "Data is still short.";
+    listEl.append(li);
+    return;
+  }
+  for (const item of items) {
+    const li = document.createElement("li");
+    const name = item.subject_kind === "title" ? item.title : item.symbol;
+    if (item.history_status === "short") {
+      li.textContent = `${name} · ${item.source} · Data is still short.`;
+    } else {
+      const price =
+        item.price_change === null || item.price_change === undefined
+          ? "price n/a"
+          : `price ${formatChange(item.price_change)}`;
+      li.textContent = `${name} · ${item.source} · mentions ${formatChange(item.mention_change)} · ${price} · ${item.as_of_date}`;
+    }
+    listEl.append(li);
+  }
+}
+
+function renderDemo(listEl, items, disclaimer) {
+  listEl.replaceChildren();
+  const label = document.getElementById("demo-label");
+  if (label && disclaimer) {
+    label.textContent = disclaimer;
+  }
+  if (items.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "Data is still short.";
+    listEl.append(li);
+    return;
+  }
+  for (const item of items) {
+    const li = document.createElement("li");
+    const note = item.history_note ? ` · ${item.history_note}` : "";
+    const outcome = item.outcome ? ` · later result ${item.outcome}` : "";
+    li.textContent = `${item.symbol} · ${item.direction} · ${item.rule_version} · horizon ${item.horizon_end}${note}${outcome}`;
+    listEl.append(li);
+  }
+}
+
 function renderMentions(listEl, items) {
   listEl.replaceChildren();
   for (const item of items) {
@@ -74,21 +154,38 @@ async function load() {
   const listEl = document.getElementById("tickers");
   const newsEl = document.getElementById("news");
   const mentionsEl = document.getElementById("mentions");
+  const factsEl = document.getElementById("facts");
+  const trendsEl = document.getElementById("trends");
+  const demoEl = document.getElementById("demo");
   try {
-    const [statusResponse, pricesResponse, fxResponse, newsResponse, mentionsResponse] =
-      await Promise.all([
-        fetch("/api/v1/status"),
-        fetch("/api/v1/prices"),
-        fetch("/api/v1/fx"),
-        fetch("/api/v1/news"),
-        fetch("/api/v1/mentions"),
-      ]);
+    const [
+      statusResponse,
+      pricesResponse,
+      fxResponse,
+      newsResponse,
+      mentionsResponse,
+      factsResponse,
+      trendsResponse,
+      demoResponse,
+    ] = await Promise.all([
+      fetch("/api/v1/status"),
+      fetch("/api/v1/prices"),
+      fetch("/api/v1/fx"),
+      fetch("/api/v1/news"),
+      fetch("/api/v1/mentions"),
+      fetch("/api/v1/facts"),
+      fetch("/api/v1/trends"),
+      fetch("/api/v1/demo"),
+    ]);
     if (
       !statusResponse.ok ||
       !pricesResponse.ok ||
       !fxResponse.ok ||
       !newsResponse.ok ||
-      !mentionsResponse.ok
+      !mentionsResponse.ok ||
+      !factsResponse.ok ||
+      !trendsResponse.ok ||
+      !demoResponse.ok
     ) {
       throw new Error("unavailable");
     }
@@ -97,6 +194,9 @@ async function load() {
     const fx = await fxResponse.json();
     const news = await newsResponse.json();
     const mentions = await mentionsResponse.json();
+    const facts = await factsResponse.json();
+    const trends = await trendsResponse.json();
+    const demo = await demoResponse.json();
     statusEl.textContent = status.worker_last_seen
       ? `Worker last seen ${status.worker_last_seen}`
       : "Worker has not reported yet.";
@@ -116,6 +216,9 @@ async function load() {
       li.textContent = "No tickers yet.";
       listEl.append(li);
     }
+    renderFacts(factsEl, facts.items || []);
+    renderTrends(trendsEl, trends.items || []);
+    renderDemo(demoEl, demo.items || [], demo.disclaimer);
     renderNews(newsEl, news.items || []);
     renderMentions(mentionsEl, mentions.items || []);
   } catch (_error) {
