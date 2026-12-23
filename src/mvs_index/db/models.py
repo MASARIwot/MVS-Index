@@ -45,6 +45,7 @@ class Title(Base):
     name_en: Mapped[str] = mapped_column(String(200), nullable=False)
     name_uk: Mapped[str] = mapped_column(String(200), nullable=False)
     external_id: Mapped[str | None] = mapped_column(String(64))
+    poster_path: Mapped[str | None] = mapped_column(Text)
 
 
 class Studio(Base):

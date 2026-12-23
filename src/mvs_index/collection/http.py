@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 import httpx
 
 from mvs_index.collection.errors import ProviderError
+from mvs_index.collection.posters import MAX_POSTER_BYTES, safe_anilist_cover_url
 
 DEFAULT_TIMEOUT_SECONDS = 20.0
 USER_AGENT = "MVS-Index/0.1 (daily collection; +https://github.com/MASARIwot/MVS-Index)"
@@ -26,6 +29,26 @@ class HttpxTextFetcher:
         except httpx.HTTPError as exc:
             raise ProviderError(f"request failed for {url}") from exc
         return response.text
+
+    async def get_bytes(self, url: str) -> bytes:
+        if safe_anilist_cover_url(url) is None:
+            raise ProviderError("poster URL is not an AniList cover")
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._timeout_seconds,
+                headers={"User-Agent": USER_AGENT, "Accept": "image/*"},
+                follow_redirects=True,
+            ) as client:
+                response = await client.get(url)
+                response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"request failed for {url}") from exc
+        final_host = (urlparse(str(response.url)).hostname or "").lower()
+        if final_host != "anilist.co" and not final_host.endswith(".anilist.co"):
+            raise ProviderError("poster download left AniList")
+        if len(response.content) > MAX_POSTER_BYTES:
+            raise ProviderError("poster download is too large")
+        return response.content
 
     async def post_json(self, url: str, payload: dict[str, object]) -> str:
         try:

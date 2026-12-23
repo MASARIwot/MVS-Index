@@ -6,7 +6,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin mvs
+RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin mvs \
+    && mkdir -p /var/lib/mvs-index/posters \
+    && chown -R mvs:mvs /var/lib/mvs-index
 
 COPY pyproject.toml README.md /app/
 COPY src /app/src

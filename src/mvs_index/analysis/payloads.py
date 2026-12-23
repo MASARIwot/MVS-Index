@@ -6,6 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.analysis.journal import DISCLAIMER
+from mvs_index.analysis.mentions import visible_poster_url
+from mvs_index.collection.posters import PosterLibrary
 from mvs_index.db.models import DemoTrendCall, MentionTrend, Ticker, TickerFact, Title
 
 
@@ -53,10 +55,13 @@ async def latest_fact_payloads(session: AsyncSession) -> list[dict[str, object]]
     return items
 
 
-async def latest_trend_payloads(session: AsyncSession) -> list[dict[str, object]]:
+async def latest_trend_payloads(
+    session: AsyncSession,
+    posters: PosterLibrary | None = None,
+) -> list[dict[str, object]]:
     rows = (
         await session.execute(
-            select(MentionTrend, Title.name_en, Ticker.symbol)
+            select(MentionTrend, Title.name_en, Title.poster_path, Ticker.symbol)
             .outerjoin(Title, Title.id == MentionTrend.title_id)
             .outerjoin(Ticker, Ticker.id == MentionTrend.ticker_id)
             .order_by(MentionTrend.mention_change.desc().nulls_last(), MentionTrend.id)
@@ -74,8 +79,9 @@ async def latest_trend_payloads(session: AsyncSession) -> list[dict[str, object]
             "mention_change": _text(trend.mention_change),
             "price_change": _text(trend.price_change),
             "history_status": trend.history_status,
+            "poster_url": visible_poster_url(poster_path, posters),
         }
-        for trend, title_name, symbol in rows
+        for trend, title_name, poster_path, symbol in rows
     ]
 
 

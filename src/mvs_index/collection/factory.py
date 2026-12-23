@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from mvs_index.collection.anilist import AniListChartProvider
 from mvs_index.collection.anilist_calendar import AniListCalendarProvider
 from mvs_index.collection.anime_news import AnimeNewsCollector
@@ -12,6 +14,7 @@ from mvs_index.collection.mentions import AniListCollector, SteamCollector
 from mvs_index.collection.nbu import NbuUsdUahProvider
 from mvs_index.collection.news import NewsCollector
 from mvs_index.collection.ports import Collector
+from mvs_index.collection.posters import PosterCollector, PosterLibrary
 from mvs_index.collection.prices import PriceCollector
 from mvs_index.collection.steam import SteamCurrentPlayersProvider
 from mvs_index.collection.stooq import StooqPriceProvider
@@ -38,7 +41,11 @@ def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Coll
         ),
         NewsCollector(YahooNewsProvider()),
         AnimeNewsCollector(AnimeNewsNetworkProvider(fetcher), fetcher),
-        AniListCollector(AniListChartProvider(fetcher), resolved_clock),
+        AniListCollector(
+            AniListChartProvider(fetcher),
+            resolved_clock,
+            PosterCollector(PosterLibrary(Path(settings.poster_dir)), fetcher),
+        ),
         CalendarCollector(
             AniListCalendarProvider(fetcher),
             resolved_clock,

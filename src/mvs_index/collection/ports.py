@@ -61,6 +61,7 @@ class AniListMedia:
     name_romaji: str
     trending: int
     popularity: int
+    cover_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,13 @@ class TextFetcher(Protocol):
 
     async def get_text(self, url: str) -> str:
         """Fetch `url` and return the body as text."""
+
+
+class BytesFetcher(Protocol):
+    """HTTP GET that returns response bytes. Tests inject fixtures instead of the network."""
+
+    async def get_bytes(self, url: str) -> bytes:
+        """Fetch `url` and return the body as bytes."""
 
 
 class JsonPoster(Protocol):

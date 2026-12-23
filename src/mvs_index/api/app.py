@@ -3,9 +3,10 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,6 +42,7 @@ from mvs_index.api.calendar import register_calendar_routes
 from mvs_index.api.companies import register_company_routes
 from mvs_index.api.favorites import register_favorite_routes
 from mvs_index.api.feed import register_feed_routes
+from mvs_index.collection.posters import PosterLibrary
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
 from mvs_index.db.models import AdminAuditLog, ServiceStatus, Ticker
 from mvs_index.settings import Settings, get_settings
@@ -66,6 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = resolved
     app.state.signer = signer
     app.state.limiter = limiter
+    posters = PosterLibrary(Path(resolved.poster_dir))
 
     async def db_session() -> AsyncIterator[AsyncSession]:
         factory = get_session_factory()
@@ -205,6 +208,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "items": await latest_news_payloads(session),
         }
 
+    @app.api_route("/posters/{filename}", methods=["GET", "HEAD"])
+    async def stored_poster(filename: str) -> FileResponse:
+        path = posters.existing_file(filename)
+        media_type = posters.media_type_for(filename)
+        if path is None or media_type is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+        return FileResponse(
+            path,
+            media_type=media_type,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
     @app.get("/api/v1/anime-news")
     async def list_anime_news(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
         return {
@@ -216,7 +231,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def list_mentions(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
         return {
             "as_of": datetime.now(UTC).isoformat(),
-            "items": await latest_mention_payloads(session),
+            "items": await latest_mention_payloads(session, posters=posters),
         }
 
     @app.get("/api/v1/facts")
@@ -230,7 +245,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def list_trends(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
         return {
             "as_of": datetime.now(UTC).isoformat(),
-            "items": await latest_trend_payloads(session),
+            "items": await latest_trend_payloads(session, posters=posters),
         }
 
     @app.get("/api/v1/demo")
