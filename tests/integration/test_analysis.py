@@ -13,6 +13,7 @@ from mvs_index.db.models import (
     CalendarEvent,
     DailyPrice,
     DemoTrendCall,
+    Digest,
     FxRate,
     IndexConstituent,
     IndexValue,
@@ -49,6 +50,7 @@ HORIZON_DAYS = [
 
 
 async def _reset(session) -> None:
+    await session.execute(delete(Digest))
     await session.execute(delete(DemoTrendCall))
     await session.execute(delete(TickerFact))
     await session.execute(delete(MentionTrend))

@@ -275,12 +275,25 @@ class DemoTrendCall(Base):
 
 class Digest(Base):
     __tablename__ = "digests"
-    __table_args__ = (UniqueConstraint("session_date", "language"),)
+    __table_args__ = (
+        UniqueConstraint("session_date", "language"),
+        CheckConstraint(
+            "status IN ('ready', 'unavailable')",
+            name="digests_status",
+        ),
+        CheckConstraint(
+            "language IN ('en', 'uk')",
+            name="digests_language",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     session_date: Mapped[date] = mapped_column(Date, nullable=False)
     language: Mapped[str] = mapped_column(String(8), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="ready")
+    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    currency: Mapped[str | None] = mapped_column(String(8))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

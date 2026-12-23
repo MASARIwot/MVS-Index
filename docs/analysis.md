@@ -44,6 +44,14 @@ Each call is written to `demo_trend_calls` with the rule, inputs, and horizon en
 
 The public label is: Demo, not a buy signal.
 
+## Daily digest
+
+After facts, trends, and the demo journal, the worker writes one digest in English and one in Ukrainian. The digest uses stored prices, the stored index, stored headlines, and stored title trends. A title without a stored ticker mapping is listed without a symbol. The worker does not invent prices, mappings, or events.
+
+The digest does not call OpenAI. If stored prices and the index are both missing, the worker stores an unavailable digest in both languages.
+
+The API only reads the stored digest. See [telegram.md](telegram.md).
+
 ## Out of scope here
 
-Yuko, DNS, and VPS deploy stay for later issues. The fan calendar is described in [calendar.md](calendar.md). Company cards are described in [companies.md](companies.md). Favorites are described in [favorites.md](favorites.md).
+The `anime_bot` change, DNS, and VPS deploy stay for later issues. The fan calendar is described in [calendar.md](calendar.md). Company cards are described in [companies.md](companies.md). Favorites are described in [favorites.md](favorites.md).

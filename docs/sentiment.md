@@ -24,4 +24,4 @@ When a stored score is present, the existing headline line also shows that value
 
 ## Out of scope here
 
-VPS deploy and Yuko stay for later issues. Facts, trends, and the demo journal are described in [analysis.md](analysis.md). The fan calendar is described in [calendar.md](calendar.md). Company cards are described in [companies.md](companies.md). Favorites are described in [favorites.md](favorites.md).
+VPS deploy stays for a later issue. Facts, trends, and the demo journal are described in [analysis.md](analysis.md). The Yuko read routes are described in [telegram.md](telegram.md). The fan calendar is described in [calendar.md](calendar.md). Company cards are described in [companies.md](companies.md). Favorites are described in [favorites.md](favorites.md).

@@ -80,6 +80,7 @@ async def latest_price_payloads(session: AsyncSession) -> list[dict[str, object]
             "close": None,
             "volume": None,
             "converted": None,
+            "stale": True,
         }
         if price is None:
             items.append(item)
@@ -88,6 +89,7 @@ async def latest_price_payloads(session: AsyncSession) -> list[dict[str, object]
         item["close"] = str(price.close)
         item["volume"] = str(price.volume) if price.volume is not None else None
         item["converted"] = _convert_close(price.close, ticker.currency, price.session_date, usd_rates)
+        item["stale"] = bool(price.stale)
         items.append(item)
     return items
 

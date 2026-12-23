@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
@@ -19,7 +19,12 @@ from mvs_index.analysis.payloads import (
     latest_fact_payloads,
     latest_trend_payloads,
 )
-from mvs_index.analysis.quotes import latest_fx_payload, latest_price_payloads
+from mvs_index.analysis.quotes import latest_fx_payload
+from mvs_index.analysis.read_payloads import (
+    digest_read_payload,
+    index_read_payload,
+    price_read_payload,
+)
 from mvs_index.api.auth import (
     CSRF_COOKIE,
     SESSION_COOKIE,
@@ -144,11 +149,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     @app.get("/api/v1/prices")
-    async def list_prices(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
-        return {
-            "as_of": datetime.now(UTC).isoformat(),
-            "items": await latest_price_payloads(session),
-        }
+    async def list_prices(
+        session: AsyncSession = Depends(db_session),
+        symbol: str | None = Query(default=None, min_length=1, max_length=32),
+    ) -> dict[str, object]:
+        payload = await price_read_payload(
+            session,
+            datetime.now(UTC).isoformat(),
+            symbol=symbol,
+        )
+        if payload is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+        return payload
+
+    @app.get("/api/v1/index")
+    async def read_index(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        return await index_read_payload(session, datetime.now(UTC).isoformat())
+
+    @app.get("/api/v1/digest")
+    async def read_digest(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        return await digest_read_payload(session, datetime.now(UTC).isoformat())
 
     @app.get("/api/v1/fx")
     async def list_fx(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
