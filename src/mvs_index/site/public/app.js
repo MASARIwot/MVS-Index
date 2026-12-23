@@ -228,6 +228,17 @@ function sentimentLabelUk(score) {
   return "нейтральний";
 }
 
+function sentimentClassUk(score) {
+  const label = sentimentLabelUk(score);
+  if (label === "позитивний") {
+    return "sentiment-pos";
+  }
+  if (label === "негативний") {
+    return "sentiment-neg";
+  }
+  return "sentiment-neu";
+}
+
 function directionLabel(direction) {
   if (direction === "up") {
     return "вгору";
@@ -613,7 +624,7 @@ function appendHeadline(list, item, { linkTicker = true, sentiment = "raw", time
     meta.append(document.createTextNode(`${item.symbol} · `));
   }
   if (sentiment === "uk") {
-    meta.append(el("span", sentimentClass(item.sentiment_score), sentimentLabelUk(item.sentiment_score)));
+    meta.append(el("span", sentimentClassUk(item.sentiment_score), sentimentLabelUk(item.sentiment_score)));
   } else if (sentiment === "raw") {
     meta.append(el("span", sentimentClass(item.sentiment_score), sentimentLabel(item.sentiment_score)));
   }
@@ -831,39 +842,47 @@ function rememberPoster(current, posterUrl) {
   }
 }
 
+function isAnilistSource(source) {
+  return source === "anilist_trending" || source === "anilist_popularity";
+}
+
+function applyAnilistMetric(current, source, value, snapshotDate) {
+  if (!snapshotDate) {
+    return;
+  }
+  if (current.snapshotDate && snapshotDate < current.snapshotDate) {
+    return;
+  }
+  if (current.snapshotDate && snapshotDate > current.snapshotDate) {
+    current.trending = null;
+    current.popularity = null;
+  }
+  current.snapshotDate = snapshotDate;
+  if (source === "anilist_trending") {
+    current.trending = value;
+  }
+  if (source === "anilist_popularity") {
+    current.popularity = value;
+  }
+}
+
 function storedAnimeTitles(mentions, trends) {
   const byName = new Map();
   for (const item of trends.items || []) {
-    if (item.subject_kind !== "title" || !item.title) {
+    if (item.subject_kind !== "title" || !item.title || !isAnilistSource(item.source)) {
       continue;
     }
     const current = byName.get(item.title) || emptyStoredTitle(item.title);
-    if (item.source === "anilist_trending") {
-      current.trending = item.current_value;
-    }
-    if (item.source === "anilist_popularity") {
-      current.popularity = item.current_value;
-    }
-    if (item.as_of_date) {
-      current.snapshotDate = item.as_of_date;
-    }
+    applyAnilistMetric(current, item.source, item.current_value, item.as_of_date);
     rememberPoster(current, item.poster_url);
     byName.set(item.title, current);
   }
   for (const item of mentions.items || []) {
-    if (item.kind !== "anime" || !item.title) {
+    if (item.kind !== "anime" || !item.title || !isAnilistSource(item.source)) {
       continue;
     }
     const current = byName.get(item.title) || emptyStoredTitle(item.title);
-    if (item.source === "anilist_trending" && (current.trending === null || current.trending === undefined)) {
-      current.trending = item.value;
-    }
-    if (item.source === "anilist_popularity" && (current.popularity === null || current.popularity === undefined)) {
-      current.popularity = item.value;
-    }
-    if (!current.snapshotDate && item.snapshot_date) {
-      current.snapshotDate = item.snapshot_date;
-    }
+    applyAnilistMetric(current, item.source, item.value, item.snapshot_date);
     rememberPoster(current, item.poster_url);
     byName.set(item.title, current);
   }
@@ -899,12 +918,15 @@ function rankedTitles(titles, metric) {
 function snapshotDayCount(history, trends) {
   const days = new Set();
   for (const item of (history && history.items) || []) {
-    if (item.snapshot_date) {
+    if (item.snapshot_date && isAnilistSource(item.source)) {
       days.add(item.snapshot_date);
     }
   }
   if (days.size === 0) {
     for (const item of (trends && trends.items) || []) {
+      if (!isAnilistSource(item.source)) {
+        continue;
+      }
       if (item.as_of_date) {
         days.add(item.as_of_date);
       }
@@ -914,6 +936,19 @@ function snapshotDayCount(history, trends) {
     }
   }
   return days.size;
+}
+
+function latestSnapshotTitles(titles) {
+  let latest = "";
+  for (const item of titles || []) {
+    if (item.snapshotDate && item.snapshotDate > latest) {
+      latest = item.snapshotDate;
+    }
+  }
+  if (!latest) {
+    return [];
+  }
+  return (titles || []).filter((item) => item.snapshotDate === latest);
 }
 
 function titleHistoryDays(history, title, metric) {
@@ -935,20 +970,34 @@ function titleLineReady(history, titles, metric) {
   return titlesWithStoredLine(history, titles, metric).length > 0;
 }
 
-function historyCopy(dayCount) {
+function ukrainianDayWord(count) {
+  const mod100 = count % 100;
+  const mod10 = count % 10;
+  if (mod100 >= 11 && mod100 <= 14) {
+    return "днів";
+  }
+  if (mod10 === 1) {
+    return "день";
+  }
+  if (mod10 >= 2 && mod10 <= 4) {
+    return "дні";
+  }
+  return "днів";
+}
+
+function historyCopy(dayCount, lineReady) {
   if (dayCount <= 0) {
     return "Знімків AniList ще немає.";
   }
-  if (dayCount === 1) {
-    return "Збережено 1 день. Лінію зміни ще не можна намалювати.";
-  }
-  if (dayCount < 5) {
-    return `Збережено ${dayCount} дні. Точок для лінії ще мало.`;
+  if (dayCount === 1 || !lineReady) {
+    return dayCount === 1
+      ? "Збережено 1 день. Лінію зміни ще не можна намалювати."
+      : `Збережено ${dayCount} ${ukrainianDayWord(dayCount)}. Лінію зміни ще не можна намалювати.`;
   }
   if (dayCount < 7) {
-    return `Збережено ${dayCount} днів. Точок для лінії ще мало.`;
+    return `Збережено ${dayCount} ${ukrainianDayWord(dayCount)}. Точок для лінії ще мало.`;
   }
-  return `Збережено ${dayCount} днів знімків.`;
+  return `Збережено ${dayCount} ${ukrainianDayWord(dayCount)} знімків.`;
 }
 
 function rankCaption(titles, snapshotDate) {
@@ -1469,7 +1518,7 @@ function renderPopularityChart({
       onChange();
     }));
   }
-  wrap.append(el("p", "muted", historyCopy(dayCount)));
+  wrap.append(el("p", "muted", historyCopy(dayCount, lineReady)));
   const snapshotDate = titles.find((item) => item.snapshotDate)?.snapshotDate || "";
   wrap.append(el("p", "muted rank-caption", rankCaption(titles, snapshotDate)));
 
@@ -1498,9 +1547,17 @@ function renderPopularityChart({
     const host = el("div", "chart popularity-line");
     wrap.append(host);
     const series = titleSeries(history, state.popularityTitle, metric);
-    window.requestAnimationFrame(() => {
+    const drawLine = () => {
+      if (!host.isConnected) {
+        return;
+      }
       drawChart(host, series, "value", { ukrainianDates: true, countValues: true });
-    });
+    };
+    if (host.isConnected) {
+      drawLine();
+    } else {
+      window.requestAnimationFrame(drawLine);
+    }
     wrap.append(el("p", "muted", "Лінія показує лише збережені дні. Пропущені дні не домальовуються."));
     return wrap;
   }
@@ -1566,6 +1623,7 @@ async function renderToday(view) {
   }
 
   const storedTitles = storedAnimeTitles(mentions, trends);
+  const chartTitles = latestSnapshotTitles(storedTitles);
   const posters = storedPosters(storedTitles);
 
   const storedHeadlines = (animeNews && animeNews.items) || [];
@@ -1616,7 +1674,7 @@ async function renderToday(view) {
   const paintHomeChart = () => {
     chartHost.replaceChildren(
       renderPopularityChart({
-        titles: storedTitles,
+        titles: chartTitles,
         history: mentionHistory,
         trends,
         limit: HOME_RANK_PREVIEW,
@@ -1906,12 +1964,13 @@ function renderNewsBlocks(view, animeNews, news, mentions, trends, history, anim
   panels.headlines.append(renderGroupedNews(news.items || [], { kind: "stock" }));
 
   const storedTitles = storedAnimeTitles(mentions, trends);
+  const chartTitles = latestSnapshotTitles(storedTitles);
   const chartHost = el("div", "popularity-host");
   panels.popularity.append(chartHost);
   const paintNewsChart = () => {
     chartHost.replaceChildren(
       renderPopularityChart({
-        titles: storedTitles,
+        titles: chartTitles,
         history,
         trends,
         showModes: true,

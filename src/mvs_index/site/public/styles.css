@@ -984,7 +984,6 @@ h3 {
     font-size: 1.0625rem;
   }
   .news-screen,
-  .home-news,
   .title-board {
     padding-bottom: calc(var(--mobile-nav-h) + 1.25rem);
   }
