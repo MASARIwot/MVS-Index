@@ -16,4 +16,4 @@ The public page reads that catalog, lets the visitor mark rows that exist in sto
 
 ## Out of scope here
 
-Accounts, Yuko, DNS, and VPS deploy. Company cards are described in [companies.md](companies.md).
+Accounts, DNS, and VPS deploy. Company cards are described in [companies.md](companies.md). The Yuko read routes are described in [telegram.md](telegram.md).

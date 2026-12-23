@@ -26,6 +26,8 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     calendar = await api_client.get("/api/v1/calendar")
     companies = await api_client.get("/api/v1/companies")
     favorites = await api_client.get("/api/v1/favorites")
+    index = await api_client.get("/api/v1/index")
+    digest = await api_client.get("/api/v1/digest")
     news_items = news.json()["items"]
     assert status.status_code == 200
     assert "as_of" in status.json()
@@ -33,6 +35,11 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     assert isinstance(tickers.json()["items"], list)
     assert prices.status_code == 200
     assert isinstance(prices.json()["items"], list)
+    assert "session_date" in prices.json()
+    assert "currency" in prices.json()
+    assert "stale" in prices.json()
+    assert "uk" in prices.json()["text"]
+    assert "en" in prices.json()["text"]
     assert fx.status_code == 200
     assert "usd_jpy" in fx.json()
     assert "usd_uah" in fx.json()
@@ -58,6 +65,18 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     assert favorites.status_code == 200
     assert isinstance(favorites.json()["studios"], list)
     assert isinstance(favorites.json()["games"], list)
+    assert index.status_code == 200
+    assert "session_date" in index.json()
+    assert "currency" in index.json()
+    assert "stale" in index.json()
+    assert "uk" in index.json()["text"]
+    assert "en" in index.json()["text"]
+    assert digest.status_code == 200
+    assert "session_date" in digest.json()
+    assert "currency" in digest.json()
+    assert "stale" in digest.json()
+    assert "uk" in digest.json()["text"]
+    assert "en" in digest.json()["text"]
 
 
 @pytest.mark.asyncio

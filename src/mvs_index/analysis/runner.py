@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mvs_index.analysis.digest_job import DigestJob
 from mvs_index.analysis.fact_job import FactJob
 from mvs_index.analysis.index_job import IndexJob
 from mvs_index.analysis.journal import DemoJournal
@@ -11,7 +12,7 @@ from mvs_index.db.models import ServiceStatus
 
 
 class AnalysisRunner:
-    """Scores headlines when configured, then stores facts, trends, and the demo journal."""
+    """Scores headlines when configured, then stores facts, trends, the demo journal, and the digest."""
 
     def __init__(self, scorer: HeadlineSentimentScorer | None = None) -> None:
         self._scorer = scorer
@@ -19,6 +20,7 @@ class AnalysisRunner:
         self._facts = FactJob(self._index)
         self._trends = TrendJob()
         self._journal = DemoJournal()
+        self._digest = DigestJob()
 
     async def run(self, session: AsyncSession) -> None:
         parts: list[str] = []
@@ -31,6 +33,7 @@ class AnalysisRunner:
         parts.append(await self._trends.run(session))
         parts.append(await self._journal.record(session))
         parts.append(await self._journal.settle(session))
+        parts.append(await self._digest.run(session))
         detail = ";".join(parts)
         now = datetime.now(UTC)
         status = await session.get(ServiceStatus, "analysis")
