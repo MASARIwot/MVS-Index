@@ -122,6 +122,7 @@ def test_public_page_lists_calendar_without_invented_events() -> None:
     assert "release-card" in css
     assert "h3.release-title" in css
     assert ".calendar-days h3" not in css
+    assert css.count("h3.release-title") >= 2
     assert "release-poster-empty" in script
     assert "formatReleaseDate" in script
     assert "isStoredPosterPath(item.poster_url)" in script

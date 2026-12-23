@@ -1121,7 +1121,7 @@ h3 {
     width: 2.7rem;
     height: 4.05rem;
   }
-  .release-title,
+  h3.release-title,
   .release-title-link {
     font-size: 0.9rem;
   }
