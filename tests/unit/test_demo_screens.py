@@ -25,10 +25,17 @@ def test_demo_screens_stay_separate_from_the_current_page() -> None:
     assert 'readJson("/api/v1/index")' in script
     assert "rangeCrossesYears" in script
     assert "year: includeYear" in script
+    assert "sentiment_score" in script
+    assert 'readJson("/api/v1/demo")' in script
+    assert 'readJson("/api/v1/feed")' in script
+    assert "overview-board" in script
+    assert "company-board" in script
     assert "ignasi_pattern_s.png" in css
     assert "#222262" in css
     assert "Marck Script" in css
     assert "Scada" in css
     assert "min-height: 44px" in css
+    assert "920px" not in css
+    assert "minmax(260px, 300px)" in css
     assert "location ^~ /demo/" in nginx
     assert "try_files $uri $uri/ /index.html;" in nginx

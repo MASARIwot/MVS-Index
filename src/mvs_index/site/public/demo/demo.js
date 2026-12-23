@@ -94,6 +94,47 @@ function changeClass(value) {
   return number > 0 ? "up" : "down";
 }
 
+function sentimentClass(score) {
+  if (score === null || score === undefined || score === "") {
+    return "sentiment-neu";
+  }
+  const number = Number(score);
+  if (!Number.isFinite(number) || number === 0) {
+    return "sentiment-neu";
+  }
+  return number > 0 ? "sentiment-pos" : "sentiment-neg";
+}
+
+function sentimentLabel(score) {
+  if (score === null || score === undefined || score === "") {
+    return "sentiment n/a";
+  }
+  return `sentiment ${formatNumber(score)}`;
+}
+
+function directionLabel(direction) {
+  if (direction === "up") {
+    return "вгору";
+  }
+  if (direction === "down") {
+    return "вниз";
+  }
+  if (direction === "flat") {
+    return "рівно";
+  }
+  return direction || "n/a";
+}
+
+function directionClass(direction) {
+  if (direction === "up") {
+    return "up";
+  }
+  if (direction === "down") {
+    return "down";
+  }
+  return "";
+}
+
 function isHttpUrl(value) {
   try {
     const parsed = new URL(value);
@@ -144,6 +185,19 @@ function card(title) {
     section.append(el("h2", "", title));
   }
   return section;
+}
+
+function board(extraClass) {
+  const wrap = el("div", extraClass ? `board ${extraClass}` : "board");
+  const left = el("div", "board-col board-left");
+  const center = el("div", "board-col board-center");
+  const right = el("div", "board-col board-right");
+  wrap.append(left, center, right);
+  return { wrap, left, center, right };
+}
+
+function isWideScreen() {
+  return window.matchMedia("(min-width: 1101px)").matches;
 }
 
 async function readJson(path, { allow404 = false } = {}) {
@@ -273,7 +327,7 @@ function drawChart(host, items, valueKey) {
     return;
   }
   const includeYear = rangeCrossesYears(items);
-  const height = host.classList.contains("compact") ? 160 : 240;
+  const height = host.classList.contains("compact") ? 160 : host.id === "index-chart" ? 220 : 240;
   state.chart = new uPlot(
     {
       width: chartWidth(host),
@@ -362,12 +416,37 @@ function appendHeadline(list, item, { linkTicker = true } = {}) {
   const meta = el("div", "row-meta");
   if (linkTicker && item.symbol) {
     meta.append(link(companyPath(item.symbol), item.symbol, "ticker-link"));
-    meta.append(document.createTextNode(` · ${item.source} · ${formatOsloTime(item.published_at)}`));
-  } else {
-    meta.textContent = `${item.symbol} · ${item.source} · ${formatOsloTime(item.published_at)}`;
+    meta.append(document.createTextNode(" · "));
+  } else if (item.symbol) {
+    meta.append(document.createTextNode(`${item.symbol} · `));
   }
+  meta.append(el("span", sentimentClass(item.sentiment_score), sentimentLabel(item.sentiment_score)));
+  meta.append(document.createTextNode(` · ${item.source} · ${formatOsloTime(item.published_at)}`));
   li.append(meta);
   list.append(li);
+}
+
+function factFields(item) {
+  return [
+    ["День", formatChange(item.day_change), changeClass(item.day_change)],
+    ["Період", formatChange(item.period_change), changeClass(item.period_change)],
+    [
+      "Обсяг",
+      item.volume === null || item.volume === undefined ? "n/a" : formatVolume(item.volume),
+      "",
+    ],
+    [
+      "Настрій",
+      item.news_sentiment === null || item.news_sentiment === undefined
+        ? "n/a"
+        : formatNumber(item.news_sentiment),
+      item.news_sentiment === null || item.news_sentiment === undefined
+        ? ""
+        : sentimentClass(item.news_sentiment),
+    ],
+    ["До індексу", formatChange(item.vs_index), changeClass(item.vs_index)],
+    ["Сесія", formatSessionDate(item.session_date), ""],
+  ];
 }
 
 function renderFacts(items) {
@@ -385,24 +464,7 @@ function renderFacts(items) {
       continue;
     }
     const metrics = el("dl", "fact-grid");
-    const fields = [
-      ["День", formatChange(item.day_change), changeClass(item.day_change)],
-      ["Період", formatChange(item.period_change), changeClass(item.period_change)],
-      [
-        "Обсяг",
-        item.volume === null || item.volume === undefined ? "n/a" : formatVolume(item.volume),
-        "",
-      ],
-      [
-        "Настрій",
-        item.news_sentiment === null || item.news_sentiment === undefined
-          ? "n/a"
-          : formatNumber(item.news_sentiment),
-        "",
-      ],
-      ["До індексу", formatChange(item.vs_index), changeClass(item.vs_index)],
-    ];
-    for (const [label, value, tone] of fields) {
+    for (const [label, value, tone] of factFields(item).slice(0, 5)) {
       const wrap = el("div");
       wrap.append(el("dt", "", label), el("dd", tone, value));
       metrics.append(wrap);
@@ -411,6 +473,19 @@ function renderFacts(items) {
     list.append(li);
   }
   return list;
+}
+
+function renderCompanyFacts(item) {
+  if (!item || !item.session_date) {
+    return el("p", "empty-line", "Факти ще не збережені.");
+  }
+  const metrics = el("dl", "fact-stack");
+  for (const [label, value, tone] of factFields(item)) {
+    const wrap = el("div");
+    wrap.append(el("dt", "", label), el("dd", tone, value));
+    metrics.append(wrap);
+  }
+  return metrics;
 }
 
 function renderDemoList(items, disclaimer) {
@@ -430,8 +505,8 @@ function renderDemoList(items, disclaimer) {
     const li = el("li");
     const title = link(
       companyPath(item.symbol),
-      `${item.symbol} · ${item.direction}`,
-      item.direction === "up" ? "up" : item.direction === "down" ? "down" : "",
+      `${item.symbol} · ${directionLabel(item.direction)}`,
+      directionClass(item.direction),
     );
     li.append(title);
     const outcome = item.outcome ? ` · пізніший результат ${item.outcome}` : "";
@@ -448,6 +523,30 @@ function renderDemoList(items, disclaimer) {
   return wrap;
 }
 
+function renderDemoCompact(items, disclaimer) {
+  const wrap = el("div");
+  wrap.append(el("p", "muted", disclaimer || "Демо, це не сигнал купувати."));
+  const list = el("ul", "stack");
+  if (!items || items.length === 0) {
+    list.append(el("li", "empty-line", "Демо-напряму ще немає."));
+    wrap.append(list);
+    return wrap;
+  }
+  for (const item of items) {
+    const li = el("li");
+    li.append(
+      link(
+        companyPath(item.symbol),
+        `${item.symbol} · ${directionLabel(item.direction)}`,
+        directionClass(item.direction),
+      ),
+    );
+    list.append(li);
+  }
+  wrap.append(list);
+  return wrap;
+}
+
 function nextCalendarItem(items) {
   const today = new Date().toISOString().slice(0, 10);
   const upcoming = (items || [])
@@ -456,21 +555,34 @@ function nextCalendarItem(items) {
   return upcoming[0] || null;
 }
 
+function latestFeedItem(items) {
+  return (items || [])[0] || null;
+}
+
 async function renderToday(view) {
-  const [status, index, history, prices, news, calendar, fx, digest] = await Promise.all([
+  const [status, index, history, prices, news, calendar, feed, demo, fx, digest] = await Promise.all([
     readJson("/api/v1/status"),
     readJson("/api/v1/index"),
     readJson("/api/v1/index/history"),
     readJson("/api/v1/prices"),
     readJson("/api/v1/news"),
     readJson("/api/v1/calendar"),
+    readJson("/api/v1/feed"),
+    readJson("/api/v1/demo"),
     readJson("/api/v1/fx"),
     readJson("/api/v1/digest"),
   ]);
   setUpdated(status);
 
-  const overviewTop = el("div", "overview-top");
+  const layout = board("overview-board");
+  const pricesCard = card("Ціни");
+  pricesCard.classList.add("overview-prices");
+  pricesCard.append(renderPriceList(prices.items || []));
+  pricesCard.append(link(demoPath("/prices"), "усі ціни"));
+  layout.left.append(pricesCard);
+
   const indexCard = card("Індекс");
+  indexCard.classList.add("overview-index");
   const summary = el("p", "index-value");
   if (!index || index.value === null || index.value === undefined) {
     summary.append(el("span", "muted", "Збереженого значення індексу ще немає."));
@@ -484,44 +596,21 @@ async function renderToday(view) {
     }
   }
   indexCard.append(summary);
-  const chartHost = el("div", "chart compact");
+  const chartHost = el("div", "chart");
   chartHost.id = "index-chart";
   indexCard.append(chartHost);
-  overviewTop.append(indexCard);
+  layout.center.append(indexCard);
 
-  const pricesCard = card("Ціни");
-  pricesCard.append(renderPriceList(prices.items || []));
-  pricesCard.append(link(demoPath("/prices"), "усі ціни"));
-  overviewTop.append(pricesCard);
-  view.append(overviewTop);
-
-  const newsCard = card("Новини");
-  const headlines = el("ul", "stack headline-list");
-  const newsItems = (news.items || []).slice(0, NEWS_PREVIEW);
-  if (newsItems.length === 0) {
-    headlines.append(el("li", "empty-line", "Заголовків ще немає."));
-  } else {
-    for (const item of newsItems) {
-      appendHeadline(headlines, item);
-    }
+  const digestText = shortDigest(digest);
+  if (digestText) {
+    const digestCard = card("Дайджест");
+    digestCard.classList.add("overview-digest");
+    digestCard.append(el("p", "", digestText));
+    layout.center.append(digestCard);
   }
-  newsCard.append(headlines, link(demoPath("/news"), "усі новини"));
-  view.append(newsCard);
-
-  const calendarCard = card("Календар");
-  const next = nextCalendarItem(calendar.items || []);
-  if (!next) {
-    calendarCard.append(el("p", "empty-line", "Найближчої дати ще немає."));
-  } else {
-    const line = link(
-      demoPath("/calendar"),
-      `${formatSessionDate(next.event_date)} · ${calendarKindLabel(next)} · ${next.title_en}`,
-    );
-    calendarCard.append(line);
-  }
-  view.append(calendarCard);
 
   const fxCard = card();
+  fxCard.classList.add("overview-fx");
   const fxLine = [];
   for (const [label, quote] of [
     ["USD/JPY", fx.usd_jpy],
@@ -534,14 +623,53 @@ async function renderToday(view) {
     }
   }
   fxCard.append(el("p", "muted", fxLine.join(" · ")));
-  view.append(fxCard);
+  layout.center.append(fxCard);
 
-  const digestText = shortDigest(digest);
-  if (digestText) {
-    const digestCard = card("Дайджест");
-    digestCard.append(el("p", "", digestText));
-    view.append(digestCard);
+  const demoCard = card("Демо");
+  demoCard.classList.add("overview-demo");
+  demoCard.append(renderDemoCompact(demo.items || [], demo.disclaimer));
+  layout.right.append(demoCard);
+
+  const newsCard = card("Новини");
+  newsCard.classList.add("overview-news");
+  const headlines = el("ul", "stack headline-list");
+  const newsItems = (news.items || []).slice(0, NEWS_PREVIEW);
+  if (newsItems.length === 0) {
+    headlines.append(el("li", "empty-line", "Заголовків ще немає."));
+  } else {
+    for (const item of newsItems) {
+      appendHeadline(headlines, item);
+    }
   }
+  newsCard.append(headlines, link(demoPath("/news"), "усі новини"));
+  layout.right.append(newsCard);
+
+  const calendarCard = card("Календар");
+  calendarCard.classList.add("overview-calendar");
+  const next = nextCalendarItem(calendar.items || []);
+  if (!next) {
+    calendarCard.append(el("p", "empty-line", "Найближчої дати ще немає."));
+  } else {
+    calendarCard.append(
+      link(
+        demoPath("/calendar"),
+        `${formatSessionDate(next.event_date)} · ${calendarKindLabel(next)} · ${next.title_en}`,
+      ),
+    );
+  }
+  const latestFeed = latestFeedItem(feed.items || []);
+  if (!latestFeed) {
+    calendarCard.append(el("p", "empty-line", "Стрічка «що вийшло» ще порожня."));
+  } else {
+    calendarCard.append(
+      link(
+        demoPath("/calendar"),
+        `${formatSessionDate(latestFeed.event_date)} · ${calendarKindLabel(latestFeed)} · ${latestFeed.title_en}`,
+      ),
+    );
+  }
+  layout.right.append(calendarCard);
+  view.append(layout.wrap);
 
   drawChart(chartHost, (history && history.items) || [], "value");
 }
@@ -554,18 +682,20 @@ async function renderPrices(view) {
     readJson("/api/v1/demo"),
   ]);
   setUpdated(status);
+  const layout = board("prices-board");
   const pricesCard = card();
   pricesCard.append(el("h1", "", "Ціни"));
   pricesCard.append(renderPriceList(prices.items || []));
-  view.append(pricesCard);
+  layout.left.append(pricesCard);
 
   const factsCard = card("Факти");
   factsCard.append(renderFacts(facts.items || []));
-  view.append(factsCard);
+  layout.center.append(factsCard);
 
   const demoCard = card("Демо");
   demoCard.append(renderDemoList(demo.items || [], demo.disclaimer));
-  view.append(demoCard);
+  layout.right.append(demoCard);
+  view.append(layout.wrap);
 }
 
 async function renderCompany(view, symbol) {
@@ -592,6 +722,7 @@ async function renderCompany(view, symbol) {
 
   const price = prices && prices.items && prices.items[0] ? prices.items[0] : null;
   const name = (company && company.name_en) || (price && price.name_en) || symbol;
+  const layout = board("company-board");
   const hero = card();
   hero.classList.add("company-hero");
   hero.append(link(demoPath("/prices"), "усі ціни", "back-link"));
@@ -616,19 +747,25 @@ async function renderCompany(view, symbol) {
   if (!history || !(history.items || []).length) {
     hero.append(el("p", "empty-line", "Збережених денних закриттів ще немає."));
   }
-  view.append(hero);
+  layout.center.append(hero);
 
   const fact = (facts.items || []).find((item) => item.symbol === symbol);
   const factsCard = card("Факти");
-  factsCard.append(renderFacts(fact ? [fact] : []));
-  view.append(factsCard);
+  factsCard.classList.add("company-facts");
+  factsCard.append(renderCompanyFacts(fact));
+  layout.left.append(factsCard);
 
   const demoItem = (demo.items || []).find((item) => item.symbol === symbol);
   const demoCard = card("Демо");
+  demoCard.classList.add("company-demo");
   demoCard.append(renderDemoList(demoItem ? [demoItem] : [], demo.disclaimer));
-  view.append(demoCard);
+  if (demoItem && demoItem.mode === "insufficient") {
+    demoCard.append(el("p", "empty-line", "Даних ще мало."));
+  }
+  layout.left.append(demoCard);
 
   const titlesCard = card("Тайтли і студії");
+  titlesCard.classList.add("company-titles");
   const titles = (company && company.titles) || [];
   const studios = (company && company.studios) || [];
   if (titles.length === 0 && studios.length === 0) {
@@ -641,9 +778,10 @@ async function renderCompany(view, symbol) {
       titlesCard.append(el("p", "", `Студії: ${studios.map((item) => item.name_en).join(", ")}`));
     }
   }
-  view.append(titlesCard);
+  layout.right.append(titlesCard);
 
   const newsCard = card("Новини");
+  newsCard.classList.add("company-news");
   const tickerNews = (news.items || []).filter((item) => item.symbol === symbol);
   const newsList = el("ul", "stack headline-list");
   if (tickerNews.length === 0) {
@@ -654,9 +792,10 @@ async function renderCompany(view, symbol) {
     }
   }
   newsCard.append(newsList);
-  view.append(newsCard);
+  layout.right.append(newsCard);
 
   const calendarCard = card("Календар");
+  calendarCard.classList.add("company-calendar");
   const events = (calendar.items || []).filter((item) => item.symbol === symbol);
   if (events.length === 0) {
     calendarCard.append(el("p", "empty-line", "Подій цього тікера ще немає."));
@@ -673,20 +812,28 @@ async function renderCompany(view, symbol) {
     }
     calendarCard.append(list);
   }
-  view.append(calendarCard);
+  layout.right.append(calendarCard);
+  view.append(layout.wrap);
 
   drawChart(chartHost, (history && history.items) || [], "close");
 }
 
 function renderNewsBlocks(view, news, mentions, trends) {
-  const section = card();
-  section.append(el("h1", "", "Новини"));
-  const tabs = el("div", "tabs");
+  const section = el("div", "news-screen");
+  const heading = card();
+  heading.append(el("h1", "", "Новини"));
+  const tabs = el("div", "tabs news-tabs");
   const panels = {
-    headlines: el("div"),
-    mentions: el("div"),
-    trends: el("div"),
+    headlines: card("Заголовки"),
+    mentions: card("Згадки"),
+    trends: card("Тренди тайтлів"),
   };
+  panels.headlines.classList.add("news-panel");
+  panels.mentions.classList.add("news-panel");
+  panels.trends.classList.add("news-panel");
+  panels.headlines.dataset.newsPanel = "headlines";
+  panels.mentions.dataset.newsPanel = "mentions";
+  panels.trends.dataset.newsPanel = "trends";
   const labels = [
     ["headlines", "Заголовки"],
     ["mentions", "Згадки"],
@@ -701,7 +848,8 @@ function renderNewsBlocks(view, news, mentions, trends) {
     });
     tabs.append(button);
   }
-  section.append(tabs);
+  heading.append(tabs);
+  section.append(heading);
 
   const headlineList = el("ul", "stack headline-list");
   if (!(news.items || []).length) {
@@ -758,10 +906,15 @@ function renderNewsBlocks(view, news, mentions, trends) {
   }
   panels.trends.append(trendList);
 
+  const layout = board("news-board");
+  layout.left.append(panels.headlines);
+  layout.center.append(panels.mentions);
+  layout.right.append(panels.trends);
+  const wide = isWideScreen();
   for (const [key, panel] of Object.entries(panels)) {
-    panel.hidden = state.newsTab !== key;
-    section.append(panel);
+    panel.hidden = !wide && state.newsTab !== key;
   }
+  section.append(layout.wrap);
   view.append(section);
 }
 
@@ -776,15 +929,20 @@ async function renderNews(view) {
   renderNewsBlocks(view, news, mentions, trends);
 }
 
+function upcomingItems(items) {
+  const today = new Date().toISOString().slice(0, 10);
+  return (items || [])
+    .filter((item) => item.event_date && item.event_date >= today)
+    .sort((left, right) => String(left.event_date).localeCompare(String(right.event_date)));
+}
+
 function renderCalendarEvents(items) {
   const list = el("ul", "stack");
-  if (!items || items.length === 0) {
+  const ordered = upcomingItems(items);
+  if (ordered.length === 0) {
     list.append(el("li", "empty-line", "Майбутніх дат ще немає."));
     return list;
   }
-  const ordered = [...items].sort((left, right) =>
-    String(left.event_date).localeCompare(String(right.event_date)),
-  );
   for (const item of ordered) {
     const li = el("li");
     const related = [];
@@ -819,10 +977,36 @@ function renderFeed(items) {
     list.append(li);
     for (const company of item.companies || []) {
       const companyLi = el("li");
+      const price = company.price;
+      const priceText =
+        price && price.close ? ` · ${formatNumber(price.close)} ${company.currency || ""}`.trim() : "";
       companyLi.append(
-        link(companyPath(company.symbol), `${company.symbol} · ${company.name_en}`),
+        link(companyPath(company.symbol), `${company.symbol} · ${company.name_en}${priceText}`),
       );
       list.append(companyLi);
+      for (const headline of company.headlines || []) {
+        const headlineLi = el("li");
+        if (isHttpUrl(headline.url)) {
+          const title = el("a", "headline", headline.headline);
+          title.href = headline.url;
+          title.rel = "noopener noreferrer";
+          title.target = "_blank";
+          headlineLi.append(title);
+        } else {
+          headlineLi.append(el("div", "", headline.headline));
+        }
+        const meta = el("div", "row-meta");
+        meta.append(
+          document.createTextNode(
+            `${headline.source || ""} · ${formatOsloTime(headline.published_at)} · `,
+          ),
+        );
+        meta.append(
+          el("span", sentimentClass(headline.sentiment_score), sentimentLabel(headline.sentiment_score)),
+        );
+        headlineLi.append(meta);
+        list.append(headlineLi);
+      }
     }
   }
   return list;
@@ -835,13 +1019,26 @@ async function renderCalendar(view) {
     readJson("/api/v1/feed"),
   ]);
   setUpdated(status);
+  const layout = board("calendar-board");
   const calendarCard = card();
   calendarCard.append(el("h1", "", "Календар"));
   calendarCard.append(renderCalendarEvents(calendar.items || []));
-  view.append(calendarCard);
+  layout.left.append(calendarCard);
+
+  const aboutCard = card("Про цей екран");
+  aboutCard.append(
+    el(
+      "p",
+      "muted",
+      "Ліворуч майбутні дати з уже збереженого календаря. Праворуч стрічка «що вийшло», якщо подія вже є в календарі.",
+    ),
+  );
+  layout.center.append(aboutCard);
+
   const feedCard = card("Що вийшло");
   feedCard.append(renderFeed(feed.items || []));
-  view.append(feedCard);
+  layout.right.append(feedCard);
+  view.append(layout.wrap);
 }
 
 async function renderFavorites(view) {
@@ -850,22 +1047,30 @@ async function renderFavorites(view) {
     readJson("/api/v1/favorites"),
   ]);
   setUpdated(status);
-  const section = card();
-  section.append(el("h1", "", "Обране"));
-  section.append(el("p", "muted", "Позначки лишаються в цьому браузері. Акаунт не потрібен."));
-  section.append(el("h2", "", "Студії"));
+  const layout = board("favorites-board");
+  const intro = card();
+  intro.append(el("h1", "", "Обране"));
+  intro.append(el("p", "muted", "Позначки лишаються в цьому браузері. Акаунт не потрібен."));
+  view.append(intro);
+
+  const studiosCard = card("Студії");
   const studios = el("ul", "stack");
   studios.id = "favorite-studios";
-  section.append(studios);
-  section.append(el("h2", "", "Ігри"));
+  studiosCard.append(studios);
+  layout.left.append(studiosCard);
+
+  const gamesCard = card("Ігри");
   const games = el("ul", "stack");
   games.id = "favorite-games";
-  section.append(games);
-  section.append(el("h2", "", "Компанії"));
+  gamesCard.append(games);
+  layout.center.append(gamesCard);
+
+  const companiesCard = card("Компанії");
   const companies = el("ul", "stack");
   companies.id = "favorite-companies";
-  section.append(companies);
-  view.append(section);
+  companiesCard.append(companies);
+  layout.right.append(companiesCard);
+  view.append(layout.wrap);
   if (window.MvsDemoFavorites) {
     window.MvsDemoFavorites.mountFavorites(
       { studios: favorites.studios || [], games: favorites.games || [] },
@@ -934,9 +1139,17 @@ document.addEventListener("click", onClick);
 window.addEventListener("popstate", render);
 
 let resizeTimer = 0;
+let lastWideScreen = isWideScreen();
 window.addEventListener("resize", () => {
   window.clearTimeout(resizeTimer);
   resizeTimer = window.setTimeout(() => {
+    const wide = isWideScreen();
+    if (state.routeName === "news" && wide !== lastWideScreen) {
+      lastWideScreen = wide;
+      render();
+      return;
+    }
+    lastWideScreen = wide;
     const host = document.querySelector(".chart");
     if (host && state.chartItems.length) {
       drawChart(host, state.chartItems, state.chartKey);
