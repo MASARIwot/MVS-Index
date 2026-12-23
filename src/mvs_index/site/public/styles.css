@@ -217,7 +217,17 @@ h3 {
 
 .chart {
   width: 100%;
+  max-width: 100%;
   min-height: 240px;
+  overflow: hidden;
+}
+.chart .uplot,
+.chart .u-wrap,
+.chart canvas {
+  max-width: 100%;
+}
+.chart .uplot {
+  width: 100% !important;
 }
 .chart-panel {
   margin-top: 1rem;
@@ -295,6 +305,20 @@ button:hover,
 .row-title {
   color: var(--navy);
 }
+.fact-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.55rem 0.75rem;
+  margin: 0.55rem 0 0;
+}
+.fact-grid dt {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.fact-grid dd {
+  margin: 0.1rem 0 0;
+  color: var(--text);
+}
 .row-meta {
   color: var(--muted);
   font-size: 0.9rem;
@@ -355,5 +379,8 @@ footer {
   .price-grid,
   .card-grid {
     grid-template-columns: 1fr;
+  }
+  .fact-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

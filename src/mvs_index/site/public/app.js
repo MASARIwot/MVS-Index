@@ -8,6 +8,8 @@ const state = {
   openSymbol: null,
   indexChart: null,
   tickerChart: null,
+  indexHistory: [],
+  tickerHistory: [],
   loaded: false,
 };
 
@@ -128,6 +130,29 @@ function destroyChart(chart) {
   return null;
 }
 
+function chartWidth(host) {
+  const measured = Math.floor(host.getBoundingClientRect().width || host.clientWidth || 0);
+  return Math.max(measured, 1);
+}
+
+function dateSplits(u) {
+  const data = u.data[0] || [];
+  if (data.length === 0) {
+    return [];
+  }
+  const slots = chartWidth(u.root) < 480 ? 3 : 6;
+  const lastIndex = data.length - 1;
+  const splits = [];
+  for (let i = 0; i < slots; i += 1) {
+    const index = Math.round((i * lastIndex) / (slots - 1));
+    const stamp = data[index];
+    if (!splits.includes(stamp)) {
+      splits.push(stamp);
+    }
+  }
+  return splits;
+}
+
 function seriesFrom(items, valueKey) {
   const xs = [];
   const ys = [];
@@ -154,18 +179,25 @@ function drawChart(target, items, valueKey, existing) {
   if (data[0].length === 0) {
     return next;
   }
-  const width = Math.max(host.clientWidth || 320, 280);
+  const width = chartWidth(host);
   return new uPlot(
     {
       width,
       height: 240,
+      padding: [12, 40, 8, 4],
       legend: { show: false },
       cursor: { drag: { x: false, y: false } },
-      scales: { x: { time: true } },
+      scales: {
+        x: {
+          time: true,
+          range: (_u, min, max) => [min, max],
+        },
+      },
       axes: [
         {
           stroke: "#6b6b6b",
           grid: { stroke: "#eeeeee" },
+          splits: dateSplits,
           values: (_u, ticks) =>
             ticks.map((tick) =>
               new Date(tick * 1000).toLocaleDateString("en-GB", {
@@ -174,6 +206,7 @@ function drawChart(target, items, valueKey, existing) {
                 timeZone: "UTC",
               }),
             ),
+          alignTo: 1,
         },
         { stroke: "#6b6b6b", grid: { stroke: "#eeeeee" } },
       ],
@@ -232,6 +265,7 @@ function renderIndex(index, history) {
     summary.append(delta);
   }
   const items = (history && history.items) || [];
+  state.indexHistory = items;
   if (items.length === 0) {
     empty.hidden = false;
     chartHost.hidden = true;
@@ -293,6 +327,7 @@ async function openTickerChart(symbol, name) {
     }
     const payload = await response.json();
     const items = payload.items || [];
+    state.tickerHistory = items;
     if (items.length === 0) {
       empty.hidden = false;
       chartHost.hidden = true;
@@ -312,8 +347,21 @@ async function openTickerChart(symbol, name) {
 
 function closeTickerChart() {
   state.openSymbol = null;
+  state.tickerHistory = [];
   document.getElementById("ticker-chart-panel").hidden = true;
   state.tickerChart = destroyChart(state.tickerChart);
+}
+
+function redrawCharts() {
+  if (state.indexHistory.length > 0) {
+    const host = document.getElementById("index-chart");
+    if (!host.hidden) {
+      state.indexChart = drawChart("index-chart", state.indexHistory, "value", state.indexChart);
+    }
+  }
+  if (state.openSymbol && state.tickerHistory.length > 0) {
+    state.tickerChart = drawChart("ticker-chart", state.tickerHistory, "close", state.tickerChart);
+  }
 }
 
 function renderFacts(items) {
@@ -337,31 +385,35 @@ function renderFacts(items) {
       listEl.append(li);
       continue;
     }
-    const metrics = document.createElement("div");
-    const day = document.createElement("span");
-    day.className = changeClass(item.day_change);
-    day.textContent = `day ${formatChange(item.day_change)}`;
-    const period = document.createElement("span");
-    period.className = changeClass(item.period_change);
-    period.textContent = `period ${formatChange(item.period_change)}`;
-    const vs = document.createElement("span");
-    vs.className = changeClass(item.vs_index);
-    vs.textContent = `vs index ${formatChange(item.vs_index)}`;
-    const volume =
-      item.volume === null || item.volume === undefined
-        ? "volume n/a"
-        : `volume ${formatVolume(item.volume)}`;
-    const sentiment =
-      item.news_sentiment === null || item.news_sentiment === undefined
-        ? "sentiment n/a"
-        : `sentiment ${formatNumber(item.news_sentiment)}`;
-    metrics.append(
-      day,
-      document.createTextNode(" · "),
-      period,
-      document.createTextNode(` · ${volume} · ${sentiment} · `),
-      vs,
-    );
+    const metrics = document.createElement("dl");
+    metrics.className = "fact-grid";
+    const fields = [
+      ["Day", formatChange(item.day_change), changeClass(item.day_change)],
+      ["Period", formatChange(item.period_change), changeClass(item.period_change)],
+      [
+        "Volume",
+        item.volume === null || item.volume === undefined ? "n/a" : formatVolume(item.volume),
+        "",
+      ],
+      [
+        "Sentiment",
+        item.news_sentiment === null || item.news_sentiment === undefined
+          ? "n/a"
+          : formatNumber(item.news_sentiment),
+        sentimentClass(item.news_sentiment),
+      ],
+      ["Vs index", formatChange(item.vs_index), changeClass(item.vs_index)],
+    ];
+    for (const [label, value, tone] of fields) {
+      const wrap = document.createElement("div");
+      const dt = document.createElement("dt");
+      dt.textContent = label;
+      const dd = document.createElement("dd");
+      dd.className = tone;
+      dd.textContent = value;
+      wrap.append(dt, dd);
+      metrics.append(wrap);
+    }
     const meta = document.createElement("div");
     meta.className = "row-meta";
     meta.textContent = `session ${formatSessionDate(item.session_date)}`;
@@ -757,6 +809,12 @@ document.getElementById("news-more").addEventListener("click", () => {
 document.getElementById("mentions-more").addEventListener("click", () => {
   state.mentionsExpanded = !state.mentionsExpanded;
   load();
+});
+
+let resizeTimer = 0;
+window.addEventListener("resize", () => {
+  window.clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(redrawCharts, 120);
 });
 
 load();
