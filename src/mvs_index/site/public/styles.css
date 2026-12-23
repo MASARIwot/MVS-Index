@@ -199,6 +199,7 @@ main > section > article > .info h1 {
 #trends,
 #demo,
 #calendar,
+#feed,
 #companies,
 #favorite-studios,
 #favorite-games,
@@ -214,6 +215,7 @@ main > section > article > .info h1 {
 #trends li,
 #demo li,
 #calendar li,
+#feed li,
 #companies li,
 #favorite-studios li,
 #favorite-games li,
@@ -240,6 +242,7 @@ main > section > article > .info h1 {
 #demo-label {
   margin-top: 0.75rem;
 }
+#feed a,
 #news a {
   color: #222262;
 }

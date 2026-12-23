@@ -22,4 +22,4 @@ After sign-in, the loopback admin can add a title or studio and map either one t
 
 ## Out of scope here
 
-The later “what came out” feed, DNS, and VPS deploy. Favorites are described in [favorites.md](favorites.md). The Yuko read routes are described in [telegram.md](telegram.md).
+DNS and VPS deploy. The “what came out” feed is described in [feed.md](feed.md). Favorites are described in [favorites.md](favorites.md). The Yuko read routes are described in [telegram.md](telegram.md).

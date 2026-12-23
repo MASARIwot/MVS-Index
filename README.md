@@ -16,7 +16,7 @@ Postgres is not a second production process. See [docs/database.md](docs/databas
 
 Admin login, cookie flags, CSRF, and the rate limit are described in [docs/admin.md](docs/admin.md). Until DNS and HTTPS exist, open admin only through an SSH tunnel. The public IP serves the public site and the public API.
 
-Image publish and the OVH test deploy are described in [docs/deploy.md](docs/deploy.md). Daily prices, dated FX rates, ticker news, and mention snapshots are described in [docs/collection.md](docs/collection.md). Headline sentiment is described in [docs/sentiment.md](docs/sentiment.md). Facts, trends, and the demo journal are described in [docs/analysis.md](docs/analysis.md). The fan calendar is described in [docs/calendar.md](docs/calendar.md). Company cards are described in [docs/companies.md](docs/companies.md). Favorites are described in [docs/favorites.md](docs/favorites.md). The Yuko read routes are described in [docs/telegram.md](docs/telegram.md).
+Image publish and the OVH test deploy are described in [docs/deploy.md](docs/deploy.md). Daily prices, dated FX rates, ticker news, and mention snapshots are described in [docs/collection.md](docs/collection.md). Headline sentiment is described in [docs/sentiment.md](docs/sentiment.md). Facts, trends, and the demo journal are described in [docs/analysis.md](docs/analysis.md). The fan calendar is described in [docs/calendar.md](docs/calendar.md). The “what came out” feed is described in [docs/feed.md](docs/feed.md). Company cards are described in [docs/companies.md](docs/companies.md). Favorites are described in [docs/favorites.md](docs/favorites.md). The Yuko read routes are described in [docs/telegram.md](docs/telegram.md).
 
 ## Local run
 
@@ -59,6 +59,7 @@ On `main`, GitHub Actions publishes `ghcr.io/masariwot/mvs-index-api` and `ghcr.
 - `src/mvs_index/collection` — daily prices, dated FX rates, current Yahoo headlines, and daily AniList and Steam snapshots
 - `src/mvs_index/analysis` — index, FX by date, trading day, headline sentiment, facts, trends, demo trend, daily digest
 - `src/mvs_index/calendar` — admin-owned fan calendar events
+- `src/mvs_index/feed` — public what-came-out rows from stored calendar events, mapped prices, and that day’s headlines
 - `src/mvs_index/companies` — admin-owned title and studio links for company cards
 - `src/mvs_index/favorites` — stored studios, games, and company links for browser favorites
 - `src/mvs_index/api` — FastAPI public and admin HTTP

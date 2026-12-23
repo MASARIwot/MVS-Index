@@ -38,6 +38,7 @@ from mvs_index.api.auth import (
 from mvs_index.api.calendar import register_calendar_routes
 from mvs_index.api.companies import register_company_routes
 from mvs_index.api.favorites import register_favorite_routes
+from mvs_index.api.feed import register_feed_routes
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
 from mvs_index.db.models import AdminAuditLog, ServiceStatus, Ticker
 from mvs_index.settings import Settings, get_settings
@@ -236,6 +237,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         require_csrf=require_csrf,
     )
     register_favorite_routes(app, db_session=db_session)
+    register_feed_routes(app, db_session=db_session)
 
     @app.get("/api/v1/admin/csrf")
     async def admin_csrf(

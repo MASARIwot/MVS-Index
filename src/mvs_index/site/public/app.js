@@ -185,6 +185,64 @@ function renderCompanies(listEl, items) {
   }
 }
 
+function feedEventLine(item) {
+  const related = [];
+  if (item.related_title) {
+    related.push(item.related_title);
+  }
+  if (item.symbol) {
+    related.push(item.symbol);
+  }
+  const relatedText = related.length ? ` · ${related.join(" · ")}` : "";
+  return `${item.event_date} · ${calendarKindLabel(item)} · ${item.title_en}${relatedText}`;
+}
+
+function feedCompanyLine(company) {
+  if (company.price && company.price.close && company.price.session_date) {
+    return `${company.symbol} · ${company.name_en} · ${formatNumber(company.price.close)} ${company.currency} · session ${company.price.session_date}`;
+  }
+  return `${company.symbol} · ${company.name_en} · price not stored for this date`;
+}
+
+function appendFeedHeadline(listEl, item, symbol) {
+  const li = document.createElement("li");
+  const meta = `${symbol} · ${item.source} · ${item.published_at}`;
+  if (isHttpUrl(item.url)) {
+    const link = document.createElement("a");
+    link.href = item.url;
+    link.rel = "noopener noreferrer";
+    link.target = "_blank";
+    link.textContent = item.headline;
+    li.append(link, document.createTextNode(` · ${meta}`));
+  } else {
+    li.textContent = `${item.headline} · ${meta}`;
+  }
+  listEl.append(li);
+}
+
+function renderFeed(listEl, items) {
+  listEl.replaceChildren();
+  if (items.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "No calendar events yet.";
+    listEl.append(li);
+    return;
+  }
+  for (const item of items) {
+    const eventLi = document.createElement("li");
+    eventLi.textContent = feedEventLine(item);
+    listEl.append(eventLi);
+    for (const company of item.companies || []) {
+      const companyLi = document.createElement("li");
+      companyLi.textContent = feedCompanyLine(company);
+      listEl.append(companyLi);
+      for (const headline of company.headlines || []) {
+        appendFeedHeadline(listEl, headline, company.symbol);
+      }
+    }
+  }
+}
+
 function renderNews(listEl, items) {
   listEl.replaceChildren();
   for (const item of items) {
@@ -218,6 +276,7 @@ async function load() {
   const trendsEl = document.getElementById("trends");
   const demoEl = document.getElementById("demo");
   const calendarEl = document.getElementById("calendar");
+  const feedEl = document.getElementById("feed");
   const companiesEl = document.getElementById("companies");
   try {
     const [
@@ -230,6 +289,7 @@ async function load() {
       trendsResponse,
       demoResponse,
       calendarResponse,
+      feedResponse,
       companiesResponse,
       favoritesResponse,
     ] = await Promise.all([
@@ -242,6 +302,7 @@ async function load() {
       fetch("/api/v1/trends"),
       fetch("/api/v1/demo"),
       fetch("/api/v1/calendar"),
+      fetch("/api/v1/feed"),
       fetch("/api/v1/companies"),
       fetch("/api/v1/favorites"),
     ]);
@@ -255,6 +316,7 @@ async function load() {
       !trendsResponse.ok ||
       !demoResponse.ok ||
       !calendarResponse.ok ||
+      !feedResponse.ok ||
       !companiesResponse.ok ||
       !favoritesResponse.ok
     ) {
@@ -269,6 +331,7 @@ async function load() {
     const trends = await trendsResponse.json();
     const demo = await demoResponse.json();
     const calendar = await calendarResponse.json();
+    const feed = await feedResponse.json();
     const companies = await companiesResponse.json();
     const favorites = await favoritesResponse.json();
     statusEl.textContent = status.worker_last_seen
@@ -294,6 +357,7 @@ async function load() {
     renderTrends(trendsEl, trends.items || []);
     renderDemo(demoEl, demo.items || [], demo.disclaimer);
     renderCalendar(calendarEl, calendar.items || []);
+    renderFeed(feedEl, feed.items || []);
     renderCompanies(companiesEl, companies.items || []);
     if (window.MvsFavorites) {
       window.MvsFavorites.mountFavorites({
