@@ -1,0 +1,34 @@
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DEMO = ROOT / "src/mvs_index/site/public/demo"
+
+
+def test_demo_screens_stay_separate_from_the_current_page() -> None:
+    current = (ROOT / "src/mvs_index/site/public/index.html").read_text()
+    html = (DEMO / "index.html").read_text()
+    script = (DEMO / "demo.js").read_text()
+    css = (DEMO / "demo.css").read_text()
+    nginx = (ROOT / "nginx/nginx.conf").read_text()
+
+    assert 'href="/demo/"' in current
+    assert 'id="tickers"' in current
+    assert "Сьогодні" in html
+    assert "Ціни" in html
+    assert "Новини" in html
+    assert "Календар" in html
+    assert "Обране" in html
+    assert 'data-nav="today"' in html
+    assert 'demoPath("/prices")' in script
+    assert "/companies/" in script
+    assert 'readJson("/api/v1/digest")' in script
+    assert 'readJson("/api/v1/index")' in script
+    assert "rangeCrossesYears" in script
+    assert "year: includeYear" in script
+    assert "ignasi_pattern_s.png" in css
+    assert "#222262" in css
+    assert "Marck Script" in css
+    assert "Scada" in css
+    assert "min-height: 44px" in css
+    assert "location ^~ /demo/" in nginx
+    assert "try_files $uri $uri/ /index.html;" in nginx

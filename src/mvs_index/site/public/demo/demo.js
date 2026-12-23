@@ -1,0 +1,947 @@
+const BASE = "/demo";
+const OSLO = "Europe/Oslo";
+const NEWS_PREVIEW = 3;
+
+const cache = new Map();
+const state = {
+  chart: null,
+  chartItems: [],
+  chartKey: "value",
+  newsTab: "headlines",
+  routeName: "today",
+};
+
+function demoPath(path) {
+  if (!path || path === "/") {
+    return `${BASE}/`;
+  }
+  return `${BASE}${path}`;
+}
+
+function companyPath(symbol) {
+  return demoPath(`/companies/${encodeURIComponent(symbol)}`);
+}
+
+function formatNumber(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    return value;
+  }
+  return number.toLocaleString("en-US", { maximumFractionDigits: 4 });
+}
+
+function formatVolume(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    return value;
+  }
+  return number.toLocaleString("en-US", { maximumFractionDigits: 0 });
+}
+
+function formatSessionDate(value) {
+  if (!value) {
+    return "";
+  }
+  const parsed = new Date(`${value}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  return parsed.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function formatOsloTime(value) {
+  if (!value) {
+    return "";
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  return `${parsed.toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: OSLO,
+  })} Oslo`;
+}
+
+function formatChange(value) {
+  if (value === null || value === undefined || value === "") {
+    return "n/a";
+  }
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    return value;
+  }
+  const percent = number * 100;
+  const sign = percent > 0 ? "+" : "";
+  return `${sign}${percent.toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+}
+
+function changeClass(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number === 0) {
+    return "";
+  }
+  return number > 0 ? "up" : "down";
+}
+
+function isHttpUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch (_error) {
+    return false;
+  }
+}
+
+function mentionLabel(source) {
+  if (source === "anilist_trending") {
+    return "AniList trending";
+  }
+  if (source === "anilist_popularity") {
+    return "AniList popularity";
+  }
+  if (source === "steam") {
+    return "Steam players";
+  }
+  return source;
+}
+
+function calendarKindLabel(item) {
+  return item.kind_label || item.kind || "";
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) {
+    node.className = className;
+  }
+  if (text !== undefined) {
+    node.textContent = text;
+  }
+  return node;
+}
+
+function link(href, text, className) {
+  const node = el("a", className, text);
+  node.href = href;
+  node.dataset.link = "";
+  return node;
+}
+
+function card(title) {
+  const section = el("section", "card");
+  if (title) {
+    section.append(el("h2", "", title));
+  }
+  return section;
+}
+
+async function readJson(path, { allow404 = false } = {}) {
+  if (cache.has(path)) {
+    return cache.get(path);
+  }
+  const response = await fetch(path);
+  if (allow404 && response.status === 404) {
+    cache.set(path, null);
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error("unavailable");
+  }
+  const payload = await response.json();
+  cache.set(path, payload);
+  return payload;
+}
+
+function parseRoute(pathname) {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  if (clean === BASE) {
+    return { name: "today", nav: "today" };
+  }
+  if (clean === `${BASE}/prices`) {
+    return { name: "prices", nav: "prices" };
+  }
+  if (clean === `${BASE}/news`) {
+    return { name: "news", nav: "news" };
+  }
+  if (clean === `${BASE}/calendar`) {
+    return { name: "calendar", nav: "calendar" };
+  }
+  if (clean === `${BASE}/favorites`) {
+    return { name: "favorites", nav: "favorites" };
+  }
+  const company = clean.match(new RegExp(`^${BASE}/companies/([^/]+)$`));
+  if (company) {
+    return {
+      name: "company",
+      nav: "prices",
+      symbol: decodeURIComponent(company[1]),
+    };
+  }
+  return { name: "missing", nav: "today" };
+}
+
+function markNav(navName) {
+  for (const item of document.querySelectorAll("[data-nav]")) {
+    item.classList.toggle("active", item.dataset.nav === navName);
+  }
+}
+
+function setUpdated(status) {
+  const updated = document.getElementById("updated");
+  if (status && status.worker_last_seen) {
+    updated.textContent = `Оновлено ${formatOsloTime(status.worker_last_seen)}`;
+    return;
+  }
+  updated.textContent = "Час оновлення ще невідомий.";
+}
+
+function destroyChart() {
+  if (state.chart) {
+    state.chart.destroy();
+    state.chart = null;
+  }
+}
+
+function chartWidth(host) {
+  const measured = Math.floor(host.getBoundingClientRect().width || host.clientWidth || 0);
+  return Math.max(measured, 1);
+}
+
+function rangeCrossesYears(items) {
+  const years = new Set(
+    (items || [])
+      .map((item) => String(item.session_date || "").slice(0, 4))
+      .filter((year) => year.length === 4),
+  );
+  return years.size > 1;
+}
+
+function dateSplits(u) {
+  const data = u.data[0] || [];
+  if (data.length === 0) {
+    return [];
+  }
+  const slots = chartWidth(u.root) < 480 ? 3 : 6;
+  const lastIndex = data.length - 1;
+  const splits = [];
+  for (let i = 0; i < slots; i += 1) {
+    const index = Math.round((i * lastIndex) / Math.max(slots - 1, 1));
+    const stamp = data[index];
+    if (!splits.includes(stamp)) {
+      splits.push(stamp);
+    }
+  }
+  return splits;
+}
+
+function seriesFrom(items, valueKey) {
+  const xs = [];
+  const ys = [];
+  for (const item of items || []) {
+    const stamp = Date.parse(`${item.session_date}T00:00:00Z`) / 1000;
+    const value = Number(item[valueKey]);
+    if (!Number.isFinite(stamp) || !Number.isFinite(value)) {
+      continue;
+    }
+    xs.push(stamp);
+    ys.push(value);
+  }
+  return [xs, ys];
+}
+
+function drawChart(host, items, valueKey) {
+  destroyChart();
+  host.replaceChildren();
+  state.chartItems = items || [];
+  state.chartKey = valueKey;
+  if (!window.uPlot || !items || items.length === 0) {
+    return;
+  }
+  const data = seriesFrom(items, valueKey);
+  if (data[0].length === 0) {
+    return;
+  }
+  const includeYear = rangeCrossesYears(items);
+  const height = host.classList.contains("compact") ? 160 : 240;
+  state.chart = new uPlot(
+    {
+      width: chartWidth(host),
+      height,
+      padding: [12, 40, 8, 4],
+      legend: { show: false },
+      cursor: { drag: { x: false, y: false } },
+      scales: {
+        x: {
+          time: true,
+          range: (_u, min, max) => [min, max],
+        },
+      },
+      axes: [
+        {
+          stroke: "#6b6b6b",
+          grid: { stroke: "#eeeeee" },
+          splits: dateSplits,
+          values: (_u, ticks) =>
+            ticks.map((tick) =>
+              new Date(tick * 1000).toLocaleDateString("en-GB", {
+                day: "numeric",
+                month: "short",
+                year: includeYear ? "numeric" : undefined,
+                timeZone: "UTC",
+              }),
+            ),
+          alignTo: 1,
+        },
+        { stroke: "#6b6b6b", grid: { stroke: "#eeeeee" } },
+      ],
+      series: [{}, { stroke: "#222262", width: 2, fill: "rgba(34,34,98,0.08)" }],
+    },
+    data,
+    host,
+  );
+}
+
+function shortDigest(digest) {
+  if (!digest || digest.status !== "ready") {
+    return "";
+  }
+  const body = (digest.bodies && digest.bodies.en) || (digest.text && digest.text.en) || "";
+  const sentences = body
+    .split(/(?<=\.)\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return sentences.slice(0, 2).join(" ");
+}
+
+function renderPriceList(items) {
+  const list = el("div", "price-list");
+  if (!items || items.length === 0) {
+    list.append(el("p", "empty-line", "Цін ще немає."));
+    return list;
+  }
+  for (const item of items) {
+    const row = link(companyPath(item.symbol), "");
+    const grid = el("div", "price-row");
+    grid.append(el("span", "symbol", item.symbol));
+    grid.append(el("span", "name", item.name_en));
+    const quote = el(
+      "span",
+      "quote",
+      item.close ? `${formatNumber(item.close)} ${item.currency || ""}`.trim() : "ціни ще немає",
+    );
+    const delta = el("span", `delta ${changeClass(item.day_change)}`.trim(), formatChange(item.day_change));
+    grid.append(quote, delta);
+    row.append(grid);
+    list.append(row);
+  }
+  return list;
+}
+
+function appendHeadline(list, item, { linkTicker = true } = {}) {
+  const li = el("li");
+  if (isHttpUrl(item.url)) {
+    const headline = el("a", "headline", item.headline);
+    headline.href = item.url;
+    headline.rel = "noopener noreferrer";
+    headline.target = "_blank";
+    li.append(headline);
+  } else {
+    li.append(el("div", "", item.headline));
+  }
+  const meta = el("div", "row-meta");
+  if (linkTicker && item.symbol) {
+    meta.append(link(companyPath(item.symbol), item.symbol, "ticker-link"));
+    meta.append(document.createTextNode(` · ${item.source} · ${formatOsloTime(item.published_at)}`));
+  } else {
+    meta.textContent = `${item.symbol} · ${item.source} · ${formatOsloTime(item.published_at)}`;
+  }
+  li.append(meta);
+  list.append(li);
+}
+
+function renderFacts(items) {
+  const list = el("ul", "stack");
+  if (!items || items.length === 0) {
+    list.append(el("li", "empty-line", "Фактів ще немає."));
+    return list;
+  }
+  for (const item of items) {
+    const li = el("li");
+    li.append(link(companyPath(item.symbol), `${item.symbol} · ${item.name_en}`));
+    if (!item.session_date) {
+      li.append(el("div", "row-meta", "Факти ще не збережені."));
+      list.append(li);
+      continue;
+    }
+    const metrics = el("dl", "fact-grid");
+    const fields = [
+      ["День", formatChange(item.day_change), changeClass(item.day_change)],
+      ["Період", formatChange(item.period_change), changeClass(item.period_change)],
+      [
+        "Обсяг",
+        item.volume === null || item.volume === undefined ? "n/a" : formatVolume(item.volume),
+        "",
+      ],
+      [
+        "Настрій",
+        item.news_sentiment === null || item.news_sentiment === undefined
+          ? "n/a"
+          : formatNumber(item.news_sentiment),
+        "",
+      ],
+      ["До індексу", formatChange(item.vs_index), changeClass(item.vs_index)],
+    ];
+    for (const [label, value, tone] of fields) {
+      const wrap = el("div");
+      wrap.append(el("dt", "", label), el("dd", tone, value));
+      metrics.append(wrap);
+    }
+    li.append(metrics, el("div", "row-meta", `сесія ${formatSessionDate(item.session_date)}`));
+    list.append(li);
+  }
+  return list;
+}
+
+function renderDemoList(items, disclaimer) {
+  const wrap = el("div");
+  wrap.append(el("p", "muted", disclaimer || "Demo, not a buy signal."));
+  const list = el("ul", "stack");
+  if (!items || items.length === 0) {
+    list.append(el("li", "empty-line", "Демо-напряму ще немає."));
+    wrap.append(list);
+    return wrap;
+  }
+  const notes = [...new Set(items.map((item) => item.history_note).filter(Boolean))];
+  if (notes.length) {
+    wrap.append(el("p", "muted", notes.join(" ")));
+  }
+  for (const item of items) {
+    const li = el("li");
+    const title = link(
+      companyPath(item.symbol),
+      `${item.symbol} · ${item.direction}`,
+      item.direction === "up" ? "up" : item.direction === "down" ? "down" : "",
+    );
+    li.append(title);
+    const outcome = item.outcome ? ` · пізніший результат ${item.outcome}` : "";
+    li.append(
+      el(
+        "div",
+        "row-meta",
+        `${item.rule_version} · горизонт ${formatSessionDate(item.horizon_end)}${outcome}`,
+      ),
+    );
+    list.append(li);
+  }
+  wrap.append(list);
+  return wrap;
+}
+
+function nextCalendarItem(items) {
+  const today = new Date().toISOString().slice(0, 10);
+  const upcoming = (items || [])
+    .filter((item) => item.event_date && item.event_date >= today)
+    .sort((left, right) => String(left.event_date).localeCompare(String(right.event_date)));
+  return upcoming[0] || null;
+}
+
+async function renderToday(view) {
+  const [status, index, history, prices, news, calendar, fx, digest] = await Promise.all([
+    readJson("/api/v1/status"),
+    readJson("/api/v1/index"),
+    readJson("/api/v1/index/history"),
+    readJson("/api/v1/prices"),
+    readJson("/api/v1/news"),
+    readJson("/api/v1/calendar"),
+    readJson("/api/v1/fx"),
+    readJson("/api/v1/digest"),
+  ]);
+  setUpdated(status);
+
+  const overviewTop = el("div", "overview-top");
+  const indexCard = card("Індекс");
+  const summary = el("p", "index-value");
+  if (!index || index.value === null || index.value === undefined) {
+    summary.append(el("span", "muted", "Збереженого значення індексу ще немає."));
+  } else {
+    summary.append(el("strong", "", `${formatNumber(index.value)} ${index.currency || ""}`.trim()));
+    summary.append(
+      el("span", `delta ${changeClass(index.day_change)}`.trim(), formatChange(index.day_change)),
+    );
+    if (index.session_date) {
+      summary.append(el("span", "muted", formatSessionDate(index.session_date)));
+    }
+  }
+  indexCard.append(summary);
+  const chartHost = el("div", "chart compact");
+  chartHost.id = "index-chart";
+  indexCard.append(chartHost);
+  overviewTop.append(indexCard);
+
+  const pricesCard = card("Ціни");
+  pricesCard.append(renderPriceList(prices.items || []));
+  pricesCard.append(link(demoPath("/prices"), "усі ціни"));
+  overviewTop.append(pricesCard);
+  view.append(overviewTop);
+
+  const newsCard = card("Новини");
+  const headlines = el("ul", "stack headline-list");
+  const newsItems = (news.items || []).slice(0, NEWS_PREVIEW);
+  if (newsItems.length === 0) {
+    headlines.append(el("li", "empty-line", "Заголовків ще немає."));
+  } else {
+    for (const item of newsItems) {
+      appendHeadline(headlines, item);
+    }
+  }
+  newsCard.append(headlines, link(demoPath("/news"), "усі новини"));
+  view.append(newsCard);
+
+  const calendarCard = card("Календар");
+  const next = nextCalendarItem(calendar.items || []);
+  if (!next) {
+    calendarCard.append(el("p", "empty-line", "Найближчої дати ще немає."));
+  } else {
+    const line = link(
+      demoPath("/calendar"),
+      `${formatSessionDate(next.event_date)} · ${calendarKindLabel(next)} · ${next.title_en}`,
+    );
+    calendarCard.append(line);
+  }
+  view.append(calendarCard);
+
+  const fxCard = card();
+  const fxLine = [];
+  for (const [label, quote] of [
+    ["USD/JPY", fx.usd_jpy],
+    ["USD/UAH", fx.usd_uah],
+  ]) {
+    if (!quote) {
+      fxLine.push(`${label}: немає`);
+    } else {
+      fxLine.push(`${label} ${formatNumber(quote.rate)}`);
+    }
+  }
+  fxCard.append(el("p", "muted", fxLine.join(" · ")));
+  view.append(fxCard);
+
+  const digestText = shortDigest(digest);
+  if (digestText) {
+    const digestCard = card("Дайджест");
+    digestCard.append(el("p", "", digestText));
+    view.append(digestCard);
+  }
+
+  drawChart(chartHost, (history && history.items) || [], "value");
+}
+
+async function renderPrices(view) {
+  const [status, prices, facts, demo] = await Promise.all([
+    readJson("/api/v1/status"),
+    readJson("/api/v1/prices"),
+    readJson("/api/v1/facts"),
+    readJson("/api/v1/demo"),
+  ]);
+  setUpdated(status);
+  const pricesCard = card();
+  pricesCard.append(el("h1", "", "Ціни"));
+  pricesCard.append(renderPriceList(prices.items || []));
+  view.append(pricesCard);
+
+  const factsCard = card("Факти");
+  factsCard.append(renderFacts(facts.items || []));
+  view.append(factsCard);
+
+  const demoCard = card("Демо");
+  demoCard.append(renderDemoList(demo.items || [], demo.disclaimer));
+  view.append(demoCard);
+}
+
+async function renderCompany(view, symbol) {
+  const [status, company, prices, history, facts, demo, news, calendar] = await Promise.all([
+    readJson("/api/v1/status"),
+    readJson(`/api/v1/companies/${encodeURIComponent(symbol)}`, { allow404: true }),
+    readJson(`/api/v1/prices?symbol=${encodeURIComponent(symbol)}`, { allow404: true }),
+    readJson(`/api/v1/prices/history?symbol=${encodeURIComponent(symbol)}`, { allow404: true }),
+    readJson("/api/v1/facts"),
+    readJson("/api/v1/demo"),
+    readJson("/api/v1/news"),
+    readJson("/api/v1/calendar"),
+  ]);
+  setUpdated(status);
+
+  if (!company && !prices) {
+    const missing = card();
+    missing.append(el("h1", "", "Невідомий тікер"));
+    missing.append(el("p", "muted", `Компанії ${symbol} немає в збережених даних.`));
+    missing.append(link(demoPath("/prices"), "усі ціни"));
+    view.append(missing);
+    return;
+  }
+
+  const price = prices && prices.items && prices.items[0] ? prices.items[0] : null;
+  const name = (company && company.name_en) || (price && price.name_en) || symbol;
+  const hero = card();
+  hero.classList.add("company-hero");
+  hero.append(link(demoPath("/prices"), "усі ціни", "back-link"));
+  hero.append(el("h1", "", `${name}`));
+  const quote = el("p", "quote-line");
+  quote.append(el("span", "muted", symbol));
+  if (price && price.close) {
+    quote.append(el("strong", "", `${formatNumber(price.close)} ${price.currency || ""}`.trim()));
+    quote.append(
+      el("span", `delta ${changeClass(price.day_change)}`.trim(), formatChange(price.day_change)),
+    );
+    if (price.session_date) {
+      quote.append(el("span", "muted", `сесія ${formatSessionDate(price.session_date)}`));
+    }
+  } else {
+    quote.append(el("span", "muted", "Ціни ще немає."));
+  }
+  hero.append(quote);
+  const chartHost = el("div", "chart");
+  chartHost.id = "company-chart";
+  hero.append(chartHost);
+  if (!history || !(history.items || []).length) {
+    hero.append(el("p", "empty-line", "Збережених денних закриттів ще немає."));
+  }
+  view.append(hero);
+
+  const fact = (facts.items || []).find((item) => item.symbol === symbol);
+  const factsCard = card("Факти");
+  factsCard.append(renderFacts(fact ? [fact] : []));
+  view.append(factsCard);
+
+  const demoItem = (demo.items || []).find((item) => item.symbol === symbol);
+  const demoCard = card("Демо");
+  demoCard.append(renderDemoList(demoItem ? [demoItem] : [], demo.disclaimer));
+  view.append(demoCard);
+
+  const titlesCard = card("Тайтли і студії");
+  const titles = (company && company.titles) || [];
+  const studios = (company && company.studios) || [];
+  if (titles.length === 0 && studios.length === 0) {
+    titlesCard.append(el("p", "empty-line", "Прив’язаних тайтлів і студій ще немає."));
+  } else {
+    if (titles.length) {
+      titlesCard.append(el("p", "", `Тайтли: ${titles.map((item) => item.name_en).join(", ")}`));
+    }
+    if (studios.length) {
+      titlesCard.append(el("p", "", `Студії: ${studios.map((item) => item.name_en).join(", ")}`));
+    }
+  }
+  view.append(titlesCard);
+
+  const newsCard = card("Новини");
+  const tickerNews = (news.items || []).filter((item) => item.symbol === symbol);
+  const newsList = el("ul", "stack headline-list");
+  if (tickerNews.length === 0) {
+    newsList.append(el("li", "empty-line", "Новин цього тікера ще немає."));
+  } else {
+    for (const item of tickerNews) {
+      appendHeadline(newsList, item, { linkTicker: false });
+    }
+  }
+  newsCard.append(newsList);
+  view.append(newsCard);
+
+  const calendarCard = card("Календар");
+  const events = (calendar.items || []).filter((item) => item.symbol === symbol);
+  if (events.length === 0) {
+    calendarCard.append(el("p", "empty-line", "Подій цього тікера ще немає."));
+  } else {
+    const list = el("ul", "stack");
+    for (const item of events) {
+      list.append(
+        el(
+          "li",
+          "",
+          `${formatSessionDate(item.event_date)} · ${calendarKindLabel(item)} · ${item.title_en}`,
+        ),
+      );
+    }
+    calendarCard.append(list);
+  }
+  view.append(calendarCard);
+
+  drawChart(chartHost, (history && history.items) || [], "close");
+}
+
+function renderNewsBlocks(view, news, mentions, trends) {
+  const section = card();
+  section.append(el("h1", "", "Новини"));
+  const tabs = el("div", "tabs");
+  const panels = {
+    headlines: el("div"),
+    mentions: el("div"),
+    trends: el("div"),
+  };
+  const labels = [
+    ["headlines", "Заголовки"],
+    ["mentions", "Згадки"],
+    ["trends", "Тренди тайтлів"],
+  ];
+  for (const [key, label] of labels) {
+    const button = el("button", state.newsTab === key ? "active" : "", label);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      state.newsTab = key;
+      render();
+    });
+    tabs.append(button);
+  }
+  section.append(tabs);
+
+  const headlineList = el("ul", "stack headline-list");
+  if (!(news.items || []).length) {
+    headlineList.append(el("li", "empty-line", "Заголовків ще немає."));
+  } else {
+    for (const item of news.items) {
+      appendHeadline(headlineList, item);
+    }
+  }
+  panels.headlines.append(headlineList);
+
+  const mentionList = el("ul", "stack");
+  if (!(mentions.items || []).length) {
+    mentionList.append(el("li", "empty-line", "Згадок ще немає."));
+  } else {
+    for (const item of mentions.items) {
+      const li = el("li");
+      li.append(el("div", "", item.title));
+      li.append(
+        el(
+          "div",
+          "row-meta",
+          `${mentionLabel(item.source)} · ${formatNumber(item.value)} · ${formatSessionDate(item.snapshot_date)}`,
+        ),
+      );
+      mentionList.append(li);
+    }
+  }
+  panels.mentions.append(mentionList);
+
+  const trendList = el("ul", "stack");
+  const trendItems = trends.items || [];
+  if (trendItems.length === 0) {
+    trendList.append(el("li", "empty-line", "Трендів ще немає."));
+  } else {
+    const shortCount = trendItems.filter((item) => item.history_status === "short").length;
+    if (shortCount === trendItems.length) {
+      panels.trends.append(el("p", "muted", "Історія згадок ще коротка."));
+    }
+    for (const item of trendItems) {
+      const li = el("li");
+      const name = item.subject_kind === "title" ? item.title : item.symbol;
+      li.append(el("div", "", name || item.symbol || "Untitled"));
+      if (item.symbol) {
+        li.append(link(companyPath(item.symbol), item.symbol, "ticker-link"));
+      }
+      const meta =
+        item.history_status === "short"
+          ? `${mentionLabel(item.source)} · ${formatSessionDate(item.as_of_date)}`
+          : `${mentionLabel(item.source)} · згадки ${formatChange(item.mention_change)} · ціна ${formatChange(item.price_change)} · ${formatSessionDate(item.as_of_date)}`;
+      li.append(el("div", "row-meta", meta));
+      trendList.append(li);
+    }
+  }
+  panels.trends.append(trendList);
+
+  for (const [key, panel] of Object.entries(panels)) {
+    panel.hidden = state.newsTab !== key;
+    section.append(panel);
+  }
+  view.append(section);
+}
+
+async function renderNews(view) {
+  const [status, news, mentions, trends] = await Promise.all([
+    readJson("/api/v1/status"),
+    readJson("/api/v1/news"),
+    readJson("/api/v1/mentions"),
+    readJson("/api/v1/trends"),
+  ]);
+  setUpdated(status);
+  renderNewsBlocks(view, news, mentions, trends);
+}
+
+function renderCalendarEvents(items) {
+  const list = el("ul", "stack");
+  if (!items || items.length === 0) {
+    list.append(el("li", "empty-line", "Майбутніх дат ще немає."));
+    return list;
+  }
+  const ordered = [...items].sort((left, right) =>
+    String(left.event_date).localeCompare(String(right.event_date)),
+  );
+  for (const item of ordered) {
+    const li = el("li");
+    const related = [];
+    if (item.related_title) {
+      related.push(item.related_title);
+    }
+    const text = `${formatSessionDate(item.event_date)} · ${calendarKindLabel(item)} · ${item.title_en}`;
+    if (item.symbol) {
+      li.append(link(companyPath(item.symbol), `${text} · ${item.symbol}`));
+    } else {
+      li.append(document.createTextNode(related.length ? `${text} · ${related.join(" · ")}` : text));
+    }
+    list.append(li);
+  }
+  return list;
+}
+
+function renderFeed(items) {
+  const list = el("ul", "stack");
+  if (!items || items.length === 0) {
+    list.append(el("li", "empty-line", "Стрічка «що вийшло» ще порожня."));
+    return list;
+  }
+  for (const item of items) {
+    const li = el("li");
+    const line = `${formatSessionDate(item.event_date)} · ${calendarKindLabel(item)} · ${item.title_en}`;
+    if (item.symbol) {
+      li.append(link(companyPath(item.symbol), `${line} · ${item.symbol}`));
+    } else {
+      li.append(document.createTextNode(line));
+    }
+    list.append(li);
+    for (const company of item.companies || []) {
+      const companyLi = el("li");
+      companyLi.append(
+        link(companyPath(company.symbol), `${company.symbol} · ${company.name_en}`),
+      );
+      list.append(companyLi);
+    }
+  }
+  return list;
+}
+
+async function renderCalendar(view) {
+  const [status, calendar, feed] = await Promise.all([
+    readJson("/api/v1/status"),
+    readJson("/api/v1/calendar"),
+    readJson("/api/v1/feed"),
+  ]);
+  setUpdated(status);
+  const calendarCard = card();
+  calendarCard.append(el("h1", "", "Календар"));
+  calendarCard.append(renderCalendarEvents(calendar.items || []));
+  view.append(calendarCard);
+  const feedCard = card("Що вийшло");
+  feedCard.append(renderFeed(feed.items || []));
+  view.append(feedCard);
+}
+
+async function renderFavorites(view) {
+  const [status, favorites] = await Promise.all([
+    readJson("/api/v1/status"),
+    readJson("/api/v1/favorites"),
+  ]);
+  setUpdated(status);
+  const section = card();
+  section.append(el("h1", "", "Обране"));
+  section.append(el("p", "muted", "Позначки лишаються в цьому браузері. Акаунт не потрібен."));
+  section.append(el("h2", "", "Студії"));
+  const studios = el("ul", "stack");
+  studios.id = "favorite-studios";
+  section.append(studios);
+  section.append(el("h2", "", "Ігри"));
+  const games = el("ul", "stack");
+  games.id = "favorite-games";
+  section.append(games);
+  section.append(el("h2", "", "Компанії"));
+  const companies = el("ul", "stack");
+  companies.id = "favorite-companies";
+  section.append(companies);
+  view.append(section);
+  if (window.MvsDemoFavorites) {
+    window.MvsDemoFavorites.mountFavorites(
+      { studios: favorites.studios || [], games: favorites.games || [] },
+      companyPath,
+    );
+  }
+}
+
+async function renderMissing(view) {
+  const status = await readJson("/api/v1/status").catch(() => null);
+  setUpdated(status);
+  const section = card();
+  section.append(el("h1", "", "Екран не знайдено"));
+  section.append(link(demoPath("/"), "на сьогодні"));
+  view.append(section);
+}
+
+async function render() {
+  const route = parseRoute(location.pathname);
+  state.routeName = route.name;
+  markNav(route.nav);
+  const view = document.getElementById("view");
+  destroyChart();
+  view.replaceChildren(el("p", "muted", "Завантаження…"));
+  try {
+    view.replaceChildren();
+    if (route.name === "today") {
+      await renderToday(view);
+    } else if (route.name === "prices") {
+      await renderPrices(view);
+    } else if (route.name === "company") {
+      await renderCompany(view, route.symbol);
+    } else if (route.name === "news") {
+      await renderNews(view);
+    } else if (route.name === "calendar") {
+      await renderCalendar(view);
+    } else if (route.name === "favorites") {
+      await renderFavorites(view);
+    } else {
+      await renderMissing(view);
+    }
+    view.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  } catch (_error) {
+    view.replaceChildren(el("p", "muted", "Дані зараз недоступні."));
+  }
+}
+
+function onClick(event) {
+  const target = event.target.closest("a[data-link]");
+  if (!target) {
+    return;
+  }
+  const url = new URL(target.href, location.origin);
+  if (url.origin !== location.origin || !url.pathname.startsWith(BASE)) {
+    return;
+  }
+  event.preventDefault();
+  if (url.pathname !== location.pathname) {
+    history.pushState({}, "", url.pathname);
+  }
+  render();
+}
+
+document.addEventListener("click", onClick);
+window.addEventListener("popstate", render);
+
+let resizeTimer = 0;
+window.addEventListener("resize", () => {
+  window.clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(() => {
+    const host = document.querySelector(".chart");
+    if (host && state.chartItems.length) {
+      drawChart(host, state.chartItems, state.chartKey);
+    }
+  }, 120);
+});
+
+render();
