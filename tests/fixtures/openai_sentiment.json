@@ -1,0 +1,13 @@
+{
+  "id": "chatcmpl-fixture",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"score\": 0.4, \"reason\": \"Positive product news.\"}"
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}

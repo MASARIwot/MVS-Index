@@ -19,6 +19,7 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     fx = await api_client.get("/api/v1/fx")
     news = await api_client.get("/api/v1/news")
     mentions = await api_client.get("/api/v1/mentions")
+    news_items = news.json()["items"]
     assert status.status_code == 200
     assert "as_of" in status.json()
     assert tickers.status_code == 200
@@ -29,7 +30,9 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     assert "usd_jpy" in fx.json()
     assert "usd_uah" in fx.json()
     assert news.status_code == 200
-    assert isinstance(news.json()["items"], list)
+    assert isinstance(news_items, list)
+    if news_items:
+        assert "sentiment_score" in news_items[0]
     assert mentions.status_code == 200
     assert isinstance(mentions.json()["items"], list)
 

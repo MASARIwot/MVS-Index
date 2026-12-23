@@ -1,1 +1,1 @@
-"""Pure analysis: index, FX by date, trading day, and the demo trend rule."""
+"""Analysis: index, FX by date, trading day, headline sentiment, and the demo trend rule."""

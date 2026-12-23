@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+from mvs_index.analysis.http import SentimentRequestError
+from mvs_index.analysis.sentiment import PROMPT_VERSION, HeadlineSentiment, SentimentPayloadError
 from mvs_index.collection.errors import ProviderError
 from mvs_index.collection.ports import AniListMedia, DailyBar, NewsHeadline, PublishedFxRate
 
@@ -149,6 +151,32 @@ def anilist_media(
         trending=trending,
         popularity=popularity,
     )
+
+
+class FakeSentimentProvider:
+    def __init__(
+        self,
+        scores: dict[str, HeadlineSentiment] | None = None,
+        fail: bool = False,
+        enabled: bool = True,
+    ) -> None:
+        self.name = "fake"
+        self.model = "fake-model"
+        self.prompt_version = PROMPT_VERSION
+        self.enabled = enabled
+        self._scores = scores or {}
+        self._fail = fail
+        self.calls: list[tuple[str, str]] = []
+
+    async def score(self, headline: str, symbol: str) -> HeadlineSentiment:
+        self.calls.append((headline, symbol))
+        if not self.enabled:
+            raise SentimentPayloadError("sentiment scoring is disabled")
+        if self._fail:
+            raise SentimentRequestError("sentiment model request failed")
+        if headline in self._scores:
+            return self._scores[headline]
+        return HeadlineSentiment(score=Decimal("0.2500"), reason="Fixture score.")
 
 
 def headline(
