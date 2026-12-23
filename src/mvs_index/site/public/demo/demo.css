@@ -198,6 +198,7 @@ main {
 }
 
 .card {
+  width: 100%;
   background: var(--card);
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
@@ -270,58 +271,86 @@ h3 {
   min-height: 160px;
 }
 
-.board-left .price-list a,
-.overview-board .price-list a {
+.board-left .price-list a {
   padding: 0.42rem 0;
 }
-.overview-demo,
-.overview-news,
-.overview-calendar {
+.title-news,
+.title-trends,
+.title-forecast {
   padding: 0.75rem 0.9rem 0.8rem;
 }
-.overview-demo .stack > li,
-.overview-news .stack > li {
+.title-news .stack > li,
+.title-trends .stack > li,
+.title-forecast .stack > li {
   padding: 0.28rem 0;
 }
-.overview-calendar .empty-line {
-  margin-top: 0.25rem;
-}
-.overview-news .headline {
+.title-news .headline {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.overview-news .row-meta {
+.title-news .row-meta {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
 }
-.overview-news,
-.overview-news .headline-list,
-.overview-news .stack > li {
+.title-news,
+.title-news .headline-list,
+.title-news .stack > li {
   min-width: 0;
   max-width: 100%;
 }
-.overview-demo .muted {
-  margin-bottom: 0.25rem;
+.title-forecast .muted,
+.title-trends .muted,
+.title-posters .muted {
+  margin-bottom: 0.55rem;
 }
-.board-left .price-row,
-.overview-board .price-row {
+.poster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 0.85rem 0.7rem;
+}
+.poster-card {
+  margin: 0;
+  min-width: 0;
+}
+.poster-card img,
+.poster-placeholder {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  background: #f4f4f8;
+  border: 1px solid var(--line);
+}
+.poster-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-align: center;
+  padding: 0.5rem;
+}
+.poster-card figcaption {
+  margin-top: 0.35rem;
+  color: var(--navy);
+  font-size: 0.86rem;
+  line-height: 1.25;
+}
+.board-left .price-row {
   grid-template-columns: 4.8rem minmax(0, 1fr) auto;
 }
-.board-left .price-row .name,
-.overview-board .price-row .name {
+.board-left .price-row .name {
   grid-column: 2 / 3;
 }
-.board-left .price-row .quote,
-.overview-board .price-row .quote {
+.board-left .price-row .quote {
   grid-column: 2 / 3;
   text-align: left;
 }
-.board-left .price-row .delta,
-.overview-board .price-row .delta {
+.board-left .price-row .delta {
   grid-column: 3 / 4;
   grid-row: 1 / 3;
 }
@@ -499,26 +528,20 @@ h3 {
   .board-col {
     display: contents;
   }
-  .overview-board .overview-index {
+  .title-board .title-posters {
     order: 1;
   }
-  .overview-board .overview-prices {
+  .title-board .title-news {
     order: 2;
   }
-  .overview-board .overview-demo {
+  .title-board .title-trends {
     order: 3;
   }
-  .overview-board .overview-news {
+  .title-board .title-forecast {
     order: 4;
   }
-  .overview-board .overview-calendar {
-    order: 5;
-  }
-  .overview-board .overview-fx {
-    order: 6;
-  }
-  .overview-board .overview-digest {
-    order: 7;
+  .board .card {
+    width: 100%;
   }
   .company-board .company-hero {
     order: 1;
@@ -544,10 +567,13 @@ h3 {
   .news-board .news-panel[hidden] {
     display: none;
   }
-  .overview-news .row-meta {
+  .title-news .row-meta {
     white-space: normal;
     overflow: visible;
     text-overflow: unset;
+  }
+  .poster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

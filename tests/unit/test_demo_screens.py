@@ -13,7 +13,7 @@ def test_demo_screens_stay_separate_from_the_current_page() -> None:
 
     assert 'href="/demo/"' in current
     assert 'id="tickers"' in current
-    assert "Сьогодні" in html
+    assert "Тайтли" in html
     assert "Ціни" in html
     assert "Новини" in html
     assert "Календар" in html
@@ -21,14 +21,20 @@ def test_demo_screens_stay_separate_from_the_current_page() -> None:
     assert 'data-nav="today"' in html
     assert 'demoPath("/prices")' in script
     assert "/companies/" in script
-    assert 'readJson("/api/v1/digest")' in script
-    assert 'readJson("/api/v1/index")' in script
+    assert 'readJson("/api/v1/mentions")' in script
+    assert 'readJson("/api/v1/trends")' in script
+    assert 'readJson("/api/v1/news")' in script
+    assert "graphql.anilist.co" in script
+    assert "poster-grid" in css
+    assert "Немає постера" in script
+    assert "Прогноз трендів" in script
+    assert "не сигнал купувати" in script
     assert "rangeCrossesYears" in script
     assert "year: includeYear" in script
     assert "sentiment_score" in script
     assert 'readJson("/api/v1/demo")' in script
     assert 'readJson("/api/v1/feed")' in script
-    assert "overview-board" in script
+    assert "title-board" in script
     assert "company-board" in script
     assert "ignasi_pattern_s.png" in css
     assert "#222262" in css

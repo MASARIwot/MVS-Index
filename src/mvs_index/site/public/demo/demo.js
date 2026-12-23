@@ -1,6 +1,10 @@
 const BASE = "/demo";
 const OSLO = "Europe/Oslo";
-const NEWS_PREVIEW = 3;
+const TITLE_NEWS_PREVIEW = 8;
+const TREND_PREVIEW = 5;
+const ANILIST_GRAPHQL = "https://graphql.anilist.co";
+const POSTER_BATCH = 13;
+const posterCache = new Map();
 
 const cache = new Map();
 const state = {
@@ -366,18 +370,6 @@ function drawChart(host, items, valueKey) {
   );
 }
 
-function shortDigest(digest) {
-  if (!digest || digest.status !== "ready") {
-    return "";
-  }
-  const body = (digest.bodies && digest.bodies.en) || (digest.text && digest.text.en) || "";
-  const sentences = body
-    .split(/(?<=\.)\s+/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return sentences.slice(0, 2).join(" ");
-}
-
 function renderPriceList(items) {
   const list = el("div", "price-list");
   if (!items || items.length === 0) {
@@ -547,93 +539,285 @@ function renderDemoCompact(items, disclaimer) {
   return wrap;
 }
 
-function nextCalendarItem(items) {
-  const today = new Date().toISOString().slice(0, 10);
-  const upcoming = (items || [])
-    .filter((item) => item.event_date && item.event_date >= today)
-    .sort((left, right) => String(left.event_date).localeCompare(String(right.event_date)));
-  return upcoming[0] || null;
+function normalizeTitle(value) {
+  return String(value || "")
+    .toLocaleLowerCase("en-US")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function latestFeedItem(items) {
-  return (items || [])[0] || null;
+function titleNamesMatch(stored, media) {
+  const storedName = normalizeTitle(stored);
+  if (!storedName || !media || !media.title) {
+    return false;
+  }
+  const names = [media.title.english, media.title.romaji, media.title.native];
+  for (const name of names) {
+    const candidate = normalizeTitle(name);
+    if (!candidate) {
+      continue;
+    }
+    if (candidate === storedName) {
+      return true;
+    }
+    if (storedName.length >= 24 && (candidate.startsWith(storedName) || storedName.startsWith(candidate))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isAniListCoverUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && /(^|\.)anilist\.co$/.test(parsed.hostname);
+  } catch (_error) {
+    return false;
+  }
+}
+
+function coverUrlFromMedia(media) {
+  const cover = media && media.coverImage ? media.coverImage : {};
+  for (const key of ["extraLarge", "large", "medium"]) {
+    if (isAniListCoverUrl(cover[key])) {
+      return cover[key];
+    }
+  }
+  return "";
+}
+
+function searchTextForTitle(title) {
+  const text = String(title || "").trim();
+  return text.length > 100 ? text.slice(0, 100) : text;
+}
+
+function storedAnimeTitles(mentions, trends) {
+  const byName = new Map();
+  for (const item of mentions.items || []) {
+    if (item.kind !== "anime" || !item.title) {
+      continue;
+    }
+    const current = byName.get(item.title) || {
+      title: item.title,
+      trending: null,
+      popularity: null,
+    };
+    if (item.source === "anilist_trending") {
+      current.trending = item.value;
+    }
+    if (item.source === "anilist_popularity") {
+      current.popularity = item.value;
+    }
+    byName.set(item.title, current);
+  }
+  if (byName.size === 0) {
+    for (const item of trends.items || []) {
+      if (item.subject_kind !== "title" || !item.title || byName.has(item.title)) {
+        continue;
+      }
+      byName.set(item.title, { title: item.title, trending: null, popularity: null });
+    }
+  }
+  return [...byName.values()].sort((left, right) => {
+    const leftTrend = Number(left.trending);
+    const rightTrend = Number(right.trending);
+    const leftOk = Number.isFinite(leftTrend);
+    const rightOk = Number.isFinite(rightTrend);
+    if (leftOk && rightOk && leftTrend !== rightTrend) {
+      return rightTrend - leftTrend;
+    }
+    if (leftOk !== rightOk) {
+      return leftOk ? -1 : 1;
+    }
+    return left.title.localeCompare(right.title);
+  });
+}
+
+function wait(ms) {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+async function readAniList(query, variables) {
+  let lastError = new Error("anilist unavailable");
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const response = await fetch(ANILIST_GRAPHQL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ query, variables }),
+    });
+    if (response.ok) {
+      return response.json();
+    }
+    lastError = new Error("anilist unavailable");
+    if (response.status !== 429 || attempt === 2) {
+      throw lastError;
+    }
+    await wait(1200 * (attempt + 1));
+  }
+  throw lastError;
+}
+
+async function resolvePosterBatch(titles) {
+  const variables = {};
+  const definitions = [];
+  const fields = [];
+  titles.forEach((title, index) => {
+    definitions.push(`$s${index}: String`);
+    variables[`s${index}`] = searchTextForTitle(title);
+    fields.push(
+      `t${index}: Media(search: $s${index}, type: ANIME) { id title { romaji english native } coverImage { extraLarge large medium } }`,
+    );
+  });
+  const payload = await readAniList(`query (${definitions.join(", ")}) { ${fields.join(" ")} }`, variables);
+  const data = payload && payload.data ? payload.data : {};
+  return titles.map((title, index) => {
+    const media = data[`t${index}`];
+    if (!titleNamesMatch(title, media)) {
+      return { title, mediaId: null, coverUrl: "" };
+    }
+    return {
+      title,
+      mediaId: media.id || null,
+      coverUrl: coverUrlFromMedia(media),
+    };
+  });
+}
+
+async function resolvePosters(titles) {
+  const resolved = [];
+  for (let index = 0; index < titles.length; index += POSTER_BATCH) {
+    const batch = titles.slice(index, index + POSTER_BATCH).map((item) => item.title);
+    const missing = batch.filter((title) => !posterCache.has(title));
+    if (missing.length) {
+      try {
+        const found = await resolvePosterBatch(missing);
+        for (const item of found) {
+          posterCache.set(item.title, item);
+        }
+      } catch (_error) {
+        for (const title of missing) {
+          resolved.push({ title, mediaId: null, coverUrl: "" });
+        }
+        continue;
+      }
+    }
+    for (const title of batch) {
+      resolved.push(posterCache.get(title) || { title, mediaId: null, coverUrl: "" });
+    }
+  }
+  const seenIds = new Set();
+  const unique = [];
+  for (const item of resolved) {
+    if (item.mediaId && seenIds.has(item.mediaId)) {
+      continue;
+    }
+    if (item.mediaId) {
+      seenIds.add(item.mediaId);
+    }
+    unique.push(item);
+  }
+  return unique;
+}
+
+function posterPlaceholder(title) {
+  const box = el("div", "poster-placeholder");
+  box.append(el("span", "", "Немає постера"));
+  box.setAttribute("aria-label", `${title}: немає постера`);
+  return box;
+}
+
+function renderPosterCard(item) {
+  const figure = el("figure", "poster-card");
+  if (item.coverUrl) {
+    const image = el("img");
+    image.src = item.coverUrl;
+    image.alt = item.title;
+    image.loading = "eager";
+    image.addEventListener("error", () => {
+      image.replaceWith(posterPlaceholder(item.title));
+    });
+    figure.append(image);
+  } else {
+    figure.append(posterPlaceholder(item.title));
+  }
+  figure.append(el("figcaption", "", item.title));
+  return figure;
+}
+
+function renderPosterGrid(items) {
+  const grid = el("div", "poster-grid");
+  if (!items.length) {
+    grid.append(el("p", "empty-line", "Збережених аніме-тайтлів ще немає."));
+    return grid;
+  }
+  for (const item of items) {
+    grid.append(renderPosterCard(item));
+  }
+  return grid;
+}
+
+function titleTrendItems(trends) {
+  const items = (trends.items || []).filter((item) => item.subject_kind === "title" && item.title);
+  const trending = items.filter((item) => item.source === "anilist_trending");
+  const pool = trending.length ? trending : items;
+  return pool.slice(0, TREND_PREVIEW);
+}
+
+function renderTitleTrends(trends) {
+  const wrap = el("div");
+  const items = titleTrendItems(trends);
+  if (!items.length) {
+    wrap.append(el("p", "empty-line", "Трендів ще немає."));
+    return wrap;
+  }
+  if (items.every((item) => item.history_status === "short")) {
+    wrap.append(el("p", "muted", "Історія згадок ще коротка."));
+  }
+  const list = el("ul", "stack");
+  for (const item of items) {
+    const li = el("li");
+    li.append(el("div", "", item.title));
+    const meta =
+      item.history_status === "short"
+        ? `${mentionLabel(item.source)} · ${formatNumber(item.current_value)} · ${formatSessionDate(item.as_of_date)}`
+        : `${mentionLabel(item.source)} · згадки ${formatChange(item.mention_change)} · ${formatSessionDate(item.as_of_date)}`;
+    li.append(el("div", "row-meta", meta));
+    list.append(li);
+  }
+  wrap.append(list);
+  return wrap;
 }
 
 async function renderToday(view) {
-  const [status, index, history, prices, news, calendar, feed, demo, fx, digest] = await Promise.all([
+  const [status, mentions, trends, news, demo] = await Promise.all([
     readJson("/api/v1/status"),
-    readJson("/api/v1/index"),
-    readJson("/api/v1/index/history"),
-    readJson("/api/v1/prices"),
+    readJson("/api/v1/mentions"),
+    readJson("/api/v1/trends"),
     readJson("/api/v1/news"),
-    readJson("/api/v1/calendar"),
-    readJson("/api/v1/feed"),
     readJson("/api/v1/demo"),
-    readJson("/api/v1/fx"),
-    readJson("/api/v1/digest"),
   ]);
   setUpdated(status);
 
-  const layout = board("overview-board");
-  const pricesCard = card("Ціни");
-  pricesCard.classList.add("overview-prices");
-  pricesCard.append(renderPriceList(prices.items || []));
-  pricesCard.append(link(demoPath("/prices"), "усі ціни"));
-  layout.left.append(pricesCard);
+  const storedTitles = storedAnimeTitles(mentions, trends);
+  const posters = await resolvePosters(storedTitles);
 
-  const indexCard = card("Індекс");
-  indexCard.classList.add("overview-index");
-  const summary = el("p", "index-value");
-  if (!index || index.value === null || index.value === undefined) {
-    summary.append(el("span", "muted", "Збереженого значення індексу ще немає."));
-  } else {
-    summary.append(el("strong", "", `${formatNumber(index.value)} ${index.currency || ""}`.trim()));
-    summary.append(
-      el("span", `delta ${changeClass(index.day_change)}`.trim(), formatChange(index.day_change)),
-    );
-    if (index.session_date) {
-      summary.append(el("span", "muted", formatSessionDate(index.session_date)));
-    }
-  }
-  indexCard.append(summary);
-  const chartHost = el("div", "chart");
-  chartHost.id = "index-chart";
-  indexCard.append(chartHost);
-  layout.center.append(indexCard);
-
-  const digestText = shortDigest(digest);
-  if (digestText) {
-    const digestCard = card("Дайджест");
-    digestCard.classList.add("overview-digest");
-    digestCard.append(el("p", "", digestText));
-    layout.center.append(digestCard);
-  }
-
-  const fxCard = card();
-  fxCard.classList.add("overview-fx");
-  const fxLine = [];
-  for (const [label, quote] of [
-    ["USD/JPY", fx.usd_jpy],
-    ["USD/UAH", fx.usd_uah],
-  ]) {
-    if (!quote) {
-      fxLine.push(`${label}: немає`);
-    } else {
-      fxLine.push(`${label} ${formatNumber(quote.rate)}`);
-    }
-  }
-  fxCard.append(el("p", "muted", fxLine.join(" · ")));
-  layout.center.append(fxCard);
-
-  const demoCard = card("Демо");
-  demoCard.classList.add("overview-demo");
-  demoCard.append(renderDemoCompact(demo.items || [], demo.disclaimer));
-  layout.right.append(demoCard);
+  const layout = board("title-board");
+  const postersCard = card();
+  postersCard.classList.add("title-posters");
+  postersCard.append(el("h1", "", "Тайтли"));
+  postersCard.append(el("p", "muted", "Постери збережених аніме-тайтлів AniList."));
+  postersCard.append(renderPosterGrid(posters));
+  layout.center.append(postersCard);
 
   const newsCard = card("Новини");
-  newsCard.classList.add("overview-news");
+  newsCard.classList.add("title-news");
   const headlines = el("ul", "stack headline-list");
-  const newsItems = (news.items || []).slice(0, NEWS_PREVIEW);
+  const newsItems = (news.items || []).slice(0, TITLE_NEWS_PREVIEW);
   if (newsItems.length === 0) {
     headlines.append(el("li", "empty-line", "Заголовків ще немає."));
   } else {
@@ -642,36 +826,20 @@ async function renderToday(view) {
     }
   }
   newsCard.append(headlines, link(demoPath("/news"), "усі новини"));
-  layout.right.append(newsCard);
+  layout.left.append(newsCard);
 
-  const calendarCard = card("Календар");
-  calendarCard.classList.add("overview-calendar");
-  const next = nextCalendarItem(calendar.items || []);
-  if (!next) {
-    calendarCard.append(el("p", "empty-line", "Найближчої дати ще немає."));
-  } else {
-    calendarCard.append(
-      link(
-        demoPath("/calendar"),
-        `${formatSessionDate(next.event_date)} · ${calendarKindLabel(next)} · ${next.title_en}`,
-      ),
-    );
-  }
-  const latestFeed = latestFeedItem(feed.items || []);
-  if (!latestFeed) {
-    calendarCard.append(el("p", "empty-line", "Стрічка «що вийшло» ще порожня."));
-  } else {
-    calendarCard.append(
-      link(
-        demoPath("/calendar"),
-        `${formatSessionDate(latestFeed.event_date)} · ${calendarKindLabel(latestFeed)} · ${latestFeed.title_en}`,
-      ),
-    );
-  }
-  layout.right.append(calendarCard);
+  const forecastCard = card("Прогноз трендів");
+  forecastCard.classList.add("title-forecast");
+  forecastCard.append(renderDemoCompact(demo.items || [], "Демо, це не сигнал купувати."));
+  layout.right.append(forecastCard);
+
+  const trendsCard = card("Тренди");
+  trendsCard.classList.add("title-trends");
+  trendsCard.append(renderTitleTrends(trends));
+  trendsCard.append(link(demoPath("/news"), "усі тренди"));
+  layout.right.append(trendsCard);
+
   view.append(layout.wrap);
-
-  drawChart(chartHost, (history && history.items) || [], "value");
 }
 
 async function renderPrices(view) {
@@ -1084,7 +1252,7 @@ async function renderMissing(view) {
   setUpdated(status);
   const section = card();
   section.append(el("h1", "", "Екран не знайдено"));
-  section.append(link(demoPath("/"), "на сьогодні"));
+  section.append(link(demoPath("/"), "на тайтли"));
   view.append(section);
 }
 
