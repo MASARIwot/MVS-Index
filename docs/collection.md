@@ -1,6 +1,6 @@
 # Daily prices, FX rates, ticker news, anime news, calendar dates, and mention snapshots
 
-The worker stores daily prices, dated FX rates, current Yahoo headlines, current Anime News Network headlines, upcoming AniList calendar dates, and daily AniList and Steam snapshots. The API only reads what the worker stored.
+The worker stores daily prices, dated FX rates, current Yahoo headlines, current Anime News Network headlines, upcoming AniList calendar dates, daily AniList and Steam snapshots, and stored AniList poster files. The API only reads what the worker stored.
 
 ## Prices
 
@@ -36,6 +36,8 @@ Ticker Yahoo headlines stay in `news_items`. Anime headlines stay in `anime_news
 Each day the worker stores current AniList `trending` and `popularity` for a small current chart page, plus anime titles already saved with an AniList id. It asks for today's `Media` fields only. It does not request AniList `trends` history and does not write snapshot dates before the collection day.
 
 AniList titles are stored so snapshots have a title row. The worker does not link those titles to tickers.
+
+When AniList publishes a cover URL, the worker downloads that image once and stores the file under `POSTER_DIR`. The title row keeps the public link, such as `/posters/21.jpg`. The public site reads that stored link. A visitor browser does not call AniList for posters. If no poster file exists, the card keeps the empty state. The worker does not invent a cover.
 
 ## Steam
 

@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     login_window_seconds: int = Field(default=900, alias="LOGIN_WINDOW_SECONDS")
     price_backfill_days: int = Field(default=730, alias="PRICE_BACKFILL_DAYS")
     stooq_api_key: str = Field(default="", alias="STOOQ_API_KEY")
+    poster_dir: str = Field(default="data/posters", alias="POSTER_DIR")
 
     @model_validator(mode="after")
     def load_hash_from_file(self) -> "Settings":

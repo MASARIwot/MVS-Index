@@ -27,3 +27,4 @@ secrets/
 *.log
 data/
 nginx/logs/
+posters/

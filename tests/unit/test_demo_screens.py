@@ -26,7 +26,11 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert 'readJson("/api/v1/trends")' in script
     assert 'readJson("/api/v1/news")' in script
     assert 'readJson("/api/v1/anime-news")' in script
-    assert "graphql.anilist.co" in script
+    assert "graphql.anilist.co" not in script
+    assert "storedPosters" in script
+    assert "STORED_POSTER_PATH" in script
+    assert "isStoredPosterPath" in script
+    assert "location ^~ /posters/" in nginx
     assert "poster-grid" in css
     assert "overflow-wrap: break-word" in css
     assert "text-wrap: pretty" in css

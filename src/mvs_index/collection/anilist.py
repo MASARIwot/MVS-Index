@@ -5,6 +5,7 @@ from typing import Any
 
 from mvs_index.collection.errors import ProviderError
 from mvs_index.collection.ports import AniListMedia, JsonPoster
+from mvs_index.collection.posters import cover_url_from_image
 
 ANILIST_URL = "https://graphql.anilist.co"
 # One AniList page is enough for a daily snapshot. Do not page a large catalog.
@@ -22,6 +23,7 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
       title { romaji english }
       trending
       popularity
+      coverImage { extraLarge large medium }
     }
   }
 }
@@ -35,6 +37,7 @@ query ($ids: [Int], $perPage: Int) {
       title { romaji english }
       trending
       popularity
+      coverImage { extraLarge large medium }
     }
   }
 }
@@ -78,6 +81,7 @@ def parse_anilist_media(row: Any) -> AniListMedia | None:
         name_romaji=(romaji or name)[:200],
         trending=trending,
         popularity=popularity,
+        cover_url=cover_url_from_image(row.get("coverImage")),
     )
 
 

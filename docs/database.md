@@ -4,6 +4,8 @@ MVS-Index uses the Postgres server that already runs Yuko. It does not start a s
 
 The app connects as its own role to its own database. It has no grants on Yuko tables.
 
+Anime poster files live on the filesystem in `POSTER_DIR`. Each title row keeps the public poster link in `titles.poster_path`. The image bytes are not stored in Postgres.
+
 ## One-time create step
 
 Run this once as a Postgres superuser, against the existing server. Do not put this in an application migration. Replace the password. Do not log it.

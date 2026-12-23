@@ -195,6 +195,7 @@ def anilist_media(
     name: str,
     trending: int,
     popularity: int,
+    cover_url: str | None = None,
 ) -> AniListMedia:
     return AniListMedia(
         media_id=media_id,
@@ -202,7 +203,21 @@ def anilist_media(
         name_romaji=name,
         trending=trending,
         popularity=popularity,
+        cover_url=cover_url,
     )
+
+
+class FakeBytesFetcher:
+    def __init__(self, bodies: dict[str, bytes], fail: bool = False) -> None:
+        self.bodies = bodies
+        self.fail = fail
+        self.urls: list[str] = []
+
+    async def get_bytes(self, url: str) -> bytes:
+        self.urls.append(url)
+        if self.fail or url not in self.bodies:
+            raise ProviderError(f"no poster fixture for {url}")
+        return self.bodies[url]
 
 
 class FakeSentimentProvider:

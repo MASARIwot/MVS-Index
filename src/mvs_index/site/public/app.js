@@ -8,9 +8,7 @@ const BANNER_SLIDE_COUNT = 6;
 const BANNER_INTERVAL_MS = 6000;
 const TREND_PREVIEW = 5;
 const TITLE_TREND_PREVIEW = 10;
-const ANILIST_GRAPHQL = "https://graphql.anilist.co";
-const POSTER_BATCH = 13;
-const posterCache = new Map();
+const STORED_POSTER_PATH = /^\/posters\/[1-9][0-9]*\.(jpg|jpeg|png|webp)$/;
 
 const cache = new Map();
 const state = {
@@ -596,34 +594,6 @@ function renderDemoCompact(items, disclaimer) {
   return wrap;
 }
 
-function normalizeTitle(value) {
-  return String(value || "")
-    .toLocaleLowerCase("en-US")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function titleNamesMatch(stored, media) {
-  const storedName = normalizeTitle(stored);
-  if (!storedName || !media || !media.title) {
-    return false;
-  }
-  const names = [media.title.english, media.title.romaji, media.title.native];
-  for (const name of names) {
-    const candidate = normalizeTitle(name);
-    if (!candidate) {
-      continue;
-    }
-    if (candidate === storedName) {
-      return true;
-    }
-    if (storedName.length >= 24 && (candidate.startsWith(storedName) || storedName.startsWith(candidate))) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function isAnnImageUrl(value) {
   try {
     const parsed = new URL(value);
@@ -638,28 +608,8 @@ function isAnnImageUrl(value) {
   }
 }
 
-function isAniListCoverUrl(value) {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "https:" && /(^|\.)anilist\.co$/.test(parsed.hostname);
-  } catch (_error) {
-    return false;
-  }
-}
-
-function coverUrlFromMedia(media) {
-  const cover = media && media.coverImage ? media.coverImage : {};
-  for (const key of ["extraLarge", "large", "medium"]) {
-    if (isAniListCoverUrl(cover[key])) {
-      return cover[key];
-    }
-  }
-  return "";
-}
-
-function searchTextForTitle(title) {
-  const text = String(title || "").trim();
-  return text.length > 100 ? text.slice(0, 100) : text;
+function isStoredPosterPath(value) {
+  return typeof value === "string" && STORED_POSTER_PATH.test(value);
 }
 
 function storedAnimeTitles(mentions, trends) {
@@ -672,12 +622,16 @@ function storedAnimeTitles(mentions, trends) {
       title: item.title,
       trending: null,
       popularity: null,
+      posterUrl: "",
     };
     if (item.source === "anilist_trending") {
       current.trending = item.value;
     }
     if (item.source === "anilist_popularity") {
       current.popularity = item.value;
+    }
+    if (!current.posterUrl && isStoredPosterPath(item.poster_url)) {
+      current.posterUrl = item.poster_url;
     }
     byName.set(item.title, current);
   }
@@ -686,7 +640,12 @@ function storedAnimeTitles(mentions, trends) {
       if (item.subject_kind !== "title" || !item.title || byName.has(item.title)) {
         continue;
       }
-      byName.set(item.title, { title: item.title, trending: null, popularity: null });
+      byName.set(item.title, {
+        title: item.title,
+        trending: null,
+        popularity: null,
+        posterUrl: isStoredPosterPath(item.poster_url) ? item.poster_url : "",
+      });
     }
   }
   return [...byName.values()].sort((left, right) => {
@@ -704,95 +663,11 @@ function storedAnimeTitles(mentions, trends) {
   });
 }
 
-function wait(ms) {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-}
-
-async function readAniList(query, variables) {
-  let lastError = new Error("anilist unavailable");
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const response = await fetch(ANILIST_GRAPHQL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({ query, variables }),
-    });
-    if (response.ok) {
-      return response.json();
-    }
-    lastError = new Error("anilist unavailable");
-    if (response.status !== 429 || attempt === 2) {
-      throw lastError;
-    }
-    await wait(1200 * (attempt + 1));
-  }
-  throw lastError;
-}
-
-async function resolvePosterBatch(titles) {
-  const variables = {};
-  const definitions = [];
-  const fields = [];
-  titles.forEach((title, index) => {
-    definitions.push(`$s${index}: String`);
-    variables[`s${index}`] = searchTextForTitle(title);
-    fields.push(
-      `t${index}: Media(search: $s${index}, type: ANIME) { id title { romaji english native } coverImage { extraLarge large medium } }`,
-    );
-  });
-  const payload = await readAniList(`query (${definitions.join(", ")}) { ${fields.join(" ")} }`, variables);
-  const data = payload && payload.data ? payload.data : {};
-  return titles.map((title, index) => {
-    const media = data[`t${index}`];
-    if (!titleNamesMatch(title, media)) {
-      return { title, mediaId: null, coverUrl: "" };
-    }
-    return {
-      title,
-      mediaId: media.id || null,
-      coverUrl: coverUrlFromMedia(media),
-    };
-  });
-}
-
-async function resolvePosters(titles) {
-  const resolved = [];
-  for (let index = 0; index < titles.length; index += POSTER_BATCH) {
-    const batch = titles.slice(index, index + POSTER_BATCH).map((item) => item.title);
-    const missing = batch.filter((title) => !posterCache.has(title));
-    if (missing.length) {
-      try {
-        const found = await resolvePosterBatch(missing);
-        for (const item of found) {
-          posterCache.set(item.title, item);
-        }
-      } catch (_error) {
-        for (const title of missing) {
-          resolved.push({ title, mediaId: null, coverUrl: "" });
-        }
-        continue;
-      }
-    }
-    for (const title of batch) {
-      resolved.push(posterCache.get(title) || { title, mediaId: null, coverUrl: "" });
-    }
-  }
-  const seenIds = new Set();
-  const unique = [];
-  for (const item of resolved) {
-    if (item.mediaId && seenIds.has(item.mediaId)) {
-      continue;
-    }
-    if (item.mediaId) {
-      seenIds.add(item.mediaId);
-    }
-    unique.push(item);
-  }
-  return unique;
+function storedPosters(titles) {
+  return (titles || []).map((item) => ({
+    title: item.title,
+    coverUrl: isStoredPosterPath(item.posterUrl) ? item.posterUrl : "",
+  }));
 }
 
 function posterPlaceholder(title) {
@@ -1192,7 +1067,7 @@ async function renderToday(view) {
   }
 
   const storedTitles = storedAnimeTitles(mentions, trends);
-  const posters = await resolvePosters(storedTitles);
+  const posters = storedPosters(storedTitles);
 
   const storedHeadlines = (animeNews && animeNews.items) || [];
   const bannerHeadlines = animeNewsUnavailable ? [] : storedHeadlines.slice(0, BANNER_SLIDE_COUNT);

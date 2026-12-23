@@ -14,7 +14,7 @@ The walking skeleton starts nginx, the FastAPI `api`, and the `worker`. Producti
 
 Postgres is not a second production process. See [docs/database.md](docs/database.md) for the one-time database and role create step.
 
-The public home at `/` is the anime title page. It reads stored anime titles, stored Anime News Network headlines, stored title trends, and the nearest stored upcoming calendar events. Search looks through those stored titles and headlines. If no upcoming dates are stored, the title page shows an empty calendar state. Stock news, prices, the full calendar, and favorites stay on `/news`, `/prices`, `/calendar`, and `/favorites`. A ticker opens `/companies/{symbol}` with stored closes from `GET /api/v1/prices/history`. The accepted screen demo remains at `/demo/`. Opening a page does not call a model.
+The public home at `/` is the anime title page. It reads stored anime titles, stored poster links, stored Anime News Network headlines, stored title trends, and the nearest stored upcoming calendar events. Search looks through those stored titles and headlines. Title cards show the poster file stored on the server. If no poster file exists, the card keeps the empty state. Opening a page does not fetch poster images from AniList. If no upcoming dates are stored, the title page shows an empty calendar state. Stock news, prices, the full calendar, and favorites stay on `/news`, `/prices`, `/calendar`, and `/favorites`. A ticker opens `/companies/{symbol}` with stored closes from `GET /api/v1/prices/history`. The accepted screen demo remains at `/demo/`. Opening a page does not call a model.
 
 Admin login, cookie flags, CSRF, and the rate limit are described in [docs/admin.md](docs/admin.md). Until DNS and HTTPS exist, open admin only through an SSH tunnel. The public IP serves the public site and the public API.
 
@@ -59,7 +59,7 @@ On `main`, GitHub Actions publishes `ghcr.io/masariwot/mvs-index-api` and `ghcr.
 
 ## Layout
 
-- `src/mvs_index/collection` — daily prices, dated FX rates, current Yahoo headlines, current Anime News Network headlines, upcoming AniList calendar dates, and daily AniList and Steam snapshots
+- `src/mvs_index/collection` — daily prices, dated FX rates, current Yahoo headlines, current Anime News Network headlines, upcoming AniList calendar dates, daily AniList and Steam snapshots, and stored AniList poster files
 - `src/mvs_index/analysis` — index, FX by date, trading day, headline sentiment, facts, trends, demo trend, daily digest
 - `src/mvs_index/calendar` — fan calendar events from AniList collection and admin writes
 - `src/mvs_index/feed` — public what-came-out rows from stored calendar events, mapped prices, and that day’s headlines

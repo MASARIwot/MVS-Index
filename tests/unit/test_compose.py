@@ -32,3 +32,5 @@ def test_production_compose_names_published_images() -> None:
     assert "image: ghcr.io/masariwot/mvs-index-nginx:latest" in text
     assert "build: ." in text
     assert "dockerfile: Dockerfile.nginx" in text
+    assert "mvs_posters:/var/lib/mvs-index/posters" in text
+    assert "POSTER_DIR: /var/lib/mvs-index/posters" in text

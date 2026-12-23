@@ -8,6 +8,7 @@ from mvs_index.collection.anilist import POPULARITY_SORT, TRENDING_SORT
 from mvs_index.collection.clock import Clock
 from mvs_index.collection.errors import ProviderError
 from mvs_index.collection.ports import AniListMedia, AniListProvider, SteamPlayersProvider
+from mvs_index.collection.posters import PosterCollector
 from mvs_index.collection.store import (
     get_or_create_title,
     mapped_titles,
@@ -33,9 +34,15 @@ class AniListCollector:
 
     name = "anilist"
 
-    def __init__(self, provider: AniListProvider, clock: Clock) -> None:
+    def __init__(
+        self,
+        provider: AniListProvider,
+        clock: Clock,
+        posters: PosterCollector | None = None,
+    ) -> None:
         self._provider = provider
         self._clock = clock
+        self._posters = posters
 
     async def collect(self, session: AsyncSession) -> str:
         today = self._clock.now().date()
@@ -77,6 +84,10 @@ class AniListCollector:
             await upsert_mention_snapshot(
                 session, title.id, today, SOURCE_POPULARITY, Decimal(item.popularity)
             )
+            if self._posters is not None and title.external_id:
+                poster_path = await self._posters.store(title.external_id, item.cover_url)
+                if poster_path is not None:
+                    title.poster_path = poster_path
             stored += 2
 
         await session.commit()

@@ -26,6 +26,9 @@ def test_trending_fixture_keeps_current_metrics_only() -> None:
     assert media[0].popularity == 512340
     assert "trends" not in CHART_QUERY
     assert "trends" not in IDS_QUERY
+    assert "coverImage" in CHART_QUERY
+    assert "coverImage" in IDS_QUERY
+    assert media[0].cover_url is None
 
 
 def test_incomplete_anilist_rows_are_skipped() -> None:
