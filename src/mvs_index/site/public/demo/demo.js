@@ -761,11 +761,70 @@ function renderPosterGrid(items) {
   return grid;
 }
 
+function storedAnimeTitleNames(mentions, trends) {
+  const names = [];
+  const seen = new Set();
+  for (const item of mentions.items || []) {
+    if (item.kind === "anime" && item.title && !seen.has(item.title)) {
+      seen.add(item.title);
+      names.push(item.title);
+    }
+  }
+  for (const item of trends.items || []) {
+    if (item.subject_kind === "title" && item.title && !seen.has(item.title)) {
+      seen.add(item.title);
+      names.push(item.title);
+    }
+  }
+  return names;
+}
+
+function headlineMentionsTitle(headline, titleNames) {
+  const text = String(headline || "").toLocaleLowerCase("en-US");
+  if (!text) {
+    return false;
+  }
+  return titleNames.some((title) => {
+    const name = String(title || "").trim();
+    return name.length >= 8 && text.includes(name.toLocaleLowerCase("en-US"));
+  });
+}
+
+function animeNewsItems(news, mentions, trends) {
+  const titleNames = storedAnimeTitleNames(mentions, trends);
+  return (news.items || []).filter((item) => headlineMentionsTitle(item.headline, titleNames));
+}
+
 function titleTrendItems(trends) {
   const items = (trends.items || []).filter((item) => item.subject_kind === "title" && item.title);
   const trending = items.filter((item) => item.source === "anilist_trending");
   const pool = trending.length ? trending : items;
   return pool.slice(0, TREND_PREVIEW);
+}
+
+function titleHistoryCanPredict(trends) {
+  return (trends.items || []).some(
+    (item) =>
+      item.subject_kind === "title" &&
+      item.history_status !== "short" &&
+      item.mention_change !== null &&
+      item.mention_change !== undefined &&
+      item.mention_change !== "",
+  );
+}
+
+function predictedTitleTrends(trends) {
+  return (trends.items || [])
+    .filter(
+      (item) =>
+        item.subject_kind === "title" &&
+        item.title &&
+        item.history_status !== "short" &&
+        item.mention_change !== null &&
+        item.mention_change !== undefined &&
+        item.mention_change !== "",
+    )
+    .slice(0, TREND_PREVIEW);
 }
 
 function renderTitleTrends(trends) {
@@ -794,12 +853,11 @@ function renderTitleTrends(trends) {
 }
 
 async function renderToday(view) {
-  const [status, mentions, trends, news, demo] = await Promise.all([
+  const [status, mentions, trends, news] = await Promise.all([
     readJson("/api/v1/status"),
     readJson("/api/v1/mentions"),
     readJson("/api/v1/trends"),
     readJson("/api/v1/news"),
-    readJson("/api/v1/demo"),
   ]);
   setUpdated(status);
 
@@ -814,30 +872,61 @@ async function renderToday(view) {
   postersCard.append(renderPosterGrid(posters));
   layout.center.append(postersCard);
 
-  const newsCard = card("Новини");
+  const newsCard = card("Аніме-новини");
   newsCard.classList.add("title-news");
-  const headlines = el("ul", "stack headline-list");
-  const newsItems = (news.items || []).slice(0, TITLE_NEWS_PREVIEW);
-  if (newsItems.length === 0) {
-    headlines.append(el("li", "empty-line", "Заголовків ще немає."));
+  const animeNews = animeNewsItems(news, mentions, trends).slice(0, TITLE_NEWS_PREVIEW);
+  if (animeNews.length === 0) {
+    newsCard.append(
+      el(
+        "p",
+        "empty-line",
+        "Збережених аніме-новин ще немає. Зараз зберігаються лише заголовки Yahoo для тікерів компаній. Окремого джерела аніме-новин немає.",
+      ),
+    );
+    newsCard.append(link(demoPath("/news"), "новини компаній"));
   } else {
-    for (const item of newsItems) {
+    const headlines = el("ul", "stack headline-list");
+    for (const item of animeNews) {
       appendHeadline(headlines, item);
     }
+    newsCard.append(headlines, link(demoPath("/news"), "усі новини"));
   }
-  newsCard.append(headlines, link(demoPath("/news"), "усі новини"));
   layout.left.append(newsCard);
-
-  const forecastCard = card("Прогноз трендів");
-  forecastCard.classList.add("title-forecast");
-  forecastCard.append(renderDemoCompact(demo.items || [], "Демо, це не сигнал купувати."));
-  layout.right.append(forecastCard);
 
   const trendsCard = card("Тренди");
   trendsCard.classList.add("title-trends");
   trendsCard.append(renderTitleTrends(trends));
   trendsCard.append(link(demoPath("/news"), "усі тренди"));
   layout.right.append(trendsCard);
+
+  const forecastCard = card("Прогноз трендів");
+  forecastCard.classList.add("title-forecast");
+  forecastCard.append(el("p", "muted", "Демо, це не сигнал купувати."));
+  if (!titleHistoryCanPredict(trends)) {
+    forecastCard.append(
+      el(
+        "p",
+        "empty-line",
+        "Історія згадок тайтлів ще коротка: є лише один знімок AniList. З цієї історії прогноз аніме-тренду скласти не можна.",
+      ),
+    );
+  } else {
+    const list = el("ul", "stack");
+    for (const item of predictedTitleTrends(trends)) {
+      const li = el("li");
+      li.append(el("div", "", item.title));
+      li.append(
+        el(
+          "div",
+          "row-meta",
+          `${mentionLabel(item.source)} · згадки ${formatChange(item.mention_change)} · ${formatSessionDate(item.as_of_date)}`,
+        ),
+      );
+      list.append(li);
+    }
+    forecastCard.append(list);
+  }
+  layout.right.append(forecastCard);
 
   view.append(layout.wrap);
 }

@@ -27,8 +27,14 @@ def test_demo_screens_stay_separate_from_the_current_page() -> None:
     assert "graphql.anilist.co" in script
     assert "poster-grid" in css
     assert "Немає постера" in script
+    assert "Аніме-новини" in script
+    assert "Окремого джерела аніме-новин немає." in script
+    assert "новини компаній" in script
     assert "Прогноз трендів" in script
     assert "не сигнал купувати" in script
+    assert "прогноз аніме-тренду скласти не можна" in script
+    assert "animeNewsItems" in script
+    assert "titleHistoryCanPredict" in script
     assert "rangeCrossesYears" in script
     assert "year: includeYear" in script
     assert "sentiment_score" in script
