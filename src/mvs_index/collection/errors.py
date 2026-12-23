@@ -1,2 +1,2 @@
 class ProviderError(RuntimeError):
-    """A price or FX provider failed or returned an unusable payload."""
+    """A price, FX, or news provider failed or returned an unusable payload."""

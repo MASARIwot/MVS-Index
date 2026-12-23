@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Protocol
 
@@ -31,6 +31,16 @@ class PublishedFxRate:
     source: str
 
 
+@dataclass(frozen=True)
+class NewsHeadline:
+    """One current Yahoo headline. History is not reconstructed from this record."""
+
+    url: str
+    headline: str
+    source: str
+    published_at: datetime
+
+
 class PriceProvider(Protocol):
     """Daily OHLCV source. The collector depends on this, not a vendor SDK."""
 
@@ -47,6 +57,15 @@ class FxProvider(Protocol):
 
     async def rates(self, start: date, end: date) -> list[PublishedFxRate]:
         """Return published rates in the inclusive range. Omit missing dates."""
+
+
+class NewsProvider(Protocol):
+    """Current ticker headlines. Callers must not ask for a historical range."""
+
+    name: str
+
+    async def headlines(self, symbol: str) -> list[NewsHeadline]:
+        """Return the headlines Yahoo currently lists for `symbol`."""
 
 
 class TextFetcher(Protocol):

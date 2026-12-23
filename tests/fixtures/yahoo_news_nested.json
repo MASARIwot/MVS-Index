@@ -1,0 +1,31 @@
+[
+  {
+    "id": "nintendo-console",
+    "content": {
+      "id": "nintendo-console",
+      "contentType": "STORY",
+      "title": "Nintendo announces a new console",
+      "pubDate": "2026-12-22T12:00:00Z",
+      "provider": {"displayName": "Reuters"},
+      "canonicalUrl": {"url": "https://finance.yahoo.com/news/nintendo-console.html"},
+      "clickThroughUrl": {"url": "https://finance.yahoo.com/news/nintendo-console.html"}
+    }
+  },
+  {
+    "id": "missing-time",
+    "content": {
+      "title": "Headline without a publish time",
+      "provider": {"displayName": "Bloomberg"},
+      "canonicalUrl": {"url": "https://finance.yahoo.com/news/missing-time.html"}
+    }
+  },
+  {
+    "id": "bad-link",
+    "content": {
+      "title": "Unsafe link",
+      "pubDate": "2026-12-22T11:00:00Z",
+      "provider": {"displayName": "Example"},
+      "canonicalUrl": {"url": "javascript:alert(1)"}
+    }
+  }
+]

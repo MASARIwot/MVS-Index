@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from mvs_index.collection.errors import ProviderError
-from mvs_index.collection.ports import DailyBar, PublishedFxRate
+from mvs_index.collection.ports import DailyBar, NewsHeadline, PublishedFxRate
 
 
 class FakeFetcher:
@@ -34,6 +34,25 @@ class FakePriceProvider:
         return [bar for bar in self._bars.get(symbol, []) if start <= bar.session_date <= end]
 
 
+class FakeNewsProvider:
+    def __init__(
+        self,
+        name: str,
+        headlines: dict[str, list[NewsHeadline]],
+        fail: bool = False,
+    ) -> None:
+        self.name = name
+        self._headlines = headlines
+        self._fail = fail
+        self.calls: list[str] = []
+
+    async def headlines(self, symbol: str) -> list[NewsHeadline]:
+        self.calls.append(symbol)
+        if self._fail:
+            raise ProviderError(f"{self.name} failed")
+        return list(self._headlines.get(symbol, []))
+
+
 class FakeFxProvider:
     def __init__(self, name: str, rows: list[PublishedFxRate], fail: bool = False) -> None:
         self.name = name
@@ -53,3 +72,17 @@ def bar(day: date, close: str) -> DailyBar:
 
 def fx(quote: str, day: date, rate: str, source: str) -> PublishedFxRate:
     return PublishedFxRate("USD", quote, day, Decimal(rate), source)
+
+
+def headline(
+    url: str,
+    title: str,
+    source: str = "Reuters",
+    published_at: datetime | None = None,
+) -> NewsHeadline:
+    return NewsHeadline(
+        url=url,
+        headline=title,
+        source=source,
+        published_at=published_at or datetime(2026, 12, 22, 12, 0, tzinfo=UTC),
+    )

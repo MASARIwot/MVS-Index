@@ -194,15 +194,20 @@ main > section > article > .info h1 {
   color: #999999;
 }
 
-#tickers {
+#tickers,
+#news {
   list-style: none;
   margin: 0.5rem 0 0;
   padding: 0;
 }
-#tickers li {
+#tickers li,
+#news li {
   border-top: 1px solid #eeeeee;
   padding: 0.5rem 0;
   color: #424242;
+}
+#news a {
+  color: #222262;
 }
 
 footer {
