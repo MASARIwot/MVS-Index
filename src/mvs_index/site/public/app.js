@@ -1489,6 +1489,7 @@ function renderRankList(titles, metric, limit) {
 
 function renderPopularityChart({
   titles,
+  lineTitles = titles,
   history,
   trends,
   limit = null,
@@ -1498,12 +1499,12 @@ function renderPopularityChart({
 }) {
   const wrap = el("div", compact ? "popularity-chart compact" : "popularity-chart");
   const dayCount = snapshotDayCount(history, trends);
-  if (!titles.length || dayCount === 0) {
+  const metric = state.popularityMetric === "popularity" ? "popularity" : "trending";
+  const lineReady = titleLineReady(history, lineTitles, metric);
+  if ((!titles.length && !lineReady) || dayCount === 0) {
     wrap.append(el("p", "empty-line", "Знімків AniList ще немає."));
     return wrap;
   }
-  const metric = state.popularityMetric === "popularity" ? "popularity" : "trending";
-  const lineReady = titleLineReady(history, titles, metric);
   let mode = state.popularityMode;
   if (mode === "line" && !lineReady) {
     mode = "bars";
@@ -1523,7 +1524,9 @@ function renderPopularityChart({
   wrap.append(el("p", "muted rank-caption", rankCaption(titles, snapshotDate)));
 
   if (mode === "line" && lineReady) {
-    const ranked = titlesWithStoredLine(history, rankedTitles(titles, metric), metric);
+    const ranked = titlesWithStoredLine(history, lineTitles, metric).slice().sort((left, right) =>
+      left.title.localeCompare(right.title),
+    );
     if (!state.popularityTitle || !ranked.some((item) => item.title === state.popularityTitle)) {
       state.popularityTitle = ranked[0] ? ranked[0].title : "";
     }
@@ -1675,6 +1678,7 @@ async function renderToday(view) {
     chartHost.replaceChildren(
       renderPopularityChart({
         titles: chartTitles,
+        lineTitles: storedTitles,
         history: mentionHistory,
         trends,
         limit: HOME_RANK_PREVIEW,
@@ -1971,6 +1975,7 @@ function renderNewsBlocks(view, animeNews, news, mentions, trends, history, anim
     chartHost.replaceChildren(
       renderPopularityChart({
         titles: chartTitles,
+        lineTitles: storedTitles,
         history,
         trends,
         showModes: true,
