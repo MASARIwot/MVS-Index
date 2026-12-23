@@ -25,6 +25,7 @@ async def latest_anime_news_payloads(
             "url": item.url,
             "source": item.source,
             "published_at": item.published_at.isoformat(),
+            "image_url": item.image_url,
         }
         for item in rows
     ]

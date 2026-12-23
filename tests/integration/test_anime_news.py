@@ -25,7 +25,14 @@ async def test_anime_news_collector_stores_current_headlines_once(settings: Sett
     provider = FakeAnimeNewsProvider(
         "ann",
         [
-            anime_headline(ANN_URL, "The Worst Anime of Fall 2026"),
+            anime_headline(
+                ANN_URL,
+                "The Worst Anime of Fall 2026",
+                image_url=(
+                    "https://www.animenewsnetwork.com/thumbnails/crop600x315gJ5/"
+                    "herald/203890/horrorcollector1.jpg"
+                ),
+            ),
             anime_headline(ANN_URL, "The Worst Anime of Fall 2026"),
             anime_headline(
                 REVIEW_URL,
@@ -57,9 +64,15 @@ async def test_anime_news_collector_stores_current_headlines_once(settings: Sett
     assert seasonal.headline == "The Worst Anime of Fall 2026"
     assert seasonal.source == "Anime News Network"
     assert seasonal.published_at == datetime(2026, 12, 23, 14, 0, tzinfo=UTC)
+    assert seasonal.image_url == (
+        "https://www.animenewsnetwork.com/thumbnails/crop600x315gJ5/"
+        "herald/203890/horrorcollector1.jpg"
+    )
     assert review.headline == "Nia Liston: The Merciless Maiden ‒ Episode 12"
+    assert review.image_url is None
     assert {item["url"] for item in payload} == {ANN_URL, REVIEW_URL}
     assert payload[0]["headline"] == "The Worst Anime of Fall 2026"
+    assert payload[0]["image_url"] == seasonal.image_url
     assert provider.calls == 2
 
 

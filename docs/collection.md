@@ -25,6 +25,8 @@ Collection stores the headlines Yahoo currently lists. It does not backfill olde
 
 Anime headlines come from the public Anime News Network RSS feed. No API key is required. Each stored item keeps the headline, link, source, and time. The same link is stored once.
 
+The RSS feed does not include images. When an item is new or still has no image, the worker reads that article page and stores the published `og:image` URL when ANN provides one. A missing or unsafe image is left empty.
+
 Collection stores the items the feed currently lists. It does not backfill older news. If the feed cannot be fetched, the worker stores nothing for that run.
 
 Ticker Yahoo headlines stay in `news_items`. Anime headlines stay in `anime_news_items`. The public title demo reads anime headlines from `GET /api/v1/anime-news`. Yahoo ticker headlines stay on `GET /api/v1/news`.

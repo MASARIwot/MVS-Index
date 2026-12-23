@@ -7,6 +7,8 @@ from mvs_index.collection.ann_news import (
     FEED_URL,
     AnimeNewsNetworkProvider,
     headlines_from_rss,
+    image_url_from_article_html,
+    safe_ann_image_url,
 )
 from mvs_index.collection.errors import ProviderError
 from tests.unit.fakes import FakeFetcher
@@ -30,6 +32,19 @@ def test_ann_fixture_keeps_headline_link_source_and_time() -> None:
 def test_invalid_ann_rss_is_an_error() -> None:
     with pytest.raises(ProviderError):
         headlines_from_rss("<rss><channel>")
+
+
+def test_article_html_keeps_the_published_ann_image() -> None:
+    html = (FIXTURES / "ann_article.html").read_text(encoding="utf-8")
+    assert image_url_from_article_html(html) == (
+        "https://www.animenewsnetwork.com/thumbnails/crop600x315gJ5/herald/203890/horrorcollector1.jpg"
+    )
+
+
+def test_unsafe_or_foreign_article_images_are_skipped() -> None:
+    assert safe_ann_image_url("javascript:alert(1)") is None
+    assert safe_ann_image_url("https://example.com/cover.jpg") is None
+    assert image_url_from_article_html("<html><head></head></html>") is None
 
 
 @pytest.mark.asyncio

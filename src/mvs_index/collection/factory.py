@@ -35,7 +35,7 @@ def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Coll
             backfill_days=settings.price_backfill_days,
         ),
         NewsCollector(YahooNewsProvider()),
-        AnimeNewsCollector(AnimeNewsNetworkProvider(fetcher)),
+        AnimeNewsCollector(AnimeNewsNetworkProvider(fetcher), fetcher),
         AniListCollector(AniListChartProvider(fetcher), resolved_clock),
         SteamCollector(SteamCurrentPlayersProvider(fetcher), resolved_clock),
     ]

@@ -32,6 +32,13 @@ def test_demo_screens_stay_separate_from_the_current_page() -> None:
     assert "Не вдалося отримати аніме-новини." in script
     assert "Anime News Network" in script
     assert "appendAnimeHeadline" in script
+    assert "news-banner" in script
+    assert "news-banner" in css
+    assert "prefers-reduced-motion" in script
+    assert "Наступна новина" in script
+    assert "Попередня новина" in script
+    assert "namedStoredPoster" in script
+    assert "Немає зображення" in script
     assert "Прогноз трендів" in script
     assert "не сигнал купувати" in script
     assert "прогноз аніме-тренду скласти не можна" in script

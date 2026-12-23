@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
 from urllib.parse import urlparse
 from xml.etree import ElementTree
 
@@ -11,6 +12,11 @@ from mvs_index.collection.ports import AnimeNewsHeadline, TextFetcher
 FEED_URL = "https://www.animenewsnetwork.com/all/rss.xml?ann-edition=us"
 SOURCE_NAME = "Anime News Network"
 SOURCE_MAX_LENGTH = 120
+ANN_IMAGE_HOSTS = {
+    "animenewsnetwork.com",
+    "www.animenewsnetwork.com",
+    "cdn.animenewsnetwork.com",
+}
 
 
 def _http_url(value: str | None) -> str | None:
@@ -21,6 +27,31 @@ def _http_url(value: str | None) -> str | None:
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         return None
     return text
+
+
+def safe_ann_image_url(value: str | None) -> str | None:
+    """Keep an article image only when ANN itself published that https URL."""
+    url = _http_url(value)
+    if url is None:
+        return None
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or host not in ANN_IMAGE_HOSTS:
+        return None
+    return url
+
+
+class _OgImageParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.image_url: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "meta" or self.image_url is not None:
+            return
+        data = {key.lower(): value for key, value in attrs if value is not None}
+        if data.get("property") == "og:image" or data.get("name") == "twitter:image":
+            self.image_url = safe_ann_image_url(data.get("content"))
 
 
 def _text(value: str | None) -> str | None:
@@ -77,6 +108,29 @@ def headlines_from_rss(xml_text: str) -> list[AnimeNewsHeadline]:
             )
         )
     return headlines
+
+
+def image_url_from_article_html(html_text: str) -> str | None:
+    """Read the article's published preview image. Skip a missing or unsafe URL."""
+    parser = _OgImageParser()
+    parser.feed(html_text)
+    parser.close()
+    return parser.image_url
+
+
+async def article_image_url(fetcher: TextFetcher, article_url: str) -> str | None:
+    parsed = urlparse(article_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or host not in {
+        "animenewsnetwork.com",
+        "www.animenewsnetwork.com",
+    }:
+        return None
+    try:
+        html_text = await fetcher.get_text(article_url)
+    except ProviderError:
+        return None
+    return image_url_from_article_html(html_text)
 
 
 class AnimeNewsNetworkProvider:

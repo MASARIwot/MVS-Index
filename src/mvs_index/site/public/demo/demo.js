@@ -1,6 +1,8 @@
 const BASE = "/demo";
 const OSLO = "Europe/Oslo";
 const TITLE_NEWS_PREVIEW = 8;
+const BANNER_SLIDE_COUNT = 6;
+const BANNER_INTERVAL_MS = 6000;
 const TREND_PREVIEW = 5;
 const ANILIST_GRAPHQL = "https://graphql.anilist.co";
 const POSTER_BATCH = 13;
@@ -13,6 +15,7 @@ const state = {
   chartKey: "value",
   newsTab: "headlines",
   routeName: "today",
+  bannerTimer: 0,
 };
 
 function demoPath(path) {
@@ -582,6 +585,20 @@ function titleNamesMatch(stored, media) {
   return false;
 }
 
+function isAnnImageUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return (
+      parsed.protocol === "https:" &&
+      (parsed.hostname === "www.animenewsnetwork.com" ||
+        parsed.hostname === "animenewsnetwork.com" ||
+        parsed.hostname === "cdn.animenewsnetwork.com")
+    );
+  } catch (_error) {
+    return false;
+  }
+}
+
 function isAniListCoverUrl(value) {
   try {
     const parsed = new URL(value);
@@ -776,6 +793,153 @@ function renderPosterGrid(items) {
   return grid;
 }
 
+function namedStoredPoster(headline, posters) {
+  const text = String(headline || "").toLocaleLowerCase("en-US");
+  if (!text) {
+    return null;
+  }
+  const matches = (posters || [])
+    .filter((item) => {
+      const title = String(item.title || "").trim();
+      return title.length >= 8 && item.coverUrl && text.includes(title.toLocaleLowerCase("en-US"));
+    })
+    .sort((left, right) => right.title.length - left.title.length);
+  return matches[0] || null;
+}
+
+function bannerImageFor(item, posters) {
+  if (isAnnImageUrl(item.image_url)) {
+    return { src: item.image_url, alt: item.headline, kind: "article" };
+  }
+  const poster = namedStoredPoster(item.headline, posters);
+  if (poster) {
+    return { src: poster.coverUrl, alt: poster.title, kind: "poster" };
+  }
+  return { src: "", alt: item.headline, kind: "placeholder" };
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function stopBanner() {
+  if (state.bannerTimer) {
+    window.clearInterval(state.bannerTimer);
+    state.bannerTimer = 0;
+  }
+}
+
+function renderNewsBanner(items, posters) {
+  const slides = (items || []).slice(0, BANNER_SLIDE_COUNT);
+  if (!slides.length) {
+    return null;
+  }
+  const banner = el("section", "news-banner");
+  banner.setAttribute("aria-roledescription", "carousel");
+  banner.setAttribute("aria-label", "Головні аніме-новини");
+  const stage = el("div", "news-banner-stage");
+  const imageWrap = el("div", "news-banner-image");
+  const copy = el("div", "news-banner-copy");
+  const headline = el("h2", "news-banner-title");
+  const source = el("p", "news-banner-source");
+  copy.append(headline, source);
+  stage.append(imageWrap, copy);
+  const controls = el("div", "news-banner-controls");
+  const previous = el("button", "news-banner-prev", "Назад");
+  previous.type = "button";
+  previous.setAttribute("aria-label", "Попередня новина");
+  const next = el("button", "news-banner-next", "Далі");
+  next.type = "button";
+  next.setAttribute("aria-label", "Наступна новина");
+  const status = el("p", "news-banner-status");
+  controls.append(previous, status, next);
+  banner.append(stage, controls);
+
+  let index = 0;
+  let paused = false;
+
+  function show(nextIndex) {
+    index = (nextIndex + slides.length) % slides.length;
+    const item = slides[index];
+    const picture = bannerImageFor(item, posters);
+    imageWrap.replaceChildren();
+    if (picture.src) {
+      const image = el("img");
+      image.src = picture.src;
+      image.alt = picture.alt;
+      image.addEventListener("error", () => {
+        imageWrap.replaceChildren(bannerPlaceholder());
+      });
+      imageWrap.append(image);
+    } else {
+      imageWrap.append(bannerPlaceholder());
+    }
+    headline.replaceChildren();
+    if (isHttpUrl(item.url)) {
+      const linkNode = el("a", "headline", item.headline);
+      linkNode.href = item.url;
+      linkNode.rel = "noopener noreferrer";
+      linkNode.target = "_blank";
+      headline.append(linkNode);
+    } else {
+      headline.append(document.createTextNode(item.headline));
+    }
+    source.textContent = item.source || "";
+    status.textContent = `${index + 1} / ${slides.length}`;
+    banner.dataset.slide = String(index);
+    banner.dataset.imageKind = picture.kind;
+  }
+
+  function start() {
+    stopBanner();
+    if (paused || prefersReducedMotion() || slides.length < 2) {
+      return;
+    }
+    state.bannerTimer = window.setInterval(() => show(index + 1), BANNER_INTERVAL_MS);
+  }
+
+  function pause() {
+    paused = true;
+    stopBanner();
+  }
+
+  function resume() {
+    paused = false;
+    start();
+  }
+
+  previous.addEventListener("click", () => {
+    show(index - 1);
+    start();
+  });
+  next.addEventListener("click", () => {
+    show(index + 1);
+    start();
+  });
+  banner.addEventListener("mouseenter", pause);
+  banner.addEventListener("mouseleave", () => {
+    if (!banner.contains(document.activeElement)) {
+      resume();
+    }
+  });
+  banner.addEventListener("focusin", pause);
+  banner.addEventListener("focusout", (event) => {
+    if (!banner.contains(event.relatedTarget) && !banner.matches(":hover")) {
+      resume();
+    }
+  });
+
+  show(0);
+  start();
+  return banner;
+}
+
+function bannerPlaceholder() {
+  const box = el("div", "news-banner-placeholder");
+  box.append(el("span", "", "Немає зображення"));
+  return box;
+}
+
 function titleTrendItems(trends) {
   const items = (trends.items || []).filter((item) => item.subject_kind === "title" && item.title);
   const trending = items.filter((item) => item.source === "anilist_trending");
@@ -851,6 +1015,13 @@ async function renderToday(view) {
 
   const storedTitles = storedAnimeTitles(mentions, trends);
   const posters = await resolvePosters(storedTitles);
+
+  if (!animeNewsUnavailable) {
+    const banner = renderNewsBanner((animeNews && animeNews.items) || [], posters);
+    if (banner) {
+      view.append(banner);
+    }
+  }
 
   const layout = board("title-board");
   const postersCard = card();
@@ -1337,6 +1508,7 @@ async function render() {
   state.routeName = route.name;
   markNav(route.nav);
   const view = document.getElementById("view");
+  stopBanner();
   destroyChart();
   view.replaceChildren(el("p", "muted", "Завантаження…"));
   try {

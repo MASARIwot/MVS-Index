@@ -49,6 +49,7 @@ class AnimeNewsHeadline:
     headline: str
     source: str
     published_at: datetime
+    image_url: str | None = None
 
 
 @dataclass(frozen=True)

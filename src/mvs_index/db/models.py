@@ -151,6 +151,7 @@ class AnimeNewsItem(Base):
     headline: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str] = mapped_column(String(120), nullable=False)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    image_url: Mapped[str | None] = mapped_column(Text)
 
 
 class SentimentScore(Base):

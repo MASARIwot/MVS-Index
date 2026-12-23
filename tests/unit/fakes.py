@@ -223,10 +223,12 @@ def anime_headline(
     title: str,
     source: str = "Anime News Network",
     published_at: datetime | None = None,
+    image_url: str | None = None,
 ) -> AnimeNewsHeadline:
     return AnimeNewsHeadline(
         url=url,
         headline=title,
         source=source,
         published_at=published_at or datetime(2026, 12, 23, 14, 0, tzinfo=UTC),
+        image_url=image_url,
     )
