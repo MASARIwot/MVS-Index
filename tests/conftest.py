@@ -18,6 +18,7 @@ def pytest_configure() -> None:
     os.environ.setdefault("COOKIE_SECURE", "false")
     os.environ.setdefault("DB_POOL_SIZE", "3")
     os.environ.setdefault("DB_MAX_OVERFLOW", "2")
+    os.environ.setdefault("OPENAI_API_KEY", "")
     if not os.environ.get("ADMIN_PASSWORD_HASH"):
         os.environ["ADMIN_PASSWORD_HASH"] = PasswordHasher().hash(TEST_ADMIN_PASSWORD)
 

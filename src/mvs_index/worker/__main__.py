@@ -2,7 +2,9 @@ import asyncio
 import logging
 from datetime import UTC, datetime
 
+from mvs_index.analysis.factory import live_sentiment_scorer
 from mvs_index.analysis.runner import AnalysisRunner
+from mvs_index.analysis.scorer import HeadlineSentimentScorer
 from mvs_index.collection.factory import live_collectors
 from mvs_index.collection.ports import Collector
 from mvs_index.collection.runner import CollectionRunner
@@ -17,11 +19,12 @@ logger = logging.getLogger("mvs_index.worker")
 async def run_once(
     settings: Settings | None = None,
     collectors: list[Collector] | None = None,
+    scorer: HeadlineSentimentScorer | None = None,
 ) -> None:
     resolved = settings or get_settings()
     factory = get_session_factory()
     collection = CollectionRunner(collectors or live_collectors(resolved))
-    analysis = AnalysisRunner()
+    analysis = AnalysisRunner(scorer or live_sentiment_scorer(resolved))
     async with factory() as session:
         await seed_collection_defaults(session)
     async with factory() as session:

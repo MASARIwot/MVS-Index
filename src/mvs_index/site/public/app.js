@@ -49,7 +49,11 @@ function renderNews(listEl, items) {
   listEl.replaceChildren();
   for (const item of items) {
     const li = document.createElement("li");
-    const meta = `${item.symbol} · ${item.source} · ${item.published_at}`;
+    const score =
+      item.sentiment_score === null || item.sentiment_score === undefined
+        ? ""
+        : ` · sentiment ${formatNumber(item.sentiment_score)}`;
+    const meta = `${item.symbol} · ${item.source} · ${item.published_at}${score}`;
     if (isHttpUrl(item.url)) {
       const link = document.createElement("a");
       link.href = item.url;

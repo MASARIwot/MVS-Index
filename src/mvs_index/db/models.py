@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -105,7 +106,13 @@ class FxRate(Base):
 
 class NewsItem(Base):
     __tablename__ = "news_items"
-    __table_args__ = (UniqueConstraint("url", "ticker_id"),)
+    __table_args__ = (
+        UniqueConstraint("url", "ticker_id"),
+        CheckConstraint(
+            "sentiment_score IS NULL OR (sentiment_score >= -1 AND sentiment_score <= 1)",
+            name="news_items_sentiment_score_range",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id"), nullable=False)
@@ -113,6 +120,11 @@ class NewsItem(Base):
     headline: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str] = mapped_column(String(120), nullable=False)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sentiment_score: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
+    sentiment_reason: Mapped[str | None] = mapped_column(Text)
+    sentiment_model: Mapped[str | None] = mapped_column(String(64))
+    sentiment_prompt_version: Mapped[str | None] = mapped_column(String(32))
+    sentiment_scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SentimentScore(Base):

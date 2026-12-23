@@ -27,6 +27,8 @@ async def latest_news_payloads(
             "url": item.url,
             "source": item.source,
             "published_at": item.published_at.isoformat(),
+            "sentiment_score": None if item.sentiment_score is None else str(item.sentiment_score),
+            "sentiment_reason": item.sentiment_reason,
         }
         for item, symbol in rows
     ]
