@@ -24,6 +24,7 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     demo = await api_client.get("/api/v1/demo")
     journal = await api_client.get("/api/v1/journal")
     calendar = await api_client.get("/api/v1/calendar")
+    companies = await api_client.get("/api/v1/companies")
     news_items = news.json()["items"]
     assert status.status_code == 200
     assert "as_of" in status.json()
@@ -51,6 +52,8 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     assert isinstance(journal.json()["items"], list)
     assert calendar.status_code == 200
     assert isinstance(calendar.json()["items"], list)
+    assert companies.status_code == 200
+    assert isinstance(companies.json()["items"], list)
 
 
 @pytest.mark.asyncio
@@ -61,3 +64,5 @@ async def test_admin_routes_are_hidden_without_gateway(api_client: AsyncClient) 
     assert login.status_code == 404
     calendar = await api_client.get("/api/v1/admin/calendar")
     assert calendar.status_code == 404
+    companies = await api_client.get("/api/v1/admin/companies")
+    assert companies.status_code == 404

@@ -199,6 +199,7 @@ main > section > article > .info h1 {
 #trends,
 #demo,
 #calendar,
+#companies,
 #news,
 #mentions {
   list-style: none;
@@ -210,6 +211,7 @@ main > section > article > .info h1 {
 #trends li,
 #demo li,
 #calendar li,
+#companies li,
 #news li,
 #mentions li {
   border-top: 1px solid #eeeeee;
