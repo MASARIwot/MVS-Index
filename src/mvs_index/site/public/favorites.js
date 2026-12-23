@@ -107,6 +107,7 @@ function renderFavoriteChoices(listEl, items, selectedIds, kind, onToggle) {
   listEl.replaceChildren();
   if (!items || items.length === 0) {
     const li = document.createElement("li");
+    li.className = "empty";
     li.textContent = kind === "studio" ? "No studios yet." : "No games yet.";
     listEl.append(li);
     return;
@@ -129,12 +130,14 @@ function renderFavoriteCompanies(listEl, companies, selection) {
   listEl.replaceChildren();
   if (!selection.studios.length && !selection.games.length) {
     const li = document.createElement("li");
+    li.className = "empty";
     li.textContent = "No favorites yet.";
     listEl.append(li);
     return;
   }
   if (companies.length === 0) {
     const li = document.createElement("li");
+    li.className = "empty";
     li.textContent = "No linked companies yet.";
     listEl.append(li);
     return;

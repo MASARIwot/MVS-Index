@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.analysis.headlines import latest_news_payloads
+from mvs_index.analysis.history import index_history_payload, price_history_payload
 from mvs_index.analysis.journal import DISCLAIMER
 from mvs_index.analysis.mentions import latest_mention_payloads
 from mvs_index.analysis.payloads import (
@@ -163,9 +164,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
         return payload
 
+    @app.get("/api/v1/prices/history")
+    async def list_price_history(
+        session: AsyncSession = Depends(db_session),
+        symbol: str = Query(min_length=1, max_length=32),
+    ) -> dict[str, object]:
+        payload = await price_history_payload(
+            session,
+            datetime.now(UTC).isoformat(),
+            symbol,
+        )
+        if payload is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+        return payload
+
     @app.get("/api/v1/index")
     async def read_index(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
         return await index_read_payload(session, datetime.now(UTC).isoformat())
+
+    @app.get("/api/v1/index/history")
+    async def read_index_history(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        return await index_history_payload(session, datetime.now(UTC).isoformat())
 
     @app.get("/api/v1/digest")
     async def read_digest(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
