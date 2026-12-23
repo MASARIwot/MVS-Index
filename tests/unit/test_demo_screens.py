@@ -39,6 +39,11 @@ def test_demo_screens_stay_separate_from_the_current_page() -> None:
     assert "Попередня новина" in script
     assert "namedStoredPoster" in script
     assert "Немає зображення" in script
+    assert "Наступні заголовки з Anime News Network." in script
+    assert "TITLE_TREND_PREVIEW" in script
+    assert "AniList popularity" in script
+    assert "minmax(0, 1.4fr)" not in css
+    assert "Останні заголовки вже показані в банері." in script
     assert "Прогноз трендів" in script
     assert "не сигнал купувати" in script
     assert "прогноз аніме-тренду скласти не можна" in script

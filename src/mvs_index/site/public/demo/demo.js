@@ -4,6 +4,7 @@ const TITLE_NEWS_PREVIEW = 8;
 const BANNER_SLIDE_COUNT = 6;
 const BANNER_INTERVAL_MS = 6000;
 const TREND_PREVIEW = 5;
+const TITLE_TREND_PREVIEW = 10;
 const ANILIST_GRAPHQL = "https://graphql.anilist.co";
 const POSTER_BATCH = 13;
 const posterCache = new Map();
@@ -842,8 +843,6 @@ function renderNewsBanner(items, posters) {
   const copy = el("div", "news-banner-copy");
   const headline = el("h2", "news-banner-title");
   const source = el("p", "news-banner-source");
-  copy.append(headline, source);
-  stage.append(imageWrap, copy);
   const controls = el("div", "news-banner-controls");
   const previous = el("button", "news-banner-prev", "Назад");
   previous.type = "button";
@@ -853,7 +852,9 @@ function renderNewsBanner(items, posters) {
   next.setAttribute("aria-label", "Наступна новина");
   const status = el("p", "news-banner-status");
   controls.append(previous, status, next);
-  banner.append(stage, controls);
+  copy.append(headline, source, controls);
+  stage.append(imageWrap, copy);
+  banner.append(stage);
 
   let index = 0;
   let paused = false;
@@ -940,11 +941,20 @@ function bannerPlaceholder() {
   return box;
 }
 
-function titleTrendItems(trends) {
+function titleTrendItems(trends, limit = TREND_PREVIEW) {
   const items = (trends.items || []).filter((item) => item.subject_kind === "title" && item.title);
   const trending = items.filter((item) => item.source === "anilist_trending");
   const pool = trending.length ? trending : items;
-  return pool.slice(0, TREND_PREVIEW);
+  const popularity = new Map();
+  for (const item of items) {
+    if (item.source === "anilist_popularity" && item.title) {
+      popularity.set(item.title, item.current_value);
+    }
+  }
+  return pool.slice(0, limit).map((item) => ({
+    ...item,
+    popularity: popularity.get(item.title),
+  }));
 }
 
 function titleHistoryCanPredict(trends) {
@@ -972,9 +982,23 @@ function predictedTitleTrends(trends) {
     .slice(0, TREND_PREVIEW);
 }
 
-function renderTitleTrends(trends) {
+function titleTrendMeta(item) {
+  const parts = [];
+  if (item.history_status === "short") {
+    parts.push(`${mentionLabel(item.source)} · ${formatNumber(item.current_value)}`);
+  } else {
+    parts.push(`${mentionLabel(item.source)} · згадки ${formatChange(item.mention_change)}`);
+  }
+  if (item.popularity !== undefined && item.popularity !== null && item.popularity !== "") {
+    parts.push(`AniList popularity · ${formatNumber(item.popularity)}`);
+  }
+  parts.push(formatSessionDate(item.as_of_date));
+  return parts.join(" · ");
+}
+
+function renderTitleTrends(trends, limit = TREND_PREVIEW) {
   const wrap = el("div");
-  const items = titleTrendItems(trends);
+  const items = titleTrendItems(trends, limit);
   if (!items.length) {
     wrap.append(el("p", "empty-line", "Трендів ще немає."));
     return wrap;
@@ -986,11 +1010,7 @@ function renderTitleTrends(trends) {
   for (const item of items) {
     const li = el("li");
     li.append(el("div", "", item.title));
-    const meta =
-      item.history_status === "short"
-        ? `${mentionLabel(item.source)} · ${formatNumber(item.current_value)} · ${formatSessionDate(item.as_of_date)}`
-        : `${mentionLabel(item.source)} · згадки ${formatChange(item.mention_change)} · ${formatSessionDate(item.as_of_date)}`;
-    li.append(el("div", "row-meta", meta));
+    li.append(el("div", "row-meta", titleTrendMeta(item)));
     list.append(li);
   }
   wrap.append(list);
@@ -1016,8 +1036,10 @@ async function renderToday(view) {
   const storedTitles = storedAnimeTitles(mentions, trends);
   const posters = await resolvePosters(storedTitles);
 
-  if (!animeNewsUnavailable) {
-    const banner = renderNewsBanner((animeNews && animeNews.items) || [], posters);
+  const storedHeadlines = (animeNews && animeNews.items) || [];
+  const bannerHeadlines = animeNewsUnavailable ? [] : storedHeadlines.slice(0, BANNER_SLIDE_COUNT);
+  if (bannerHeadlines.length) {
+    const banner = renderNewsBanner(bannerHeadlines, posters);
     if (banner) {
       view.append(banner);
     }
@@ -1036,12 +1058,16 @@ async function renderToday(view) {
   if (animeNewsUnavailable) {
     newsCard.append(el("p", "empty-line", "Не вдалося отримати аніме-новини."));
   } else {
-    const headlines = (animeNews && animeNews.items) || [];
-    const preview = headlines.slice(0, TITLE_NEWS_PREVIEW);
-    if (preview.length === 0) {
+    const preview = storedHeadlines.slice(
+      bannerHeadlines.length,
+      bannerHeadlines.length + TITLE_NEWS_PREVIEW,
+    );
+    if (storedHeadlines.length === 0) {
       newsCard.append(el("p", "empty-line", "Збережених аніме-новин ще немає."));
+    } else if (preview.length === 0) {
+      newsCard.append(el("p", "empty-line", "Останні заголовки вже показані в банері."));
     } else {
-      newsCard.append(el("p", "muted", "Заголовки з публічної стрічки Anime News Network."));
+      newsCard.append(el("p", "muted", "Наступні заголовки з Anime News Network."));
       const list = el("ul", "stack headline-list");
       for (const item of preview) {
         appendAnimeHeadline(list, item);
@@ -1053,7 +1079,7 @@ async function renderToday(view) {
 
   const trendsCard = card("Тренди");
   trendsCard.classList.add("title-trends");
-  trendsCard.append(renderTitleTrends(trends));
+  trendsCard.append(renderTitleTrends(trends, TITLE_TREND_PREVIEW));
   trendsCard.append(link(demoPath("/news"), "усі тренди"));
   layout.right.append(trendsCard);
 

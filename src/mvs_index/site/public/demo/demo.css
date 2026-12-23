@@ -192,14 +192,14 @@ main {
   padding: 0.85rem 1rem 0.9rem;
 }
 .news-banner-stage {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 0.9fr);
-  gap: 1rem 1.2rem;
-  align-items: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
 }
 .news-banner-image,
 .news-banner-placeholder {
-  min-height: 220px;
+  width: 100%;
+  height: 340px;
   background: #f4f4f8;
   display: flex;
   align-items: center;
@@ -210,7 +210,6 @@ main {
   display: block;
   width: 100%;
   height: 100%;
-  max-height: 340px;
   object-fit: cover;
 }
 .news-banner-placeholder {
@@ -219,13 +218,14 @@ main {
   font-size: 0.95rem;
 }
 .news-banner-copy {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   min-width: 0;
-  gap: 0.45rem;
+  gap: 0.35rem 1rem;
 }
 .news-banner-title {
+  grid-column: 1 / -1;
   margin: 0;
   font-family: "Marck Script", cursive;
   font-size: 2rem;
@@ -247,7 +247,7 @@ main {
   align-items: center;
   justify-content: flex-end;
   gap: 0.6rem;
-  margin-top: 0.75rem;
+  margin-top: 0;
 }
 .news-banner-controls button {
   min-height: 44px;
@@ -658,15 +658,12 @@ h3 {
 }
 
 @media (max-width: 720px) {
-  .news-banner-stage {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .news-banner-image,
   .news-banner-placeholder {
-    min-height: 160px;
+    height: 200px;
   }
-  .news-banner-image img {
-    max-height: 220px;
+  .news-banner-copy {
+    grid-template-columns: minmax(0, 1fr);
   }
   .news-banner-title {
     font-size: 1.55rem;
