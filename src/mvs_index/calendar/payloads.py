@@ -1,0 +1,21 @@
+"""JSON payloads for stored calendar events."""
+
+from __future__ import annotations
+
+from mvs_index.calendar.kinds import kind_label
+from mvs_index.calendar.store import StoredCalendarEvent
+
+
+def calendar_event_payload(event: StoredCalendarEvent) -> dict[str, object]:
+    return {
+        "id": event.id,
+        "event_date": event.event_date.isoformat(),
+        "kind": event.kind,
+        "kind_label": kind_label(event.kind),
+        "title_en": event.title_en,
+        "title_uk": event.title_uk,
+        "title_id": event.title_id,
+        "related_title": event.related_title,
+        "related_title_uk": event.related_title_uk,
+        "symbol": event.symbol,
+    }

@@ -125,6 +125,36 @@ function renderMentions(listEl, items) {
   }
 }
 
+function calendarKindLabel(item) {
+  if (item.kind_label) {
+    return item.kind_label;
+  }
+  return item.kind;
+}
+
+function renderCalendar(listEl, items) {
+  listEl.replaceChildren();
+  if (items.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "No calendar events yet.";
+    listEl.append(li);
+    return;
+  }
+  for (const item of items) {
+    const li = document.createElement("li");
+    const related = [];
+    if (item.related_title) {
+      related.push(item.related_title);
+    }
+    if (item.symbol) {
+      related.push(item.symbol);
+    }
+    const relatedText = related.length ? ` · ${related.join(" · ")}` : "";
+    li.textContent = `${item.event_date} · ${calendarKindLabel(item)} · ${item.title_en}${relatedText}`;
+    listEl.append(li);
+  }
+}
+
 function renderNews(listEl, items) {
   listEl.replaceChildren();
   for (const item of items) {
@@ -157,6 +187,7 @@ async function load() {
   const factsEl = document.getElementById("facts");
   const trendsEl = document.getElementById("trends");
   const demoEl = document.getElementById("demo");
+  const calendarEl = document.getElementById("calendar");
   try {
     const [
       statusResponse,
@@ -167,6 +198,7 @@ async function load() {
       factsResponse,
       trendsResponse,
       demoResponse,
+      calendarResponse,
     ] = await Promise.all([
       fetch("/api/v1/status"),
       fetch("/api/v1/prices"),
@@ -176,6 +208,7 @@ async function load() {
       fetch("/api/v1/facts"),
       fetch("/api/v1/trends"),
       fetch("/api/v1/demo"),
+      fetch("/api/v1/calendar"),
     ]);
     if (
       !statusResponse.ok ||
@@ -185,7 +218,8 @@ async function load() {
       !mentionsResponse.ok ||
       !factsResponse.ok ||
       !trendsResponse.ok ||
-      !demoResponse.ok
+      !demoResponse.ok ||
+      !calendarResponse.ok
     ) {
       throw new Error("unavailable");
     }
@@ -197,6 +231,7 @@ async function load() {
     const facts = await factsResponse.json();
     const trends = await trendsResponse.json();
     const demo = await demoResponse.json();
+    const calendar = await calendarResponse.json();
     statusEl.textContent = status.worker_last_seen
       ? `Worker last seen ${status.worker_last_seen}`
       : "Worker has not reported yet.";
@@ -219,6 +254,7 @@ async function load() {
     renderFacts(factsEl, facts.items || []);
     renderTrends(trendsEl, trends.items || []);
     renderDemo(demoEl, demo.items || [], demo.disclaimer);
+    renderCalendar(calendarEl, calendar.items || []);
     renderNews(newsEl, news.items || []);
     renderMentions(mentionsEl, mentions.items || []);
   } catch (_error) {

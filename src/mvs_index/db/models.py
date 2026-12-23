@@ -66,11 +66,17 @@ class TitleTicker(Base):
 
 class CalendarEvent(Base):
     __tablename__ = "calendar_events"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('premiere', 'season_finale', 'studio_announcement', 'game_release')",
+            name="calendar_events_kind",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     title_id: Mapped[int | None] = mapped_column(ForeignKey("titles.id"))
     ticker_id: Mapped[int | None] = mapped_column(ForeignKey("tickers.id"))
-    event_date: Mapped[date] = mapped_column(Date, nullable=False)
+    event_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     kind: Mapped[str] = mapped_column(String(32), nullable=False)
     label_en: Mapped[str] = mapped_column(String(300), nullable=False)
     label_uk: Mapped[str] = mapped_column(String(300), nullable=False)

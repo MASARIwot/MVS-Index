@@ -16,7 +16,7 @@ Postgres is not a second production process. See [docs/database.md](docs/databas
 
 Admin login, cookie flags, CSRF, and the rate limit are described in [docs/admin.md](docs/admin.md). Until DNS and HTTPS exist, open admin only through an SSH tunnel. The public IP serves the public site and the public API.
 
-Image publish and the OVH test deploy are described in [docs/deploy.md](docs/deploy.md). Daily prices, dated FX rates, ticker news, and mention snapshots are described in [docs/collection.md](docs/collection.md). Headline sentiment is described in [docs/sentiment.md](docs/sentiment.md). Facts, trends, and the demo journal are described in [docs/analysis.md](docs/analysis.md).
+Image publish and the OVH test deploy are described in [docs/deploy.md](docs/deploy.md). Daily prices, dated FX rates, ticker news, and mention snapshots are described in [docs/collection.md](docs/collection.md). Headline sentiment is described in [docs/sentiment.md](docs/sentiment.md). Facts, trends, and the demo journal are described in [docs/analysis.md](docs/analysis.md). The fan calendar is described in [docs/calendar.md](docs/calendar.md).
 
 ## Local run
 
@@ -58,6 +58,7 @@ On `main`, GitHub Actions publishes `ghcr.io/masariwot/mvs-index-api` and `ghcr.
 
 - `src/mvs_index/collection` — daily prices, dated FX rates, current Yahoo headlines, and daily AniList and Steam snapshots
 - `src/mvs_index/analysis` — index, FX by date, trading day, headline sentiment, facts, trends, demo trend
+- `src/mvs_index/calendar` — admin-owned fan calendar events
 - `src/mvs_index/api` — FastAPI public and admin HTTP
 - `src/mvs_index/site` — static public and admin pages
 - `src/mvs_index/worker` — scheduler loop

@@ -10,6 +10,7 @@ from mvs_index.analysis.runner import AnalysisRunner
 from mvs_index.collection.seed import seed_collection_defaults
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
 from mvs_index.db.models import (
+    CalendarEvent,
     DailyPrice,
     DemoTrendCall,
     FxRate,
@@ -55,6 +56,7 @@ async def _reset(session) -> None:
     await session.execute(delete(IndexConstituent))
     await session.execute(delete(IndexVersion))
     await session.execute(delete(MentionSnapshot))
+    await session.execute(delete(CalendarEvent))
     await session.execute(delete(TitleTicker))
     await session.execute(delete(Title))
     await session.execute(delete(NewsItem))

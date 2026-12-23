@@ -2,7 +2,7 @@
 
 There is one admin. The password is stored as an Argon2id hash. Docker reads that hash from `secrets/admin_password_hash` because Compose interpolates `$` in env files. Tests may pass `ADMIN_PASSWORD_HASH` directly. The plaintext password is not kept in the repository.
 
-Until DNS and HTTPS exist, admin is reached only through an SSH tunnel to the loopback port. The public listener serves the public site and `/api/v1/` read endpoints. It returns 404 for `/admin` and `/api/v1/admin`.
+Until DNS and HTTPS exist, admin is reached only through an SSH tunnel to the loopback port. The public listener serves the public site and `/api/v1/` read endpoints. It returns 404 for `/admin` and `/api/v1/admin`. After sign-in, the loopback admin can create and edit calendar events.
 
 Example tunnel, after the stack is on the server:
 
