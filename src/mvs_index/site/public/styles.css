@@ -200,6 +200,9 @@ main > section > article > .info h1 {
 #demo,
 #calendar,
 #companies,
+#favorite-studios,
+#favorite-games,
+#favorite-companies,
 #news,
 #mentions {
   list-style: none;
@@ -212,11 +215,26 @@ main > section > article > .info h1 {
 #demo li,
 #calendar li,
 #companies li,
+#favorite-studios li,
+#favorite-games li,
+#favorite-companies li,
 #news li,
 #mentions li {
   border-top: 1px solid #eeeeee;
   padding: 0.5rem 0;
   color: #424242;
+}
+
+#favorite-studios label,
+#favorite-games label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+#favorite-studios input,
+#favorite-games input {
+  accent-color: #222262;
 }
 
 #demo-label {

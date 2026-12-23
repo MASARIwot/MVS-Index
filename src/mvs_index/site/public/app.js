@@ -231,6 +231,7 @@ async function load() {
       demoResponse,
       calendarResponse,
       companiesResponse,
+      favoritesResponse,
     ] = await Promise.all([
       fetch("/api/v1/status"),
       fetch("/api/v1/prices"),
@@ -242,6 +243,7 @@ async function load() {
       fetch("/api/v1/demo"),
       fetch("/api/v1/calendar"),
       fetch("/api/v1/companies"),
+      fetch("/api/v1/favorites"),
     ]);
     if (
       !statusResponse.ok ||
@@ -253,7 +255,8 @@ async function load() {
       !trendsResponse.ok ||
       !demoResponse.ok ||
       !calendarResponse.ok ||
-      !companiesResponse.ok
+      !companiesResponse.ok ||
+      !favoritesResponse.ok
     ) {
       throw new Error("unavailable");
     }
@@ -267,6 +270,7 @@ async function load() {
     const demo = await demoResponse.json();
     const calendar = await calendarResponse.json();
     const companies = await companiesResponse.json();
+    const favorites = await favoritesResponse.json();
     statusEl.textContent = status.worker_last_seen
       ? `Worker last seen ${status.worker_last_seen}`
       : "Worker has not reported yet.";
@@ -291,6 +295,12 @@ async function load() {
     renderDemo(demoEl, demo.items || [], demo.disclaimer);
     renderCalendar(calendarEl, calendar.items || []);
     renderCompanies(companiesEl, companies.items || []);
+    if (window.MvsFavorites) {
+      window.MvsFavorites.mountFavorites({
+        studios: favorites.studios || [],
+        games: favorites.games || [],
+      });
+    }
     renderNews(newsEl, news.items || []);
     renderMentions(mentionsEl, mentions.items || []);
   } catch (_error) {

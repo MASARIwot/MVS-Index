@@ -21,4 +21,4 @@ Create and edit events on the loopback admin after sign-in. Public `/admin` stay
 
 ## Out of scope here
 
-Favorites, the later “what came out” feed, Yuko, DNS, VPS deploy, and OpenAI keys. Company cards are described in [companies.md](companies.md).
+The later “what came out” feed, Yuko, DNS, VPS deploy, and OpenAI keys. Company cards are described in [companies.md](companies.md). Favorites are described in [favorites.md](favorites.md).

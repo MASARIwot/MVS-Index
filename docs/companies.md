@@ -22,4 +22,4 @@ After sign-in, the loopback admin can add a title or studio and map either one t
 
 ## Out of scope here
 
-Favorites, the later “what came out” feed, Yuko, DNS, and VPS deploy.
+The later “what came out” feed, Yuko, DNS, and VPS deploy. Favorites are described in [favorites.md](favorites.md).
