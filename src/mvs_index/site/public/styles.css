@@ -414,6 +414,34 @@ main {
   color: var(--navy);
 }
 
+.title-calendar {
+  width: 100%;
+  scroll-margin-top: calc(var(--header-h) + 0.75rem);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(34, 34, 98, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 10px 28px rgba(34, 34, 98, 0.07);
+  padding: 1.05rem 1.15rem 1.15rem;
+}
+.title-calendar h2 {
+  margin-bottom: 0.15rem;
+  font-family: "Marck Script", cursive;
+  font-size: 1.85rem;
+}
+.title-calendar-lead {
+  margin: 0 0 0.7rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.title-calendar-list {
+  margin: 0 0 0.75rem;
+}
+.title-calendar > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .board {
   display: grid;
   grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(300px, 360px);

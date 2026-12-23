@@ -3,6 +3,7 @@ const BASE = location.pathname === "/demo" || location.pathname.startsWith("/dem
   : "";
 const OSLO = "Europe/Oslo";
 const TITLE_NEWS_PREVIEW = 8;
+const HOME_CALENDAR_PREVIEW = 5;
 const BANNER_SLIDE_COUNT = 6;
 const BANNER_INTERVAL_MS = 6000;
 const TREND_PREVIEW = 5;
@@ -169,6 +170,35 @@ function mentionLabel(source) {
 
 function calendarKindLabel(item) {
   return item.kind_label || item.kind || "";
+}
+
+function calendarKindLabelUk(item) {
+  if (item.kind === "premiere") {
+    return "Прем’єра";
+  }
+  if (item.kind === "season_finale") {
+    return "Фінал сезону";
+  }
+  if (item.kind === "studio_announcement") {
+    return "Анонс студії";
+  }
+  if (item.kind === "game_release") {
+    return "Реліз гри";
+  }
+  return calendarKindLabel(item);
+}
+
+function calendarEventText(item) {
+  const title = item.title_uk || item.title_en || "";
+  const related = item.related_title_uk || item.related_title || "";
+  const parts = [formatSessionDate(item.event_date), calendarKindLabelUk(item), title];
+  if (related && related !== title) {
+    parts.push(related);
+  }
+  if (item.symbol) {
+    parts.push(item.symbol);
+  }
+  return parts.filter(Boolean).join(" · ");
 }
 
 function el(tag, className, text) {
@@ -1153,6 +1183,14 @@ async function renderToday(view) {
     animeNewsUnavailable = true;
   }
 
+  let calendar = null;
+  let calendarUnavailable = false;
+  try {
+    calendar = await readJson("/api/v1/calendar");
+  } catch (_error) {
+    calendarUnavailable = true;
+  }
+
   const storedTitles = storedAnimeTitles(mentions, trends);
   const posters = await resolvePosters(storedTitles);
 
@@ -1166,6 +1204,7 @@ async function renderToday(view) {
   }
 
   view.append(renderTitleSearch(storedTitles, storedHeadlines, posters));
+  view.append(renderHomeCalendar(calendar, calendarUnavailable));
 
   const layout = board("title-board");
   const postersCard = card();
@@ -1492,11 +1531,57 @@ async function renderNews(view) {
   renderNewsBlocks(view, news, mentions, trends);
 }
 
+function osloDate(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: OSLO,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
 function upcomingItems(items) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = osloDate();
   return (items || [])
     .filter((item) => item.event_date && item.event_date >= today)
     .sort((left, right) => String(left.event_date).localeCompare(String(right.event_date)));
+}
+
+function nearestUpcomingItems(items, limit = HOME_CALENDAR_PREVIEW) {
+  return upcomingItems(items).slice(0, limit);
+}
+
+function appendCalendarEvent(list, item) {
+  const li = el("li");
+  const text = calendarEventText(item);
+  if (item.symbol) {
+    li.append(link(companyPath(item.symbol), text));
+  } else {
+    li.append(document.createTextNode(text));
+  }
+  list.append(li);
+}
+
+function renderHomeCalendar(calendar, unavailable) {
+  const section = el("section", "title-calendar");
+  section.append(el("h2", "", "Найближчі релізи"));
+  if (unavailable) {
+    section.append(el("p", "empty-line", "Не вдалося отримати календар."));
+    return section;
+  }
+  section.append(el("p", "title-calendar-lead", "Найближчі збережені дати з календаря."));
+  const upcoming = nearestUpcomingItems((calendar && calendar.items) || []);
+  if (upcoming.length === 0) {
+    section.append(el("p", "empty-line", "Збережених майбутніх дат ще немає."));
+  } else {
+    const list = el("ul", "stack title-calendar-list");
+    for (const item of upcoming) {
+      appendCalendarEvent(list, item);
+    }
+    section.append(list);
+  }
+  section.append(link(sitePath("/calendar"), "увесь календар"));
+  return section;
 }
 
 function renderCalendarEvents(items) {
