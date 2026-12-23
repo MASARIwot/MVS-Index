@@ -2,12 +2,15 @@ import os
 from datetime import date
 
 import pytest
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
+from tests.unit.test_posters import JPEG_BYTES
 
+from mvs_index.api.app import create_app
 from mvs_index.calendar.draft import CalendarDraft
 from mvs_index.calendar.store import CalendarStore
+from mvs_index.collection.posters import PosterLibrary
 from mvs_index.collection.seed import seed_collection_defaults
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
 from mvs_index.db.models import CalendarEvent, Title
@@ -99,6 +102,7 @@ async def test_store_keeps_date_kind_title_and_optional_relations(settings: Sett
     assert row.title_id == title.id
     assert listed[0].symbol == "7974.T"
     assert listed[0].related_title == "Example Anime"
+    assert listed[0].poster_path is None
 
 
 @pytest.mark.asyncio
@@ -152,6 +156,7 @@ async def test_admin_creates_and_edits_then_public_reads(
     assert items[0]["title_en"] == "Season finale"
     assert items[0]["related_title"] == "Example Anime"
     assert items[0]["symbol"] == "6758.T"
+    assert items[0]["poster_url"] is None
 
     admin_list = await api_client.get("/api/v1/admin/calendar", headers=admin_headers)
     assert admin_list.status_code == 200
@@ -255,3 +260,74 @@ async def test_calendar_kind_constraint_is_enforced(settings: Settings) -> None:
         remaining = (await session.execute(select(CalendarEvent))).scalars().all()
     await dispose_engine()
     assert remaining == []
+
+
+@pytest.mark.asyncio
+async def test_public_calendar_returns_stored_poster_only_when_file_exists(
+    settings: Settings, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("POSTER_DIR", str(tmp_path))
+    settings = Settings()
+    library = PosterLibrary(tmp_path)
+    library.save("21", JPEG_BYTES)
+
+    init_engine(settings)
+    factory = get_session_factory()
+    store = CalendarStore()
+    async with factory() as session:
+        await _reset_calendar(session)
+        pictured = await session.scalar(
+            select(Title).where(Title.kind == "anime", Title.external_id == "poster-cal-21")
+        )
+        if pictured is None:
+            pictured = Title(
+                kind="anime",
+                name_en="Has poster",
+                name_uk="Has poster",
+                external_id="poster-cal-21",
+            )
+            session.add(pictured)
+        pictured.poster_path = "/posters/21.jpg"
+        missing = await session.scalar(
+            select(Title).where(Title.kind == "anime", Title.external_id == "poster-cal-99")
+        )
+        if missing is None:
+            missing = Title(
+                kind="anime",
+                name_en="No poster file",
+                name_uk="No poster file",
+                external_id="poster-cal-99",
+            )
+            session.add(missing)
+        missing.poster_path = "/posters/99.jpg"
+        await session.flush()
+        await store.create(
+            session,
+            CalendarDraft.from_fields(
+                event_date=date(2026, 12, 23),
+                kind="premiere",
+                title_en="Has poster",
+                title_id=pictured.id,
+            ),
+        )
+        await store.create(
+            session,
+            CalendarDraft.from_fields(
+                event_date=date(2026, 12, 24),
+                kind="season_finale",
+                title_en="No poster file",
+                title_id=missing.id,
+            ),
+        )
+        await session.commit()
+
+    app = create_app(settings)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        public = await client.get("/api/v1/calendar")
+    await dispose_engine()
+
+    assert public.status_code == 200
+    items = {item["title_en"]: item["poster_url"] for item in public.json()["items"]}
+    assert items["Has poster"] == "/posters/21.jpg"
+    assert items["No poster file"] is None

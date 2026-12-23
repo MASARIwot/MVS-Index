@@ -10,9 +10,11 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mvs_index.analysis.mentions import visible_poster_url
 from mvs_index.calendar.draft import CalendarDraft, CalendarError, CalendarNotFound
 from mvs_index.calendar.payloads import calendar_event_payload
-from mvs_index.calendar.store import CalendarStore
+from mvs_index.calendar.store import CalendarStore, StoredCalendarEvent
+from mvs_index.collection.posters import PosterLibrary
 from mvs_index.db.models import AdminAuditLog
 
 
@@ -32,8 +34,15 @@ def register_calendar_routes(
     require_admin_gateway: Callable[..., Any],
     require_session: Callable[[Request], None],
     require_csrf: Callable[[Request], None],
+    posters: PosterLibrary,
 ) -> None:
     store = CalendarStore()
+
+    def event_payload(event: StoredCalendarEvent) -> dict[str, object]:
+        return calendar_event_payload(
+            event,
+            poster_url=visible_poster_url(event.poster_path, posters),
+        )
 
     def draft_from_body(body: CalendarEventBody) -> CalendarDraft:
         try:
@@ -58,7 +67,7 @@ def register_calendar_routes(
         events = await store.list_events(session)
         return {
             "as_of": datetime.now(UTC).isoformat(),
-            "items": [calendar_event_payload(event) for event in events],
+            "items": [event_payload(event) for event in events],
         }
 
     @app.get("/api/v1/admin/calendar")
@@ -69,7 +78,7 @@ def register_calendar_routes(
     ) -> dict[str, object]:
         require_session(request)
         events = await store.list_events(session)
-        return {"items": [calendar_event_payload(event) for event in events]}
+        return {"items": [event_payload(event) for event in events]}
 
     @app.get("/api/v1/admin/calendar/options")
     async def admin_calendar_options(
@@ -119,7 +128,7 @@ def register_calendar_routes(
             )
         )
         await session.commit()
-        return calendar_event_payload(stored)
+        return event_payload(stored)
 
     @app.put("/api/v1/admin/calendar/{event_id}")
     async def admin_update_calendar(
@@ -145,4 +154,4 @@ def register_calendar_routes(
             )
         )
         await session.commit()
-        return calendar_event_payload(stored)
+        return event_payload(stored)

@@ -94,7 +94,9 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert 'readJson("/api/v1/feed")' in script
     assert "title-board" in script
     assert "title-calendar" in css
+    assert "release-card" in css
     assert "Найближчі релізи" in script
+    assert "renderReleaseCard" in script
     assert "Майбутніх дат ще немає. Календар наповниться" in script
     assert "company-board" in script
     assert "ignasi_pattern_s.png" in css
@@ -104,7 +106,10 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "min-height: 44px" in css
     assert "920px" not in css
     assert "minmax(260px, 300px)" in css
-    assert "line-clamp: 2" not in css
+    assert "line-clamp: 2" in css
+    headline_rule = css.split(".news-reading-list .headline,", 1)[1].split("}", 1)[0]
+    assert "line-clamp" not in headline_rule
+    assert "overflow: visible" in headline_rule
     assert "max-width: 42rem" in css
     assert ".rank-bar-fill" in css
     assert "location ^~ /demo/" in nginx

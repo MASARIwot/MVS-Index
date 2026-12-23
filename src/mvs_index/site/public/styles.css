@@ -453,11 +453,134 @@ main {
   min-height: 44px;
 }
 
+.release-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.release-list > li {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.release-card {
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  gap: 0.7rem;
+  align-items: center;
+  min-width: 0;
+  padding: 0.4rem 0.5rem 0.4rem 0.4rem;
+  border: 1px solid rgba(34, 34, 98, 0.08);
+  border-radius: 12px;
+  background: var(--wash);
+}
+.release-poster,
+.release-poster img,
+.release-poster-empty {
+  display: block;
+  width: 3.4rem;
+  height: 5.1rem;
+  border-radius: 8px;
+}
+.release-poster {
+  overflow: hidden;
+  background: #eceaf3;
+  box-shadow: 0 4px 10px rgba(34, 34, 98, 0.1);
+}
+.release-poster img {
+  object-fit: cover;
+}
+.release-poster-empty {
+  background:
+    linear-gradient(180deg, rgba(34, 34, 98, 0.05), rgba(34, 34, 98, 0.1));
+}
+.release-card-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+.release-date {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+.release-kind {
+  align-self: flex-start;
+  color: var(--navy);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+}
+.release-kind-season_finale .release-kind {
+  color: #3d3d78;
+}
+h3.release-title,
+.release-title-link {
+  margin: 0;
+  color: var(--navy);
+  font-family: "Scada", sans-serif;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.release-title-link {
+  text-decoration: none;
+}
+.release-title-link:hover {
+  text-decoration: underline;
+}
+.release-related {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calendar-day {
+  margin: 0.85rem 0 0.4rem;
+  font-family: "Marck Script", cursive;
+  font-size: 1.45rem;
+  color: var(--navy);
+}
+.calendar-days .calendar-day:first-child {
+  margin-top: 0.2rem;
+}
 .board {
   display: grid;
   grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(300px, 360px);
   gap: 0.85rem;
   align-items: start;
+}
+.board.calendar-board {
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.9fr);
+}
+.board.calendar-board .board-center {
+  display: none;
+}
+.stack > li.feed-release {
+  border-top: 0;
+  padding: 0.45rem 0 0.15rem;
+}
+@media (min-width: 901px) {
+  .title-calendar-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem 0.7rem;
+  }
 }
 .board-col {
   display: flex;
@@ -746,8 +869,8 @@ h3 {
 .board-left .price-row .price-chart-hint {
   grid-column: 1 / -1;
 }
-.calendar-days h3 {
-  margin: 0.7rem 0 0.2rem;
+.calendar-days .calendar-day {
+  margin: 0.85rem 0 0.4rem;
 }
 .index-hero .muted {
   margin-bottom: 0.55rem;
@@ -986,6 +1109,21 @@ h3 {
   .news-screen,
   .title-board {
     padding-bottom: calc(var(--mobile-nav-h) + 1.25rem);
+  }
+  .release-card {
+    grid-template-columns: 2.7rem minmax(0, 1fr);
+    gap: 0.55rem;
+    padding: 0.35rem 0.4rem 0.35rem 0.35rem;
+  }
+  .release-poster,
+  .release-poster img,
+  .release-poster-empty {
+    width: 2.7rem;
+    height: 4.05rem;
+  }
+  h3.release-title,
+  .release-title-link {
+    font-size: 0.9rem;
   }
   .news-banner-stage {
     height: 168px;

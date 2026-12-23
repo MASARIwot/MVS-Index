@@ -24,6 +24,7 @@ class StoredCalendarEvent:
     related_title_uk: str | None
     ticker_id: int | None
     symbol: str | None
+    poster_path: str | None = None
 
 
 class CalendarStore:
@@ -32,21 +33,33 @@ class CalendarStore:
     async def list_events(self, session: AsyncSession) -> list[StoredCalendarEvent]:
         rows = (
             await session.execute(
-                select(CalendarEvent, Title.name_en, Title.name_uk, Ticker.symbol)
+                select(
+                    CalendarEvent,
+                    Title.name_en,
+                    Title.name_uk,
+                    Title.poster_path,
+                    Ticker.symbol,
+                )
                 .outerjoin(Title, Title.id == CalendarEvent.title_id)
                 .outerjoin(Ticker, Ticker.id == CalendarEvent.ticker_id)
                 .order_by(CalendarEvent.event_date, CalendarEvent.id)
             )
         ).all()
         return [
-            self._stored(event, related_en, related_uk, symbol)
-            for event, related_en, related_uk, symbol in rows
+            self._stored(event, related_en, related_uk, poster_path, symbol)
+            for event, related_en, related_uk, poster_path, symbol in rows
         ]
 
     async def get_event(self, session: AsyncSession, event_id: int) -> StoredCalendarEvent | None:
         row = (
             await session.execute(
-                select(CalendarEvent, Title.name_en, Title.name_uk, Ticker.symbol)
+                select(
+                    CalendarEvent,
+                    Title.name_en,
+                    Title.name_uk,
+                    Title.poster_path,
+                    Ticker.symbol,
+                )
                 .outerjoin(Title, Title.id == CalendarEvent.title_id)
                 .outerjoin(Ticker, Ticker.id == CalendarEvent.ticker_id)
                 .where(CalendarEvent.id == event_id)
@@ -54,8 +67,8 @@ class CalendarStore:
         ).one_or_none()
         if row is None:
             return None
-        event, related_en, related_uk, symbol = row
-        return self._stored(event, related_en, related_uk, symbol)
+        event, related_en, related_uk, poster_path, symbol = row
+        return self._stored(event, related_en, related_uk, poster_path, symbol)
 
     async def create(self, session: AsyncSession, draft: CalendarDraft) -> StoredCalendarEvent:
         title_id, ticker_id = await self._resolve_relations(session, draft)
@@ -184,6 +197,7 @@ class CalendarStore:
         event: CalendarEvent,
         related_en: str | None,
         related_uk: str | None,
+        poster_path: str | None,
         symbol: str | None,
     ) -> StoredCalendarEvent:
         return StoredCalendarEvent(
@@ -197,4 +211,5 @@ class CalendarStore:
             related_title_uk=related_uk,
             ticker_id=event.ticker_id,
             symbol=symbol,
+            poster_path=poster_path,
         )
