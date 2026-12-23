@@ -14,6 +14,8 @@ The walking skeleton starts nginx, the FastAPI `api`, and the `worker`. Producti
 
 Postgres is not a second production process. See [docs/database.md](docs/database.md) for the one-time database and role create step.
 
+The public page reads stored prices, FX, news, facts, trends, the demo forecast, the calendar, company cards, favorites, the what-came-out feed, and mentions. It charts stored index values and stored ticker closes from `GET /api/v1/index/history` and `GET /api/v1/prices/history`. The page refreshes from those public routes on an interval. Opening the page does not call a model.
+
 Admin login, cookie flags, CSRF, and the rate limit are described in [docs/admin.md](docs/admin.md). Until DNS and HTTPS exist, open admin only through an SSH tunnel. The public IP serves the public site and the public API.
 
 Image publish and the OVH test deploy are described in [docs/deploy.md](docs/deploy.md). Daily prices, dated FX rates, ticker news, and mention snapshots are described in [docs/collection.md](docs/collection.md). Headline sentiment is described in [docs/sentiment.md](docs/sentiment.md). Facts, trends, and the demo journal are described in [docs/analysis.md](docs/analysis.md). The fan calendar is described in [docs/calendar.md](docs/calendar.md). The “what came out” feed is described in [docs/feed.md](docs/feed.md). Company cards are described in [docs/companies.md](docs/companies.md). Favorites are described in [docs/favorites.md](docs/favorites.md). The Yuko read routes are described in [docs/telegram.md](docs/telegram.md).

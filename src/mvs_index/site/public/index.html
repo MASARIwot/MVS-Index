@@ -4,12 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MVS-Index</title>
+    <link rel="stylesheet" href="/vendor/uPlot.min.css" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <header>
-      <nav>
-        <a href="/">MVS-Index</a>
+      <nav aria-label="Page sections">
+        <a href="#prices">Prices</a>
+        <a href="#news">News</a>
+        <a href="#calendar">Calendar</a>
+        <a href="#favorites">Favorites</a>
       </nav>
       <figure>
         <img src="/img/logo.png" alt="Melodic Voice Studio logo" />
@@ -20,42 +24,98 @@
       </figure>
     </header>
     <main>
-      <section>
-        <article>
-          <div class="info">
-            <p class="eyebrow">Demo, not financial advice</p>
-            <h1>MVS-Index</h1>
-            <p>Anime and game titles linked to company stocks.</p>
-            <p id="status">Loading status…</p>
-            <p id="fx">Loading FX rates…</p>
-            <ul id="tickers"></ul>
-            <p>Facts</p>
-            <ul id="facts"></ul>
-            <p>Trends</p>
-            <ul id="trends"></ul>
-            <p class="eyebrow" id="demo-label">Demo, not a buy signal.</p>
-            <ul id="demo"></ul>
-            <p>Calendar</p>
-            <ul id="calendar"></ul>
-            <p>What came out</p>
-            <ul id="feed"></ul>
-            <p>Company cards</p>
-            <ul id="companies"></ul>
-            <p>Favorites</p>
-            <p class="eyebrow">Marks stay in this browser. No account is required.</p>
-            <p>Studios</p>
-            <ul id="favorite-studios"></ul>
-            <p>Games</p>
-            <ul id="favorite-games"></ul>
-            <p>Companies</p>
-            <ul id="favorite-companies"></ul>
-            <ul id="news"></ul>
-            <ul id="mentions"></ul>
+      <section class="intro card">
+        <p class="eyebrow">Demo, not financial advice</p>
+        <h1>MVS-Index</h1>
+        <p>Anime and game titles linked to company stocks.</p>
+        <p id="status">Loading status…</p>
+        <p id="updated">Last updated: waiting for the first load.</p>
+      </section>
+
+      <section class="card" id="fx-section" aria-labelledby="fx-heading">
+        <h2 id="fx-heading">Exchange rates</h2>
+        <div id="fx" class="fx-strip">Loading FX rates…</div>
+      </section>
+
+      <section class="card" id="index-section" aria-labelledby="index-heading">
+        <h2 id="index-heading">Index</h2>
+        <p id="index-summary" class="muted">Loading index…</p>
+        <div id="index-chart" class="chart" role="img" aria-label="Stored index values"></div>
+        <p id="index-empty" class="empty" hidden>No stored index values yet.</p>
+      </section>
+
+      <section class="card" id="prices" aria-labelledby="prices-heading">
+        <h2 id="prices-heading">Prices</h2>
+        <p class="muted">Open a ticker to chart its stored daily closes.</p>
+        <ul id="tickers" class="price-grid"></ul>
+        <div id="ticker-chart-panel" class="chart-panel" hidden>
+          <div class="chart-panel-head">
+            <h3 id="ticker-chart-title">Ticker chart</h3>
+            <button type="button" id="ticker-chart-close">Close chart</button>
           </div>
-        </article>
+          <div id="ticker-chart" class="chart" role="img" aria-label="Stored ticker closes"></div>
+          <p id="ticker-chart-empty" class="empty" hidden>No stored closes for this ticker yet.</p>
+        </div>
+      </section>
+
+      <section class="card" id="facts-section" aria-labelledby="facts-heading">
+        <h2 id="facts-heading">Facts</h2>
+        <ul id="facts" class="stack"></ul>
+      </section>
+
+      <section class="card" id="trends-section" aria-labelledby="trends-heading">
+        <h2 id="trends-heading">Trends</h2>
+        <p id="trends-note" class="muted" hidden></p>
+        <ul id="trends" class="stack"></ul>
+      </section>
+
+      <section class="card" id="demo-section" aria-labelledby="demo-heading">
+        <h2 id="demo-heading">Demo forecast</h2>
+        <p class="eyebrow" id="demo-label">Demo, not a buy signal.</p>
+        <p id="demo-note" class="muted" hidden></p>
+        <ul id="demo" class="stack"></ul>
+      </section>
+
+      <section class="card" id="calendar" aria-labelledby="calendar-heading">
+        <h2 id="calendar-heading">Calendar</h2>
+        <ul id="calendar-list" class="stack"></ul>
+      </section>
+
+      <section class="card" id="feed-section" aria-labelledby="feed-heading">
+        <h2 id="feed-heading">What came out</h2>
+        <ul id="feed" class="stack"></ul>
+      </section>
+
+      <section class="card" id="companies-section" aria-labelledby="companies-heading">
+        <h2 id="companies-heading">Company cards</h2>
+        <ul id="companies" class="card-grid"></ul>
+      </section>
+
+      <section class="card" id="favorites" aria-labelledby="favorites-heading">
+        <h2 id="favorites-heading">Favorites</h2>
+        <p class="eyebrow">Marks stay in this browser. No account is required.</p>
+        <h3>Studios</h3>
+        <ul id="favorite-studios" class="stack"></ul>
+        <h3>Games</h3>
+        <ul id="favorite-games" class="stack"></ul>
+        <h3>Companies</h3>
+        <ul id="favorite-companies" class="stack"></ul>
+      </section>
+
+      <section class="card" id="news" aria-labelledby="news-heading">
+        <h2 id="news-heading">News</h2>
+        <ul id="news-list" class="stack"></ul>
+        <button type="button" id="news-more" class="more" hidden>Show more news</button>
+      </section>
+
+      <section class="card" id="mentions-section" aria-labelledby="mentions-heading">
+        <h2 id="mentions-heading">Mentions</h2>
+        <ul id="mentions" class="stack"></ul>
+        <button type="button" id="mentions-more" class="more" hidden>Show more mentions</button>
       </section>
     </main>
-    <footer>MVS-Index</footer>
+    <footer>MVS-Index · Demo, not financial advice</footer>
+    <script src="/vendor/uPlot.iife.min.js"></script>
     <script src="/favorites.js"></script>
     <script src="/app.js"></script>
   </body>

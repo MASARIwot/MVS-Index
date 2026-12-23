@@ -1,6 +1,5 @@
-/* Chrome rules follow MelodicVoiceStudio public/css/styles.css
-   (15 Feb 2026). Fonts are the same Marck Script and Scada files that
-   stylesheet loaded. Search, weather, and lightbox rules are omitted. */
+/* Style spirit from MelodicVoiceStudio: patterned ground, navy, Marck Script,
+   and Scada. The dashboard layout below is original to MVS-Index. */
 
 @font-face {
   font-family: "Marck Script";
@@ -60,27 +59,23 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2212, U+2215;
 }
 
-h1,
-h2 {
-  font-size: 1.5rem;
-  margin: 0;
-  margin-bottom: 0.5rem;
+:root {
+  --navy: #222262;
+  --navy-active: #15153c;
+  --text: #424242;
+  --muted: #6b6b6b;
+  --line: #eeeeee;
+  --up: #1b7a3d;
+  --down: #b42318;
+  --card: #ffffff;
 }
 
-a {
-  color: #222262;
-  text-decoration: none;
-}
-a:hover {
-  text-decoration: underline;
-}
-a:active,
-a.active {
-  color: #15153c;
+* {
+  box-sizing: border-box;
 }
 
 html {
-  font-size: calc(0.7em + 0.4vw);
+  font-size: 16px;
 }
 
 body {
@@ -88,29 +83,42 @@ body {
   padding: 0;
   display: flex;
   flex-direction: column;
+  min-height: 100vh;
   background: url(/img/ignasi_pattern_s.png);
+  color: var(--text);
+  overflow-x: hidden;
+}
+
+a {
+  color: var(--navy);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+a:active,
+a.active {
+  color: var(--navy-active);
 }
 
 header {
   font-family: "Marck Script", cursive;
-  flex: 0 0 auto;
   display: flex;
   justify-content: center;
+  align-items: stretch;
+  gap: 1rem;
   padding: 0 1rem;
   flex-direction: row-reverse;
-  background-color: rgba(255, 255, 255, 0.8);
-  position: relative;
-  z-index: 5000;
+  background-color: rgba(255, 255, 255, 0.88);
 }
 header > figure {
-  max-width: 750px;
-  flex: 2 0 auto;
   display: flex;
   margin: 0;
   align-items: center;
+  min-width: 0;
 }
 header > figure > img {
-  margin: 1rem;
+  margin: 0.75rem;
   height: 3rem;
 }
 header > figure > figcaption {
@@ -119,112 +127,210 @@ header > figure > figcaption {
   margin-top: 0.5rem;
 }
 header > figure > figcaption > small {
-  font-size: 1.2rem;
+  font-size: 1.15rem;
 }
 header > nav {
-  flex: 3 0 auto;
   display: flex;
-  max-width: 750px;
   align-items: stretch;
-  justify-content: space-around;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-left: auto;
 }
 header > nav > a {
-  flex: 1 0 auto;
   display: flex;
   justify-content: center;
   align-items: center;
   border-bottom: rgba(34, 34, 98, 0.8) 3px solid;
-  margin: 0 0.5rem;
-  font-size: 1.5rem;
+  margin: 0 0.35rem;
+  padding: 0 0.35rem;
+  font-size: 1.35rem;
+  white-space: nowrap;
 }
 header > nav > a:hover {
   color: #fff;
-  background-color: rgba(34, 34, 98, 0.8) !important;
+  background-color: rgba(34, 34, 98, 0.8);
   text-decoration: none;
-}
-header > nav > a:active,
-header > nav > a.active {
-  background-color: #222262;
-  border-color: #15153c;
 }
 
 main {
   font-family: "Scada", sans-serif;
-  flex: 1 1 100%;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  color: #424242;
-}
-main > section {
+  width: min(1120px, calc(100% - 1.5rem));
+  margin: 1rem auto 2rem;
   display: flex;
   flex-direction: column;
-  flex: 3 0 0;
-  order: 2;
-  max-width: 900px;
-}
-main > section > article {
-  border-top: #eeeeee 1px solid;
-  border-bottom: #eeeeee 1px solid;
-  flex: 1;
-  background-color: #fff;
-  margin-bottom: 1.5rem;
-  padding: 1rem;
-  margin: 0.5rem;
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-start;
-}
-main > section > article > .info {
-  flex: 2 0;
-}
-main > section > article > .info h1 {
-  color: #222262;
+  gap: 0.85rem;
 }
 
-.eyebrow {
-  margin: 0 0 0.5rem;
-  color: #999999;
-  font-size: 0.85rem;
+.card {
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 1rem 1.1rem 1.15rem;
+  scroll-margin-top: 0.75rem;
 }
 
+h1,
+h2,
+h3 {
+  color: var(--navy);
+  margin: 0 0 0.55rem;
+  font-weight: 400;
+}
+h1 {
+  font-size: 1.85rem;
+}
+h2 {
+  font-size: 1.35rem;
+}
+h3 {
+  font-size: 1.05rem;
+  margin-top: 0.85rem;
+}
+
+.eyebrow,
+.muted,
 #status,
-#fx {
-  color: #999999;
+#updated {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.92rem;
 }
 
-#tickers,
-#facts,
-#trends,
-#demo,
-#calendar,
-#feed,
-#companies,
-#favorite-studios,
-#favorite-games,
-#favorite-companies,
-#news,
-#mentions {
+.fx-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.fx-chip {
+  background: #f7f7fb;
+  border: 1px solid var(--line);
+  padding: 0.65rem 0.85rem;
+  min-width: 10rem;
+}
+.fx-chip strong {
+  display: block;
+  color: var(--navy);
+  font-size: 1.15rem;
+  font-weight: 400;
+}
+
+.chart {
+  width: 100%;
+  max-width: 100%;
+  min-height: 240px;
+  overflow: hidden;
+}
+.chart .uplot,
+.chart .u-wrap,
+.chart canvas {
+  max-width: 100%;
+}
+.chart .uplot {
+  width: 100% !important;
+}
+.chart-panel {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.chart-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+button,
+.more {
+  font-family: "Scada", sans-serif;
+  color: var(--navy);
+  background: #fff;
+  border: 1px solid var(--navy);
+  padding: 0.35rem 0.7rem;
+  cursor: pointer;
+}
+button:hover,
+.more:hover {
+  background: #f4f4ff;
+}
+
+.price-grid,
+.card-grid,
+.stack {
   list-style: none;
-  margin: 0.5rem 0 0;
+  margin: 0.4rem 0 0;
   padding: 0;
 }
-#tickers li,
-#facts li,
-#trends li,
-#demo li,
-#calendar li,
-#feed li,
-#companies li,
-#favorite-studios li,
-#favorite-games li,
-#favorite-companies li,
-#news li,
-#mentions li {
-  border-top: 1px solid #eeeeee;
-  padding: 0.5rem 0;
-  color: #424242;
+.price-grid,
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.7rem;
+}
+.price-card,
+.company-card,
+.stack > li {
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 0.75rem 0.85rem;
+}
+.price-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.price-card .symbol {
+  color: var(--navy);
+  font-size: 1.05rem;
+}
+.price-card .change.up,
+.stack .up,
+.delta.up {
+  color: var(--up);
+}
+.price-card .change.down,
+.stack .down,
+.delta.down {
+  color: var(--down);
+}
+.stack > li + li {
+  margin-top: 0.45rem;
+}
+.row-title {
+  color: var(--navy);
+}
+.fact-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.55rem 0.75rem;
+  margin: 0.55rem 0 0;
+}
+.fact-grid dt {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.fact-grid dd {
+  margin: 0.1rem 0 0;
+  color: var(--text);
+}
+.row-meta {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 0.2rem;
+}
+
+.empty {
+  margin: 0.4rem 0 0;
+  padding: 0.9rem 1rem;
+  border: 1px dashed #d5d5e4;
+  background: #fafaff;
+  color: var(--muted);
 }
 
 #favorite-studios label,
@@ -236,40 +342,45 @@ main > section > article > .info h1 {
 }
 #favorite-studios input,
 #favorite-games input {
-  accent-color: #222262;
+  accent-color: var(--navy);
 }
 
-#demo-label {
-  margin-top: 0.75rem;
+.sentiment-pos {
+  color: var(--up);
 }
-#feed a,
-#news a {
-  color: #222262;
+.sentiment-neg {
+  color: var(--down);
+}
+.sentiment-neu {
+  color: #8a6d00;
 }
 
 footer {
-  color: #424242;
+  color: var(--text);
   text-align: center;
   font-family: "Scada", sans-serif;
-  font-size: 1rem;
+  padding: 0 1rem 1.5rem;
 }
 
-@media all and (max-width: 900px) {
+@media (max-width: 900px) {
   header {
     flex-direction: column-reverse;
-  }
-  header > figure {
-    align-self: center;
+    align-items: center;
+    padding-bottom: 0.4rem;
   }
   header > nav {
-    align-self: stretch;
-    max-width: none;
+    width: 100%;
+    justify-content: center;
+    margin-left: 0;
   }
-  main {
-    flex-wrap: wrap;
+  header > figure > figcaption {
+    font-size: 1.6rem;
   }
-  main > section {
-    order: 0;
-    flex: 1 100%;
+  .price-grid,
+  .card-grid {
+    grid-template-columns: 1fr;
+  }
+  .fact-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

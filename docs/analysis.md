@@ -52,6 +52,10 @@ The digest does not call OpenAI. If stored prices and the index are both missing
 
 The API only reads the stored digest. See [telegram.md](telegram.md).
 
+## Stored history for charts
+
+`GET /api/v1/prices/history?symbol=` returns that ticker's stored daily closes in date order. `GET /api/v1/index/history` returns the stored index values for the latest index version. Both routes only read rows the worker already stored. They do not collect a new bar, recompute the index, or call a model. An unknown symbol returns 404. A known ticker with no stored closes returns an empty `items` list.
+
 ## Out of scope here
 
 The `anime_bot` change, DNS, and VPS deploy stay for later issues. The fan calendar is described in [calendar.md](calendar.md). Company cards are described in [companies.md](companies.md). Favorites are described in [favorites.md](favorites.md).

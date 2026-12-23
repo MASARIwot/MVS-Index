@@ -28,6 +28,7 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     companies = await api_client.get("/api/v1/companies")
     favorites = await api_client.get("/api/v1/favorites")
     index = await api_client.get("/api/v1/index")
+    index_history = await api_client.get("/api/v1/index/history")
     digest = await api_client.get("/api/v1/digest")
     news_items = news.json()["items"]
     assert status.status_code == 200
@@ -69,6 +70,8 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
     assert isinstance(favorites.json()["studios"], list)
     assert isinstance(favorites.json()["games"], list)
     assert index.status_code == 200
+    assert index_history.status_code == 200
+    assert isinstance(index_history.json()["items"], list)
     assert "session_date" in index.json()
     assert "currency" in index.json()
     assert "stale" in index.json()
