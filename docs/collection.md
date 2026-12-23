@@ -1,6 +1,6 @@
-# Daily prices, FX rates, and ticker news
+# Daily prices, FX rates, ticker news, and mention snapshots
 
-The worker stores daily prices, dated FX rates, and current Yahoo headlines. The API only reads what the worker stored.
+The worker stores daily prices, dated FX rates, current Yahoo headlines, and daily AniList and Steam snapshots. The API only reads what the worker stored.
 
 ## Prices
 
@@ -21,6 +21,22 @@ Ticker news comes from Yahoo through `yfinance`. Each stored item keeps the head
 
 Collection stores the headlines Yahoo currently lists. It does not backfill older news and does not request a historical range.
 
+## AniList
+
+Each day the worker stores current AniList `trending` and `popularity` for a small current chart page, plus anime titles already saved with an AniList id. It asks for today's `Media` fields only. It does not request AniList `trends` history and does not write snapshot dates before the collection day.
+
+AniList titles are stored so snapshots have a title row. The worker does not link those titles to tickers.
+
+## Steam
+
+Each day the worker stores the current Steam player count for games an admin mapped to a ticker. The public player-count endpoint has no history, so earlier days are not reconstructed.
+
+If the title-to-ticker mapping is empty, Steam stores nothing. The rewrite plan and the starter ticker seed name companies, not game titles, so this slice does not invent a starter game catalog.
+
+## Title mapping
+
+There is no reliable public API that links a title to a ticker. That link stays in the admin `title_tickers` table.
+
 ## Out of scope here
 
-AniList, Steam, sentiment, and trend rules stay for later issues.
+Sentiment, trend rules, and the calendar stay for later issues.

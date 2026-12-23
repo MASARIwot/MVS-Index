@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.analysis.headlines import latest_news_payloads
+from mvs_index.analysis.mentions import latest_mention_payloads
 from mvs_index.analysis.quotes import latest_fx_payload, latest_price_payloads
 from mvs_index.api.auth import (
     CSRF_COOKIE,
@@ -151,6 +152,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "as_of": datetime.now(UTC).isoformat(),
             "items": await latest_news_payloads(session),
+        }
+
+    @app.get("/api/v1/mentions")
+    async def list_mentions(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        return {
+            "as_of": datetime.now(UTC).isoformat(),
+            "items": await latest_mention_payloads(session),
         }
 
     @app.get("/api/v1/admin/csrf")

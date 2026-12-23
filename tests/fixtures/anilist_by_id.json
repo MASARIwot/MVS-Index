@@ -1,0 +1,14 @@
+{
+  "data": {
+    "Page": {
+      "media": [
+        {
+          "id": 1,
+          "title": {"romaji": "Cowboy Bebop", "english": "Cowboy Bebop"},
+          "trending": 12,
+          "popularity": 320110
+        }
+      ]
+    }
+  }
+}

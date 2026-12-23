@@ -26,3 +26,20 @@ class HttpxTextFetcher:
         except httpx.HTTPError as exc:
             raise ProviderError(f"request failed for {url}") from exc
         return response.text
+
+    async def post_json(self, url: str, payload: dict[str, object]) -> str:
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._timeout_seconds,
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                },
+                follow_redirects=True,
+            ) as client:
+                response = await client.post(url, json=payload)
+                response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"request failed for {url}") from exc
+        return response.text

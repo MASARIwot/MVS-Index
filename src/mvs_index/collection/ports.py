@@ -41,6 +41,17 @@ class NewsHeadline:
     published_at: datetime
 
 
+@dataclass(frozen=True)
+class AniListMedia:
+    """Current AniList trending and popularity. Daily trend history is omitted."""
+
+    media_id: int
+    name_en: str
+    name_romaji: str
+    trending: int
+    popularity: int
+
+
 class PriceProvider(Protocol):
     """Daily OHLCV source. The collector depends on this, not a vendor SDK."""
 
@@ -73,6 +84,34 @@ class TextFetcher(Protocol):
 
     async def get_text(self, url: str) -> str:
         """Fetch `url` and return the body as text."""
+
+
+class JsonPoster(Protocol):
+    """HTTP POST of a JSON body. Tests inject fixtures instead of the network."""
+
+    async def post_json(self, url: str, payload: dict[str, object]) -> str:
+        """Post `payload` to `url` and return the body as text."""
+
+
+class AniListProvider(Protocol):
+    """Current AniList charts. Callers must not ask for a historical range."""
+
+    name: str
+
+    async def chart(self, sort: str) -> list[AniListMedia]:
+        """Return the current trending or popularity page."""
+
+    async def media_by_ids(self, media_ids: list[int]) -> list[AniListMedia]:
+        """Return current trending and popularity for the given AniList ids."""
+
+
+class SteamPlayersProvider(Protocol):
+    """Current Steam player counts. There is no historical player-count API here."""
+
+    name: str
+
+    async def current_players(self, app_id: str) -> int:
+        """Return the current player count for one Steam app id."""
 
 
 class Collector(Protocol):

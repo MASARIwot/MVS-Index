@@ -37,6 +37,7 @@ class Ticker(Base):
 
 class Title(Base):
     __tablename__ = "titles"
+    __table_args__ = (UniqueConstraint("kind", "external_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)

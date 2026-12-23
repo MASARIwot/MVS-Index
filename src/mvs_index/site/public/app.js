@@ -23,6 +23,28 @@ function isHttpUrl(value) {
   }
 }
 
+function mentionLabel(source) {
+  if (source === "anilist_trending") {
+    return "AniList trending";
+  }
+  if (source === "anilist_popularity") {
+    return "AniList popularity";
+  }
+  if (source === "steam") {
+    return "Steam players";
+  }
+  return source;
+}
+
+function renderMentions(listEl, items) {
+  listEl.replaceChildren();
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.textContent = `${item.title} · ${mentionLabel(item.source)} · ${formatNumber(item.value)} · ${item.snapshot_date}`;
+    listEl.append(li);
+  }
+}
+
 function renderNews(listEl, items) {
   listEl.replaceChildren();
   for (const item of items) {
@@ -47,20 +69,30 @@ async function load() {
   const fxEl = document.getElementById("fx");
   const listEl = document.getElementById("tickers");
   const newsEl = document.getElementById("news");
+  const mentionsEl = document.getElementById("mentions");
   try {
-    const [statusResponse, pricesResponse, fxResponse, newsResponse] = await Promise.all([
-      fetch("/api/v1/status"),
-      fetch("/api/v1/prices"),
-      fetch("/api/v1/fx"),
-      fetch("/api/v1/news"),
-    ]);
-    if (!statusResponse.ok || !pricesResponse.ok || !fxResponse.ok || !newsResponse.ok) {
+    const [statusResponse, pricesResponse, fxResponse, newsResponse, mentionsResponse] =
+      await Promise.all([
+        fetch("/api/v1/status"),
+        fetch("/api/v1/prices"),
+        fetch("/api/v1/fx"),
+        fetch("/api/v1/news"),
+        fetch("/api/v1/mentions"),
+      ]);
+    if (
+      !statusResponse.ok ||
+      !pricesResponse.ok ||
+      !fxResponse.ok ||
+      !newsResponse.ok ||
+      !mentionsResponse.ok
+    ) {
       throw new Error("unavailable");
     }
     const status = await statusResponse.json();
     const prices = await pricesResponse.json();
     const fx = await fxResponse.json();
     const news = await newsResponse.json();
+    const mentions = await mentionsResponse.json();
     statusEl.textContent = status.worker_last_seen
       ? `Worker last seen ${status.worker_last_seen}`
       : "Worker has not reported yet.";
@@ -81,6 +113,7 @@ async function load() {
       listEl.append(li);
     }
     renderNews(newsEl, news.items || []);
+    renderMentions(mentionsEl, mentions.items || []);
   } catch (_error) {
     statusEl.textContent = "Data is unavailable.";
     fxEl.textContent = "";
