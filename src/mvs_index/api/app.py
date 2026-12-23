@@ -11,7 +11,14 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.analysis.headlines import latest_news_payloads
+from mvs_index.analysis.journal import DISCLAIMER
 from mvs_index.analysis.mentions import latest_mention_payloads
+from mvs_index.analysis.payloads import (
+    journal_payloads,
+    latest_demo_payloads,
+    latest_fact_payloads,
+    latest_trend_payloads,
+)
 from mvs_index.analysis.quotes import latest_fx_payload, latest_price_payloads
 from mvs_index.api.auth import (
     CSRF_COOKIE,
@@ -159,6 +166,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "as_of": datetime.now(UTC).isoformat(),
             "items": await latest_mention_payloads(session),
+        }
+
+    @app.get("/api/v1/facts")
+    async def list_facts(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        return {
+            "as_of": datetime.now(UTC).isoformat(),
+            "items": await latest_fact_payloads(session),
+        }
+
+    @app.get("/api/v1/trends")
+    async def list_trends(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        return {
+            "as_of": datetime.now(UTC).isoformat(),
+            "items": await latest_trend_payloads(session),
+        }
+
+    @app.get("/api/v1/demo")
+    async def list_demo(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        return {
+            "as_of": datetime.now(UTC).isoformat(),
+            "disclaimer": DISCLAIMER,
+            "items": await latest_demo_payloads(session),
+        }
+
+    @app.get("/api/v1/journal")
+    async def list_journal(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        return {
+            "as_of": datetime.now(UTC).isoformat(),
+            "disclaimer": DISCLAIMER,
+            "items": await journal_payloads(session),
         }
 
     @app.get("/api/v1/admin/csrf")

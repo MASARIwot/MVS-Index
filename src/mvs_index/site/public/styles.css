@@ -195,6 +195,9 @@ main > section > article > .info h1 {
 }
 
 #tickers,
+#facts,
+#trends,
+#demo,
 #news,
 #mentions {
   list-style: none;
@@ -202,11 +205,18 @@ main > section > article > .info h1 {
   padding: 0;
 }
 #tickers li,
+#facts li,
+#trends li,
+#demo li,
 #news li,
 #mentions li {
   border-top: 1px solid #eeeeee;
   padding: 0.5rem 0;
   color: #424242;
+}
+
+#demo-label {
+  margin-top: 0.75rem;
 }
 #news a {
   color: #222262;

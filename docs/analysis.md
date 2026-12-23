@@ -1,0 +1,49 @@
+# Facts, trends, and the demo journal
+
+The worker stores checkable facts, mention trends, and a versioned demo trend. The API only reads those stored rows. Opening a page does not compute a new call and does not call a model.
+
+## Facts
+
+For each ticker's latest stored session the worker stores:
+
+- day price change
+- period price change, up to 20 sessions
+- volume
+- news sentiment: the average of scored headlines in that session
+- the ticker day move versus the index day move
+
+A session uses only news after the previous exchange close and at or before this exchange close. Tokyo closes at 15:30 JST. US markets close later. News after that close stays out of the session.
+
+Missing sentiment does not block the other facts. An empty `OPENAI_API_KEY` leaves headlines unscored, and `news_sentiment` stays empty.
+
+## Index
+
+The first index version uses equal weights of active tickers that already have prices, base currency USD, and start value 100. The start date is the latest first session among those tickers. A later composition change is admin work and is not part of this slice. If a dated FX rate is missing, the index is skipped and `vs_index` stays empty.
+
+## Trends
+
+A title trend compares the latest mention snapshot with the previous snapshot for the same source. When that title is mapped to a ticker, the stored row also keeps the ticker price change between those two dates.
+
+A ticker trend sums mapped titles for one source, then uses the same comparison.
+
+If only one snapshot exists, the row is stored with history status `short`.
+
+## Demo trend
+
+The rule version is `demo-trend-v1`. It looks 5 trading sessions ahead on the ticker exchange. Inputs are:
+
+- price impulse over 5 sessions
+- slope of the 7-session sentiment series
+- mention change over 7 snapshots
+
+Each input votes up, flat, or down. The full rule needs at least two agreeing votes. There is no model.
+
+If price history is too short, the stored mode is `insufficient` and the site says data is still short. If sentiment or mention history is thin, the stored mode is `price_only` and the demo uses price impulse alone.
+
+Each call is written to `demo_trend_calls` with the rule, inputs, and horizon end. When a close exists on the horizon end, the journal stores the later result as up, flat, or down.
+
+The public label is: Demo, not a buy signal.
+
+## Out of scope here
+
+The calendar, company cards, favorites, Yuko, DNS, and VPS deploy stay for later issues.

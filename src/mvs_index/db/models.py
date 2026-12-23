@@ -184,11 +184,70 @@ class IndexValue(Base):
     stale: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
-class DemoTrendCall(Base):
-    __tablename__ = "demo_trend_calls"
+class TickerFact(Base):
+    __tablename__ = "ticker_facts"
+    __table_args__ = (UniqueConstraint("ticker_id", "session_date"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id"), nullable=False)
+    ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id", ondelete="CASCADE"), nullable=False)
+    session_date: Mapped[date] = mapped_column(Date, nullable=False)
+    close: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    volume: Mapped[Decimal | None] = mapped_column(Numeric(20, 2))
+    day_change: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
+    period_change: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
+    period_sessions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    news_sentiment: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
+    news_headline_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    vs_index: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
+
+
+class MentionTrend(Base):
+    __tablename__ = "mention_trends"
+    __table_args__ = (
+        UniqueConstraint(
+            "subject_kind",
+            "title_id",
+            "ticker_id",
+            "source",
+            "as_of_date",
+            name="mention_trends_subject_source_date_key",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    subject_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    title_id: Mapped[int | None] = mapped_column(ForeignKey("titles.id", ondelete="CASCADE"))
+    ticker_id: Mapped[int | None] = mapped_column(ForeignKey("tickers.id", ondelete="CASCADE"))
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    as_of_date: Mapped[date] = mapped_column(Date, nullable=False)
+    previous_date: Mapped[date | None] = mapped_column(Date)
+    previous_value: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    current_value: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    mention_change: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
+    price_change: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
+    history_status: Mapped[str] = mapped_column(String(16), nullable=False)
+
+
+class DemoTrendCall(Base):
+    __tablename__ = "demo_trend_calls"
+    __table_args__ = (
+        UniqueConstraint("ticker_id", "session_date"),
+        CheckConstraint(
+            "direction IN ('up', 'flat', 'down')",
+            name="demo_trend_calls_direction",
+        ),
+        CheckConstraint(
+            "mode IN ('full', 'price_only', 'insufficient')",
+            name="demo_trend_calls_mode",
+        ),
+        CheckConstraint(
+            "outcome IS NULL OR outcome IN ('up', 'flat', 'down')",
+            name="demo_trend_calls_outcome",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticker_id: Mapped[int] = mapped_column(ForeignKey("tickers.id", ondelete="CASCADE"), nullable=False)
     session_date: Mapped[date] = mapped_column(Date, nullable=False)
     rule_version: Mapped[str] = mapped_column(String(32), nullable=False)
     inputs_json: Mapped[str] = mapped_column(Text, nullable=False)
@@ -196,6 +255,7 @@ class DemoTrendCall(Base):
     mode: Mapped[str] = mapped_column(String(16), nullable=False)
     horizon_end: Mapped[date] = mapped_column(Date, nullable=False)
     outcome: Mapped[str | None] = mapped_column(String(16))
+    outcome_return: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
 
 
 class Digest(Base):

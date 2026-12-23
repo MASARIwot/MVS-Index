@@ -11,7 +11,7 @@ from mvs_index.collection.clock import FrozenClock
 from mvs_index.collection.mentions import AniListCollector, SteamCollector
 from mvs_index.collection.seed import seed_collection_defaults
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
-from mvs_index.db.models import MentionSnapshot, Ticker, Title, TitleTicker
+from mvs_index.db.models import MentionSnapshot, MentionTrend, Ticker, Title, TitleTicker
 from mvs_index.settings import Settings
 
 pytestmark = pytest.mark.integration
@@ -23,6 +23,7 @@ BEBOP = anilist_media(1, "Cowboy Bebop", 12, 320110)
 
 
 async def _reset_mentions(session) -> None:
+    await session.execute(delete(MentionTrend))
     await session.execute(delete(MentionSnapshot))
     await session.execute(delete(TitleTicker))
     await session.execute(delete(Title))

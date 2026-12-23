@@ -142,7 +142,7 @@ async def test_worker_without_key_keeps_running(settings: Settings) -> None:
         worker = await session.get(ServiceStatus, "worker")
     await dispose_engine()
     assert analysis is not None
-    assert analysis.detail == "sentiment:skipped"
+    assert analysis.detail.startswith("sentiment:skipped")
     assert worker is not None
 
 
