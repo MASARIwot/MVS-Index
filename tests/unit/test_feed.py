@@ -157,22 +157,16 @@ def test_public_page_lists_the_feed_without_invented_events() -> None:
     html = (ROOT / "src/mvs_index/site/public/index.html").read_text()
     script = (ROOT / "src/mvs_index/site/public/app.js").read_text()
     css = (ROOT / "src/mvs_index/site/public/styles.css").read_text()
-    assert 'id="feed"' in html
-    assert "What came out" in html
-    assert 'id="calendar"' in html
-    assert 'id="companies"' in html
-    assert 'id="favorite-studios"' in html
-    assert 'id="facts"' in html
-    assert 'id="trends"' in html
-    assert 'id="demo"' in html
-    assert 'id="news"' in html
-    assert 'id="tickers"' in html
-    assert 'fetch("/api/v1/feed")' in script
-    assert 'fetch("/api/v1/calendar")' in script
-    assert 'fetch("/api/v1/prices")' in script
-    assert 'fetch("/api/v1/fx")' in script
-    assert "No calendar events yet." in script
-    assert "price not stored for this date" in script
+    assert 'href="/calendar"' in html
+    assert 'href="/prices"' in html
+    assert 'href="/news"' in html
+    assert 'href="/favorites"' in html
+    assert "Що вийшло" in script
+    assert 'readJson("/api/v1/feed")' in script
+    assert 'readJson("/api/v1/calendar")' in script
+    assert 'readJson("/api/v1/prices")' in script
+    assert "Майбутніх дат ще немає." in script
+    assert "Стрічка «що вийшло» ще порожня." in script
     assert "ignasi_pattern_s.png" in css
     assert "#222262" in css
     assert "Marck Script" in css

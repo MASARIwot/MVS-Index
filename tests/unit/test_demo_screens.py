@@ -1,25 +1,26 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DEMO = ROOT / "src/mvs_index/site/public/demo"
+PUBLIC = ROOT / "src/mvs_index/site/public"
+DEMO = PUBLIC / "demo"
 
 
-def test_demo_screens_stay_separate_from_the_current_page() -> None:
-    current = (ROOT / "src/mvs_index/site/public/index.html").read_text()
+def test_demo_screens_stay_available_under_demo() -> None:
     html = (DEMO / "index.html").read_text()
-    script = (DEMO / "demo.js").read_text()
-    css = (DEMO / "demo.css").read_text()
+    script = (PUBLIC / "app.js").read_text()
+    css = (PUBLIC / "styles.css").read_text()
     nginx = (ROOT / "nginx/nginx.conf").read_text()
 
-    assert 'href="/demo/"' in current
-    assert 'id="tickers"' in current
+    assert 'href="/demo/"' in html
+    assert 'href="/demo/prices"' in html
     assert "Тайтли" in html
     assert "Ціни" in html
     assert "Новини" in html
     assert "Календар" in html
     assert "Обране" in html
     assert 'data-nav="today"' in html
-    assert 'demoPath("/prices")' in script
+    assert 'src="/app.js"' in html
+    assert 'sitePath("/prices")' in script
     assert "/companies/" in script
     assert 'readJson("/api/v1/mentions")' in script
     assert 'readJson("/api/v1/trends")' in script
@@ -77,4 +78,36 @@ def test_demo_screens_stay_separate_from_the_current_page() -> None:
     assert "920px" not in css
     assert "minmax(260px, 300px)" in css
     assert "location ^~ /demo/" in nginx
+    assert "try_files $uri $uri/ /index.html;" in nginx
+
+
+def test_public_pages_use_the_accepted_title_screens() -> None:
+    html = (PUBLIC / "index.html").read_text()
+    script = (PUBLIC / "app.js").read_text()
+    css = (PUBLIC / "styles.css").read_text()
+    nginx = (ROOT / "nginx/nginx.conf").read_text()
+
+    assert 'lang="uk"' in html
+    assert 'href="/"' in html
+    assert 'href="/prices"' in html
+    assert 'href="/news"' in html
+    assert 'href="/calendar"' in html
+    assert 'href="/favorites"' in html
+    assert "Тайтли" in html
+    assert "Ціни" in html
+    assert "Новини" in html
+    assert "Календар" in html
+    assert "Обране" in html
+    assert 'id="tickers"' not in html
+    assert "Screen demo" not in html
+    assert 'src="/app.js"' in html
+    assert 'src="/favorites.js"' in html
+    assert 'href="/styles.css"' in html
+    assert 'location.pathname.startsWith("/demo/")' in script
+    assert "renderTitleSearch" in script
+    assert 'readJson("/api/v1/anime-news")' in script
+    assert "ignasi_pattern_s.png" in css
+    assert "#222262" in css
+    assert "Marck Script" in css
+    assert "Scada" in css
     assert "try_files $uri $uri/ /index.html;" in nginx

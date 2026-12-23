@@ -12,7 +12,7 @@ If a stored studio or game has no mapping, it can still be marked. Its company l
 
 ## Public page
 
-The public page reads that catalog, lets the visitor mark rows that exist in stored data, and lists the linked companies. Unknown ids in the browser store are dropped. If nothing is mapped, the company list stays empty.
+The public favorites page reads that catalog, lets the visitor mark rows that exist in stored data, and lists the linked companies. Unknown ids in the browser store are dropped. If nothing is mapped, the company list stays empty.
 
 ## Out of scope here
 

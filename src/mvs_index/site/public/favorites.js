@@ -103,13 +103,17 @@ function toggleId(ids, itemId, marked) {
   return next.filter((id) => id !== itemId);
 }
 
+function emptyItem(text) {
+  const li = document.createElement("li");
+  li.className = "empty-line";
+  li.textContent = text;
+  return li;
+}
+
 function renderFavoriteChoices(listEl, items, selectedIds, kind, onToggle) {
   listEl.replaceChildren();
   if (!items || items.length === 0) {
-    const li = document.createElement("li");
-    li.className = "empty";
-    li.textContent = kind === "studio" ? "No studios yet." : "No games yet.";
-    listEl.append(li);
+    listEl.append(emptyItem(kind === "studio" ? "Студій ще немає." : "Ігор ще немає."));
     return;
   }
   const selected = new Set(selectedIds);
@@ -126,30 +130,28 @@ function renderFavoriteChoices(listEl, items, selectedIds, kind, onToggle) {
   }
 }
 
-function renderFavoriteCompanies(listEl, companies, selection) {
+function renderFavoriteCompanies(listEl, companies, selection, companyHref) {
   listEl.replaceChildren();
   if (!selection.studios.length && !selection.games.length) {
-    const li = document.createElement("li");
-    li.className = "empty";
-    li.textContent = "No favorites yet.";
-    listEl.append(li);
+    listEl.append(emptyItem("Обраного ще немає."));
     return;
   }
   if (companies.length === 0) {
-    const li = document.createElement("li");
-    li.className = "empty";
-    li.textContent = "No linked companies yet.";
-    listEl.append(li);
+    listEl.append(emptyItem("Пов’язаних компаній ще немає."));
     return;
   }
   for (const company of companies) {
     const li = document.createElement("li");
-    li.textContent = `${company.symbol} · ${company.name_en}`;
+    const link = document.createElement("a");
+    link.href = companyHref(company.symbol);
+    link.dataset.link = "";
+    link.textContent = `${company.symbol} · ${company.name_en}`;
+    li.append(link);
     listEl.append(li);
   }
 }
 
-function mountFavorites(catalog) {
+function mountFavorites(catalog, companyHref) {
   const studiosEl = document.getElementById("favorite-studios");
   const gamesEl = document.getElementById("favorite-games");
   const companiesEl = document.getElementById("favorite-companies");
@@ -163,7 +165,12 @@ function mountFavorites(catalog) {
   function redraw() {
     renderFavoriteChoices(studiosEl, catalog.studios || [], selection.studios, "studio", onToggle);
     renderFavoriteChoices(gamesEl, catalog.games || [], selection.games, "game", onToggle);
-    renderFavoriteCompanies(companiesEl, companiesFor(catalog, selection), selection);
+    renderFavoriteCompanies(
+      companiesEl,
+      companiesFor(catalog, selection),
+      selection,
+      companyHref,
+    );
   }
 
   function onToggle(kind, itemId, marked) {
@@ -180,7 +187,7 @@ function mountFavorites(catalog) {
   redraw();
 }
 
-window.MvsFavorites = {
+window.MvsFavorites = window.MvsDemoFavorites = {
   STORAGE_KEY,
   emptySelection,
   readSelection,

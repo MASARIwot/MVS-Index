@@ -14,7 +14,7 @@ The walking skeleton starts nginx, the FastAPI `api`, and the `worker`. Producti
 
 Postgres is not a second production process. See [docs/database.md](docs/database.md) for the one-time database and role create step.
 
-The public page reads stored prices, FX, news, facts, trends, the demo forecast, the calendar, company cards, favorites, the what-came-out feed, and mentions. It charts stored index values and stored ticker closes from `GET /api/v1/index/history` and `GET /api/v1/prices/history`. The page refreshes from those public routes on an interval. Opening the page does not call a model.
+The public home at `/` is the anime title page. It reads stored anime titles, stored Anime News Network headlines, and stored title trends. Search looks through those stored titles and headlines. Stock news, prices, the calendar, and favorites stay on `/news`, `/prices`, `/calendar`, and `/favorites`. A ticker opens `/companies/{symbol}` with stored closes from `GET /api/v1/prices/history`. The accepted screen demo remains at `/demo/`. Opening a page does not call a model.
 
 Admin login, cookie flags, CSRF, and the rate limit are described in [docs/admin.md](docs/admin.md). Until DNS and HTTPS exist, open admin only through an SSH tunnel. The public IP serves the public site and the public API.
 
@@ -32,6 +32,7 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 ```
 
 - Public site: http://127.0.0.1:8088
+- Screen demo: http://127.0.0.1:8088/demo/
 - Admin (loopback): http://127.0.0.1:8080
 - API health: http://127.0.0.1:8088/healthz
 

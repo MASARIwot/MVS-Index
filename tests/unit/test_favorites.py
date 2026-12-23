@@ -94,14 +94,15 @@ def test_public_page_keeps_favorites_in_the_browser() -> None:
     html = (ROOT / "src/mvs_index/site/public/index.html").read_text()
     script = (ROOT / "src/mvs_index/site/public/app.js").read_text()
     favorites = (ROOT / "src/mvs_index/site/public/favorites.js").read_text()
-    assert 'id="favorite-studios"' in html
-    assert 'id="favorite-games"' in html
-    assert 'id="favorite-companies"' in html
+    assert 'href="/favorites"' in html
     assert 'src="/favorites.js"' in html
-    assert 'fetch("/api/v1/favorites")' in script
+    assert 'studios.id = "favorite-studios"' in script
+    assert 'games.id = "favorite-games"' in script
+    assert 'companies.id = "favorite-companies"' in script
+    assert 'readJson("/api/v1/favorites")' in script
     assert "mvs-index.favorites" in favorites
     assert "localStorage" in favorites
-    assert "No linked companies yet." in favorites
+    assert "Пов’язаних компаній ще немає." in favorites
     nginx = (ROOT / "nginx/nginx.conf").read_text()
     assert "location ^~ /admin" in nginx
     assert "return 404;" in nginx
