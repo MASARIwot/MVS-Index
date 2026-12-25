@@ -82,9 +82,7 @@ function newsLink(tab, text) {
 
 function applyNewsTabFromLocation() {
   const tab = new URLSearchParams(location.search).get("tab");
-  if (tab && NEWS_TABS.includes(tab)) {
-    state.newsTab = tab;
-  }
+  state.newsTab = tab && NEWS_TABS.includes(tab) ? tab : "melodicvoice";
 }
 
 function formatNumber(value) {

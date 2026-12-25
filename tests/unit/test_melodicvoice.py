@@ -46,6 +46,7 @@ def test_public_screens_keep_melodicvoice_separate_from_anime_headlines() -> Non
     assert 'newsLink("popularity", "уся популярність")' in script
     assert "applyNewsTabFromLocation()" in script
     assert 'new URLSearchParams(location.search).get("tab")' in script
+    assert 'state.newsTab = tab && NEWS_TABS.includes(tab) ? tab : "melodicvoice"' in script
     assert "target.dataset.newsTab" in script
     assert "window.history.replaceState" in script
     assert "history.replaceState" not in script.replace("window.history.replaceState", "")
