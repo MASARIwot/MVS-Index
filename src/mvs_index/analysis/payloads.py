@@ -61,7 +61,7 @@ async def latest_trend_payloads(
 ) -> list[dict[str, object]]:
     rows = (
         await session.execute(
-            select(MentionTrend, Title.name_en, Title.poster_path, Ticker.symbol)
+            select(MentionTrend, Title.id, Title.name_en, Title.poster_path, Ticker.symbol)
             .outerjoin(Title, Title.id == MentionTrend.title_id)
             .outerjoin(Ticker, Ticker.id == MentionTrend.ticker_id)
             .order_by(MentionTrend.mention_change.desc().nulls_last(), MentionTrend.id)
@@ -70,18 +70,21 @@ async def latest_trend_payloads(
     return [
         {
             "subject_kind": trend.subject_kind,
+            "title_id": title_id,
             "title": title_name,
             "symbol": symbol,
             "source": trend.source,
             "as_of_date": trend.as_of_date.isoformat(),
-            "previous_date": None if trend.previous_date is None else trend.previous_date.isoformat(),
+            "previous_date": None
+            if trend.previous_date is None
+            else trend.previous_date.isoformat(),
             "current_value": str(trend.current_value),
             "mention_change": _text(trend.mention_change),
             "price_change": _text(trend.price_change),
             "history_status": trend.history_status,
             "poster_url": visible_poster_url(poster_path, posters),
         }
-        for trend, title_name, poster_path, symbol in rows
+        for trend, title_id, title_name, poster_path, symbol in rows
     ]
 
 

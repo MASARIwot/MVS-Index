@@ -93,6 +93,9 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert 'readJson("/api/v1/demo")' in script
     assert 'readJson("/api/v1/feed")' in script
     assert "title-board" in script
+    assert "Топ популярності" in script
+    assert "renderPopularityTop" in script
+    assert "/titles/" in script
     assert "title-calendar" in css
     assert "release-card" in css
     assert "Найближчі релізи" in script

@@ -42,6 +42,7 @@ from mvs_index.api.calendar import register_calendar_routes
 from mvs_index.api.companies import register_company_routes
 from mvs_index.api.favorites import register_favorite_routes
 from mvs_index.api.feed import register_feed_routes
+from mvs_index.api.titles import register_title_routes
 from mvs_index.collection.posters import PosterLibrary
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
 from mvs_index.db.models import AdminAuditLog, ServiceStatus, Ticker
@@ -235,7 +236,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     @app.get("/api/v1/mentions/history")
-    async def list_mention_history(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+    async def list_mention_history(
+        session: AsyncSession = Depends(db_session),
+    ) -> dict[str, object]:
         return {
             "as_of": datetime.now(UTC).isoformat(),
             "items": await mention_history_payloads(session, posters=posters),
@@ -288,6 +291,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     register_favorite_routes(app, db_session=db_session)
     register_feed_routes(app, db_session=db_session, posters=posters)
+    register_title_routes(app, db_session=db_session, posters=posters)
 
     @app.get("/api/v1/admin/csrf")
     async def admin_csrf(
@@ -310,7 +314,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         require_csrf(request)
         key = client_key(request)
         if limiter.too_many(key):
-            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many attempts")
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many attempts"
+            )
         if not verifier.verify(body.password):
             limiter.record_failure(key)
             session.add(AdminAuditLog(action="login_failed", detail=key))

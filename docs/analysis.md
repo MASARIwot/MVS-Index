@@ -54,7 +54,7 @@ The API only reads the stored digest. See [telegram.md](telegram.md).
 
 ## Stored history for charts
 
-`GET /api/v1/prices/history?symbol=` returns that ticker's stored daily closes in date order. `GET /api/v1/index/history` returns the stored index values for the latest index version. `GET /api/v1/mentions` returns every stored title snapshot for the latest snapshot day. `GET /api/v1/mentions/history` returns the stored daily snapshots only, in title and date order. These routes only read rows the worker already stored. They do not collect a new bar, recompute the index, fill a missing day, or call a model. An unknown symbol returns 404. A known ticker with no stored closes returns an empty `items` list.
+`GET /api/v1/prices/history?symbol=` returns that ticker's stored daily closes in date order. `GET /api/v1/index/history` returns the stored index values for the latest index version. `GET /api/v1/mentions` returns every stored title snapshot for the latest snapshot day, including `title_id`. `GET /api/v1/mentions/history` returns the stored daily snapshots only, in title and date order, also with `title_id`. `GET /api/v1/trends` includes `title_id` on title rows. `GET /api/v1/titles/{title_id}` returns one stored title: names, poster link when the file exists, latest stored popularity and trending, stored history, calendar dates for that title, anime headlines that already contain the stored title, and company links only from stored mappings. These routes only read rows the worker already stored. They do not collect a new bar, recompute the index, fill a missing day, or call a model. An unknown symbol or title returns 404. A known ticker with no stored closes returns an empty `items` list.
 
 ## Out of scope here
 
