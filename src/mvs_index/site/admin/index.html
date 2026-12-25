@@ -63,6 +63,25 @@
         <p id="calendar-message"></p>
         <ul id="calendar-list"></ul>
       </section>
+      <section id="story-panel" hidden>
+        <h2>MelodicVoice news</h2>
+        <p>Write a plain-text story. A draft stays off the public site until it is published. The public site does not invent stories.</p>
+        <form id="story-form">
+          <input id="story-id" type="hidden" />
+          <label>
+            Title
+            <input id="story-title" name="title" maxlength="200" required />
+          </label>
+          <label>
+            Body
+            <textarea id="story-body" name="body" maxlength="20000" rows="10" required></textarea>
+          </label>
+          <button type="submit">Save</button>
+          <button id="story-cancel" type="button" hidden>Cancel edit</button>
+        </form>
+        <p id="story-message"></p>
+        <ul id="story-list"></ul>
+      </section>
       <section id="company-panel" hidden>
         <h2>Company cards</h2>
         <p>Admin maps stored titles and studios to a ticker. An unmapped ticker stays empty.</p>

@@ -39,6 +39,8 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "Аніме-новини" in script
     assert "Не вдалося отримати аніме-новини." in script
     assert "Anime News Network" in script
+    assert "MelodicVoice news" in script
+    assert 'readJson("/api/v1/melodicvoice")' in script
     assert "appendAnimeHeadline" in script
     assert "news-banner" in script
     assert "news-banner" in css

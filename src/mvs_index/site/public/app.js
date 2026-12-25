@@ -4,6 +4,9 @@ const BASE = location.pathname === "/demo" || location.pathname.startsWith("/dem
 const OSLO = "Europe/Oslo";
 const TITLE_NEWS_PREVIEW = 4;
 const HOME_RANK_PREVIEW = 10;
+const HOME_MELODIC_PREVIEW = 3;
+const MELODIC_EMPTY = "Опублікованих новин MelodicVoice ще немає.";
+const MELODIC_UNAVAILABLE = "Не вдалося отримати новини MelodicVoice.";
 const UK_MONTHS_GENITIVE = [
   "січня",
   "лютого",
@@ -30,7 +33,7 @@ const state = {
   chart: null,
   chartItems: [],
   chartKey: "value",
-  newsTab: "anime",
+  newsTab: "melodicvoice",
   routeName: "today",
   bannerTimer: 0,
   popularityMetric: "popularity",
@@ -56,6 +59,10 @@ function storedTitleId(value) {
 
 function titlePath(titleId) {
   return sitePath(`/titles/${titleId}`);
+}
+
+function melodicVoicePath(storyId) {
+  return sitePath(`/melodicvoice/${storyId}`);
 }
 
 function formatNumber(value) {
@@ -418,6 +425,16 @@ function parseRoute(pathname) {
       titleId: Number(title[1]),
     };
   }
+  const story = BASE
+    ? clean.match(new RegExp(`^${BASE}/melodicvoice/([1-9][0-9]*)$`))
+    : clean.match(/^\/melodicvoice\/([1-9][0-9]*)$/);
+  if (story) {
+    return {
+      name: "melodicvoice",
+      nav: "news",
+      storyId: Number(story[1]),
+    };
+  }
   return { name: "missing", nav: "today" };
 }
 
@@ -645,6 +662,57 @@ function appendAnimeHeadline(list, item) {
   li.append(headlineNode(item));
   li.append(el("div", "row-meta", formatOsloClock(item.published_at)));
   list.append(li);
+}
+
+function melodicVoiceWhen(publishedAt) {
+  const dayKey = osloDayKey(publishedAt);
+  if (!dayKey) {
+    return "";
+  }
+  return `${formatUkrainianDay(dayKey, { withYear: true })}, ${formatOsloClock(publishedAt)} Осло`;
+}
+
+function renderMelodicVoiceList(items, { limit = null } = {}) {
+  const wrap = el("div", "news-reading melodicvoice-list");
+  const stories = limit === null ? items || [] : (items || []).slice(0, limit);
+  if (!stories.length) {
+    wrap.append(el("p", "empty-line", MELODIC_EMPTY));
+    return wrap;
+  }
+  const list = el("ul", "stack headline-list news-reading-list");
+  for (const item of stories) {
+    const li = el("li");
+    li.append(link(melodicVoicePath(item.id), item.title, "headline"));
+    const when = melodicVoiceWhen(item.published_at);
+    if (when) {
+      li.append(el("div", "row-meta", when));
+    }
+    list.append(li);
+  }
+  wrap.append(list);
+  return wrap;
+}
+
+function renderMelodicVoiceBody(body) {
+  const wrap = el("div", "melodicvoice-body");
+  const paragraphs = String(body || "")
+    .split(/\n{2,}/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (const paragraph of paragraphs) {
+    const node = el("p", "", paragraph);
+    wrap.append(node);
+  }
+  return wrap;
+}
+
+async function readMelodicVoiceList() {
+  try {
+    const payload = await readJson("/api/v1/melodicvoice");
+    return { items: payload.items || [], unavailable: false };
+  } catch (_error) {
+    return { items: [], unavailable: true };
+  }
 }
 
 function groupNewsByOsloDay(items) {
@@ -1750,6 +1818,20 @@ async function renderToday(view) {
   }
 
   view.append(renderTitleSearch(storedTitles, storedHeadlines, posters));
+
+  const melodic = await readMelodicVoiceList();
+  const melodicCard = card("MelodicVoice news");
+  melodicCard.classList.add("home-melodicvoice");
+  if (melodic.unavailable) {
+    melodicCard.append(el("p", "empty-line", MELODIC_UNAVAILABLE));
+  } else {
+    melodicCard.append(renderMelodicVoiceList(melodic.items, { limit: HOME_MELODIC_PREVIEW }));
+    if (melodic.items.length) {
+      melodicCard.append(link(sitePath("/news"), "усі новини MelodicVoice"));
+    }
+  }
+  view.append(melodicCard);
+
   view.append(renderHomeCalendar(calendar, calendarUnavailable));
 
   const newsCard = card("Аніме-новини");
@@ -2020,7 +2102,16 @@ async function renderCompany(view, symbol) {
   drawChart(chartHost, (history && history.items) || [], "close");
 }
 
-function renderNewsBlocks(view, animeNews, news, mentions, trends, history, animeNewsUnavailable) {
+function renderNewsBlocks(
+  view,
+  animeNews,
+  news,
+  mentions,
+  trends,
+  history,
+  animeNewsUnavailable,
+  melodic,
+) {
   const section = el("div", "news-screen");
   const heading = card();
   heading.append(el("h1", "", "Новини"));
@@ -2028,7 +2119,7 @@ function renderNewsBlocks(view, animeNews, news, mentions, trends, history, anim
     el(
       "p",
       "muted",
-      "Аніме-новини Anime News Network. Біржові заголовки зібрані окремо і підписані як заголовки акцій.",
+      "Новини MelodicVoice публікує цей сайт. Аніме-новини Anime News Network і біржові заголовки зібрані окремо.",
     ),
   );
   if (state.newsTab === "mentions" || state.newsTab === "trends") {
@@ -2036,17 +2127,21 @@ function renderNewsBlocks(view, animeNews, news, mentions, trends, history, anim
   }
   const tabs = el("div", "tabs news-tabs");
   const panels = {
+    melodicvoice: card("MelodicVoice news"),
     anime: card("Аніме-новини"),
     headlines: card("Заголовки акцій"),
     popularity: card("Популярність"),
   };
+  panels.melodicvoice.classList.add("news-panel", "news-reading-panel", "melodicvoice-panel");
   panels.anime.classList.add("news-panel", "news-reading-panel");
   panels.headlines.classList.add("news-panel");
   panels.popularity.classList.add("news-panel", "popularity-panel");
+  panels.melodicvoice.dataset.newsPanel = "melodicvoice";
   panels.anime.dataset.newsPanel = "anime";
   panels.headlines.dataset.newsPanel = "headlines";
   panels.popularity.dataset.newsPanel = "popularity";
   const labels = [
+    ["melodicvoice", "MelodicVoice"],
     ["anime", "Аніме"],
     ["headlines", "Заголовки акцій"],
     ["popularity", "Популярність"],
@@ -2062,6 +2157,12 @@ function renderNewsBlocks(view, animeNews, news, mentions, trends, history, anim
   }
   heading.append(tabs);
   section.append(heading);
+
+  if (melodic.unavailable) {
+    panels.melodicvoice.append(el("p", "empty-line", MELODIC_UNAVAILABLE));
+  } else {
+    panels.melodicvoice.append(renderMelodicVoiceList(melodic.items));
+  }
 
   if (animeNewsUnavailable) {
     panels.anime.append(el("p", "empty-line", "Не вдалося отримати аніме-новини."));
@@ -2092,7 +2193,7 @@ function renderNewsBlocks(view, animeNews, news, mentions, trends, history, anim
   paintNewsChart();
 
   const grid = el("div", "news-layout");
-  grid.append(panels.anime, panels.headlines, panels.popularity);
+  grid.append(panels.melodicvoice, panels.anime, panels.headlines, panels.popularity);
   const wide = isWideScreen();
   for (const [key, panel] of Object.entries(panels)) {
     panel.hidden = !wide && state.newsTab !== key;
@@ -2122,7 +2223,41 @@ async function renderNews(view) {
   } catch (_error) {
     mentionHistory = null;
   }
-  renderNewsBlocks(view, animeNews, news, mentions, trends, mentionHistory, animeNewsUnavailable);
+  const melodic = await readMelodicVoiceList();
+  renderNewsBlocks(
+    view,
+    animeNews,
+    news,
+    mentions,
+    trends,
+    mentionHistory,
+    animeNewsUnavailable,
+    melodic,
+  );
+}
+
+async function renderMelodicVoiceStory(view, storyId) {
+  const status = await readJson("/api/v1/status").catch(() => null);
+  setUpdated(status);
+  const payload = await readJson(`/api/v1/melodicvoice/${storyId}`, { allow404: true });
+  const section = card();
+  section.classList.add("melodicvoice-story");
+  if (!payload) {
+    section.append(el("h1", "", "Історію не знайдено"));
+    section.append(el("p", "muted", "Опублікованої історії MelodicVoice з цією адресою немає."));
+    section.append(link(sitePath("/news"), "до новин MelodicVoice"));
+    view.append(section);
+    return;
+  }
+  section.append(el("p", "muted", "MelodicVoice news"));
+  section.append(el("h1", "", payload.title));
+  const when = melodicVoiceWhen(payload.published_at);
+  if (when) {
+    section.append(el("p", "row-meta", when));
+  }
+  section.append(renderMelodicVoiceBody(payload.body));
+  section.append(link(sitePath("/news"), "до новин MelodicVoice"));
+  view.append(section);
 }
 
 function upcomingItems(items) {
@@ -2579,6 +2714,8 @@ async function render() {
       await renderTitlePage(view, route.titleId);
     } else if (route.name === "news") {
       await renderNews(view);
+    } else if (route.name === "melodicvoice") {
+      await renderMelodicVoiceStory(view, route.storyId);
     } else if (route.name === "calendar") {
       await renderCalendar(view);
     } else if (route.name === "favorites") {

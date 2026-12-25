@@ -42,6 +42,7 @@ from mvs_index.api.calendar import register_calendar_routes
 from mvs_index.api.companies import register_company_routes
 from mvs_index.api.favorites import register_favorite_routes
 from mvs_index.api.feed import register_feed_routes
+from mvs_index.api.melodicvoice import register_melodicvoice_routes
 from mvs_index.api.titles import register_title_routes
 from mvs_index.collection.posters import PosterLibrary
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
@@ -292,6 +293,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_favorite_routes(app, db_session=db_session)
     register_feed_routes(app, db_session=db_session, posters=posters)
     register_title_routes(app, db_session=db_session, posters=posters)
+    register_melodicvoice_routes(
+        app,
+        db_session=db_session,
+        require_admin_gateway=require_admin_gateway,
+        require_session=require_session,
+        require_csrf=require_csrf,
+    )
 
     @app.get("/api/v1/admin/csrf")
     async def admin_csrf(

@@ -158,6 +158,32 @@ class AnimeNewsItem(Base):
     image_url: Mapped[str | None] = mapped_column(Text)
 
 
+class MelodicVoiceStory(Base):
+    __tablename__ = "melodic_voice_stories"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('draft', 'published')",
+            name="melodic_voice_stories_status",
+        ),
+        CheckConstraint(
+            "status <> 'published' OR published_at IS NOT NULL",
+            name="melodic_voice_stories_published_at",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 class SentimentScore(Base):
     __tablename__ = "sentiment_scores"
     __table_args__ = (UniqueConstraint("ticker_id", "session_date"),)
