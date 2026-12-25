@@ -862,13 +862,19 @@ a.release-card:focus-visible .release-title {
 .title-page-poster,
 .title-page-poster img,
 .title-page-poster .poster-placeholder {
-  display: block;
   width: 100%;
   max-width: 220px;
   aspect-ratio: 2 / 3;
   object-fit: cover;
   border-radius: 10px;
   margin: 0.7rem 0;
+}
+.title-page-poster,
+.title-page-poster img {
+  display: block;
+}
+.title-page-poster .poster-placeholder {
+  display: flex;
 }
 .title-metric {
   margin: 0.25rem 0;
