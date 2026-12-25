@@ -41,3 +41,9 @@ def test_home_shows_popularity_top_and_title_pages() -> None:
     assert "poster-link" in css
     assert "title-page-board" in css
     assert "graphql.anilist.co" not in script
+    assert "storedTitleRecordKey" in script
+    assert "byName.get(item.title)" not in script
+    assert "rememberTitleId" not in script
+    assert "posterById" in script
+    assert 'cardNode.setAttribute("aria-label", title)' not in script
+    assert 'labelParts.join(", ")' in script

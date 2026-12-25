@@ -849,11 +849,18 @@ function rememberPoster(current, posterUrl) {
   }
 }
 
-function rememberTitleId(current, titleId) {
+function storedTitleRecordKey(titleId, title) {
   const stored = storedTitleId(titleId);
-  if (!current.titleId && stored) {
-    current.titleId = stored;
+  return stored ? `id:${stored}` : `name:${title}`;
+}
+
+function historyMatchesTitle(item, title) {
+  const itemId = storedTitleId(item.title_id);
+  const titleId = storedTitleId(title && title.titleId);
+  if (itemId && titleId) {
+    return itemId === titleId;
   }
+  return Boolean(title) && item.title === title.title;
 }
 
 function isAnilistSource(source) {
@@ -881,28 +888,34 @@ function applyAnilistMetric(current, source, value, snapshotDate) {
 }
 
 function storedAnimeTitles(mentions, trends) {
-  const byName = new Map();
+  const byKey = new Map();
+  function rememberTitle(item, title) {
+    const key = storedTitleRecordKey(item.title_id, title);
+    const current = byKey.get(key) || emptyStoredTitle(title);
+    const stored = storedTitleId(item.title_id);
+    if (stored) {
+      current.titleId = stored;
+    }
+    byKey.set(key, current);
+    return current;
+  }
   for (const item of trends.items || []) {
     if (item.subject_kind !== "title" || !item.title || !isAnilistSource(item.source)) {
       continue;
     }
-    const current = byName.get(item.title) || emptyStoredTitle(item.title);
+    const current = rememberTitle(item, item.title);
     applyAnilistMetric(current, item.source, item.current_value, item.as_of_date);
     rememberPoster(current, item.poster_url);
-    rememberTitleId(current, item.title_id);
-    byName.set(item.title, current);
   }
   for (const item of mentions.items || []) {
     if (item.kind !== "anime" || !item.title || !isAnilistSource(item.source)) {
       continue;
     }
-    const current = byName.get(item.title) || emptyStoredTitle(item.title);
+    const current = rememberTitle(item, item.title);
     applyAnilistMetric(current, item.source, item.value, item.snapshot_date);
     rememberPoster(current, item.poster_url);
-    rememberTitleId(current, item.title_id);
-    byName.set(item.title, current);
   }
-  return [...byName.values()].sort((left, right) => {
+  return [...byKey.values()].sort((left, right) => {
     const leftTrend = Number(left.trending);
     const rightTrend = Number(right.trending);
     const leftOk = Number.isFinite(leftTrend);
@@ -971,7 +984,7 @@ function titleHistoryDays(history, title, metric) {
   const source = metricSource(metric);
   const days = new Set();
   for (const item of (history && history.items) || []) {
-    if (item.title === title && item.source === source && item.snapshot_date) {
+    if (historyMatchesTitle(item, title) && item.source === source && item.snapshot_date) {
       days.add(item.snapshot_date);
     }
   }
@@ -979,7 +992,7 @@ function titleHistoryDays(history, title, metric) {
 }
 
 function titlesWithStoredLine(history, titles, metric) {
-  return (titles || []).filter((item) => titleHistoryDays(history, item.title, metric) >= 2);
+  return (titles || []).filter((item) => titleHistoryDays(history, item, metric) >= 2);
 }
 
 function titleLineReady(history, titles, metric) {
@@ -1026,7 +1039,7 @@ function rankCaption(titles, snapshotDate) {
 function titleSeries(history, title, metric) {
   const source = metricSource(metric);
   const points = ((history && history.items) || [])
-    .filter((item) => item.title === title && item.source === source && item.snapshot_date)
+    .filter((item) => historyMatchesTitle(item, title) && item.source === source && item.snapshot_date)
     .map((item) => ({
       session_date: item.snapshot_date,
       value: item.value,
@@ -1375,12 +1388,12 @@ function titleTrendItems(trends, limit = TREND_PREVIEW) {
   const popularity = new Map();
   for (const item of items) {
     if (item.source === "anilist_popularity" && item.title) {
-      popularity.set(item.title, item.current_value);
+      popularity.set(storedTitleRecordKey(item.title_id, item.title), item.current_value);
     }
   }
   return pool.slice(0, limit).map((item) => ({
     ...item,
-    popularity: popularity.get(item.title),
+    popularity: popularity.get(storedTitleRecordKey(item.title_id, item.title)),
   }));
 }
 
@@ -1445,7 +1458,11 @@ function renderTitleSearch(titles, headlines, posters) {
   results.setAttribute("aria-live", "polite");
   wrap.append(label, results);
 
-  const posterByTitle = new Map((posters || []).map((item) => [item.title, item]));
+  const posterById = new Map(
+    (posters || [])
+      .filter((item) => storedTitleId(item.titleId))
+      .map((item) => [storedTitleId(item.titleId), item]),
+  );
 
   function renderResults() {
     const query = input.value.trim().toLocaleLowerCase("uk");
@@ -1466,9 +1483,10 @@ function renderTitleSearch(titles, headlines, posters) {
       results.append(el("h3", "", "Тайтли"));
       const grid = el("div", "title-search-posters");
       for (const item of titleHits) {
-        const poster = posterByTitle.get(item.title) || {
+        const titleId = storedTitleId(item.titleId);
+        const poster = (titleId && posterById.get(titleId)) || {
           title: item.title,
-          titleId: item.titleId || null,
+          titleId,
           coverUrl: "",
         };
         grid.append(renderPosterCard(poster));
@@ -1611,16 +1629,19 @@ function renderPopularityChart({
     const ranked = titlesWithStoredLine(history, lineTitles, metric).slice().sort((left, right) =>
       left.title.localeCompare(right.title),
     );
-    if (!state.popularityTitle || !ranked.some((item) => item.title === state.popularityTitle)) {
-      state.popularityTitle = ranked[0] ? ranked[0].title : "";
+    if (
+      !state.popularityTitle ||
+      !ranked.some((item) => storedTitleRecordKey(item.titleId, item.title) === state.popularityTitle)
+    ) {
+      state.popularityTitle = ranked[0] ? storedTitleRecordKey(ranked[0].titleId, ranked[0].title) : "";
     }
     const label = el("label", "popularity-title-label");
     label.append(document.createTextNode("Тайтл"));
     const select = el("select", "popularity-title");
     for (const item of ranked) {
       const option = el("option", "", item.title);
-      option.value = item.title;
-      if (item.title === state.popularityTitle) {
+      option.value = storedTitleRecordKey(item.titleId, item.title);
+      if (option.value === state.popularityTitle) {
         option.selected = true;
       }
       select.append(option);
@@ -1633,7 +1654,10 @@ function renderPopularityChart({
     wrap.append(label);
     const host = el("div", "chart popularity-line");
     wrap.append(host);
-    const series = titleSeries(history, state.popularityTitle, metric);
+    const selected = ranked.find(
+      (item) => storedTitleRecordKey(item.titleId, item.title) === state.popularityTitle,
+    );
+    const series = titleSeries(history, selected, metric);
     const drawLine = () => {
       if (!host.isConnected) {
         return;
@@ -1646,7 +1670,6 @@ function renderPopularityChart({
       window.requestAnimationFrame(drawLine);
     }
     wrap.append(el("p", "muted", "Лінія показує лише збережені дні. Пропущені дні не домальовуються."));
-    const selected = ranked.find((item) => item.title === state.popularityTitle);
     if (selected && storedTitleId(selected.titleId)) {
       wrap.append(link(titlePath(selected.titleId), "сторінка тайтла"));
     }
@@ -2169,12 +2192,24 @@ function renderReleaseCard(item, { showDate = true, eagerPoster = false } = {}) 
   const title = calendarTitleName(item);
   const kind = calendarKindLabelUk(item);
   const titleId = storedTitleId(item.title_id);
+  const related = String(item.related_title_uk || item.related_title || "").trim();
   const cardNode = titleId ? link(titlePath(titleId), "", "release-card") : el("article", "release-card");
   if (item.kind) {
     cardNode.classList.add(`release-kind-${item.kind}`);
   }
   if (titleId) {
-    cardNode.setAttribute("aria-label", title);
+    const labelParts = [];
+    if (showDate && item.event_date) {
+      labelParts.push(formatReleaseDate(item.event_date));
+    }
+    if (kind) {
+      labelParts.push(kind);
+    }
+    labelParts.push(title);
+    if (related && related !== title) {
+      labelParts.push(related);
+    }
+    cardNode.setAttribute("aria-label", labelParts.join(", "));
   }
   cardNode.append(releasePoster(item, { eager: eagerPoster }));
 
@@ -2196,7 +2231,6 @@ function renderReleaseCard(item, { showDate = true, eagerPoster = false } = {}) 
   }
   body.append(kindBadge, heading);
 
-  const related = String(item.related_title_uk || item.related_title || "").trim();
   if (related && related !== title) {
     const relatedLine = el("p", "release-related", related);
     relatedLine.title = related;
