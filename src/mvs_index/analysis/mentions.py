@@ -15,12 +15,14 @@ def visible_poster_url(poster_path: str | None, posters: PosterLibrary | None) -
 
 def _snapshot_payload(
     snapshot: MentionSnapshot,
+    title_id: int,
     name_en: str,
     kind: str,
     poster_path: str | None,
     posters: PosterLibrary | None,
 ) -> dict[str, object]:
     return {
+        "title_id": title_id,
         "title": name_en,
         "kind": kind,
         "source": snapshot.source,
@@ -39,15 +41,15 @@ async def latest_mention_payloads(
         return []
     rows = (
         await session.execute(
-            select(MentionSnapshot, Title.name_en, Title.kind, Title.poster_path)
+            select(MentionSnapshot, Title.id, Title.name_en, Title.kind, Title.poster_path)
             .join(Title, Title.id == MentionSnapshot.title_id)
             .where(MentionSnapshot.snapshot_date == latest)
             .order_by(Title.name_en, MentionSnapshot.source)
         )
     ).all()
     return [
-        _snapshot_payload(snapshot, name_en, kind, poster_path, posters)
-        for snapshot, name_en, kind, poster_path in rows
+        _snapshot_payload(snapshot, title_id, name_en, kind, poster_path, posters)
+        for snapshot, title_id, name_en, kind, poster_path in rows
     ]
 
 
@@ -57,12 +59,12 @@ async def mention_history_payloads(
 ) -> list[dict[str, object]]:
     rows = (
         await session.execute(
-            select(MentionSnapshot, Title.name_en, Title.kind, Title.poster_path)
+            select(MentionSnapshot, Title.id, Title.name_en, Title.kind, Title.poster_path)
             .join(Title, Title.id == MentionSnapshot.title_id)
             .order_by(Title.name_en, MentionSnapshot.source, MentionSnapshot.snapshot_date)
         )
     ).all()
     return [
-        _snapshot_payload(snapshot, name_en, kind, poster_path, posters)
-        for snapshot, name_en, kind, poster_path in rows
+        _snapshot_payload(snapshot, title_id, name_en, kind, poster_path, posters)
+        for snapshot, title_id, name_en, kind, poster_path in rows
     ]

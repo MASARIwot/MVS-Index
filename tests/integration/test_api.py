@@ -62,6 +62,8 @@ async def test_public_status_tickers_prices_fx_news_and_mentions(api_client: Asy
         assert "symbol" not in anime_news_items[0]
     assert mentions.status_code == 200
     assert isinstance(mentions.json()["items"], list)
+    if mentions.json()["items"]:
+        assert "title_id" in mentions.json()["items"][0]
     assert facts.status_code == 200
     assert isinstance(facts.json()["items"], list)
     assert trends.status_code == 200
