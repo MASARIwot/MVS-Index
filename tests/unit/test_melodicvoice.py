@@ -40,6 +40,16 @@ def test_public_screens_keep_melodicvoice_separate_from_anime_headlines() -> Non
     assert "/melodicvoice/" in script
     assert "renderMelodicVoiceStory" in script
     assert "до новин MelodicVoice" in script
+    assert 'newsLink("melodicvoice", "усі новини MelodicVoice")' in script
+    assert 'newsLink("melodicvoice", "до новин MelodicVoice")' in script
+    assert 'newsLink("anime", "усі аніме-новини")' in script
+    assert 'newsLink("popularity", "уся популярність")' in script
+    assert "applyNewsTabFromLocation()" in script
+    assert 'new URLSearchParams(location.search).get("tab")' in script
+    assert "target.dataset.newsTab" in script
+    assert "window.history.replaceState" in script
+    assert "history.replaceState" not in script.replace("window.history.replaceState", "")
+    assert "`${url.pathname}${url.search}`" in script
     assert "Anime News Network" in script
     assert "news-banner" in script
     assert "melodicvoice-story" in css

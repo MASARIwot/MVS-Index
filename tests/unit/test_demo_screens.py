@@ -73,6 +73,7 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "namedStoredPoster" in script
     assert "Немає зображення" in script
     assert "усі аніме-новини" in script
+    assert 'newsLink("anime", "усі аніме-новини")' in script
     assert "Популярність" in script
     assert "У тренді" in script
     assert "Смуги" in script

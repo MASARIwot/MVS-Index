@@ -22,6 +22,7 @@ const UK_MONTHS_GENITIVE = [
   "грудня",
 ];
 const HOME_CALENDAR_PREVIEW = 5;
+const NEWS_TABS = ["melodicvoice", "anime", "headlines", "popularity"];
 const BANNER_SLIDE_COUNT = 6;
 const BANNER_INTERVAL_MS = 6000;
 const TREND_PREVIEW = 5;
@@ -63,6 +64,27 @@ function titlePath(titleId) {
 
 function melodicVoicePath(storyId) {
   return sitePath(`/melodicvoice/${storyId}`);
+}
+
+function newsPath(tab = "melodicvoice") {
+  const path = sitePath("/news");
+  if (!tab || tab === "melodicvoice" || !NEWS_TABS.includes(tab)) {
+    return path;
+  }
+  return `${path}?tab=${encodeURIComponent(tab)}`;
+}
+
+function newsLink(tab, text) {
+  const node = link(newsPath(tab), text);
+  node.dataset.newsTab = tab;
+  return node;
+}
+
+function applyNewsTabFromLocation() {
+  const tab = new URLSearchParams(location.search).get("tab");
+  if (tab && NEWS_TABS.includes(tab)) {
+    state.newsTab = tab;
+  }
 }
 
 function formatNumber(value) {
@@ -1827,7 +1849,7 @@ async function renderToday(view) {
   } else {
     melodicCard.append(renderMelodicVoiceList(melodic.items, { limit: HOME_MELODIC_PREVIEW }));
     if (melodic.items.length) {
-      melodicCard.append(link(sitePath("/news"), "усі новини MelodicVoice"));
+      melodicCard.append(newsLink("melodicvoice", "усі новини MelodicVoice"));
     }
   }
   view.append(melodicCard);
@@ -1851,7 +1873,7 @@ async function renderToday(view) {
     } else {
       newsCard.append(renderGroupedNews(preview, { kind: "anime" }));
     }
-    newsCard.append(link(sitePath("/news"), "усі аніме-новини"));
+    newsCard.append(newsLink("anime", "усі аніме-новини"));
   }
   view.append(newsCard);
 
@@ -1877,7 +1899,7 @@ async function renderToday(view) {
     );
   };
   paintHomeChart();
-  trendsCard.append(link(sitePath("/news"), "уся популярність"));
+  trendsCard.append(newsLink("popularity", "уся популярність"));
   layout.center.append(trendsCard);
 
   const forecastCard = card("Прогноз трендів");
@@ -2151,6 +2173,10 @@ function renderNewsBlocks(
     button.type = "button";
     button.addEventListener("click", () => {
       state.newsTab = key;
+      const next = newsPath(key);
+      if (`${location.pathname}${location.search}` !== next) {
+        window.history.replaceState({}, "", next);
+      }
       render();
     });
     tabs.append(button);
@@ -2245,7 +2271,7 @@ async function renderMelodicVoiceStory(view, storyId) {
   if (!payload) {
     section.append(el("h1", "", "Історію не знайдено"));
     section.append(el("p", "muted", "Опублікованої історії MelodicVoice з цією адресою немає."));
-    section.append(link(sitePath("/news"), "до новин MelodicVoice"));
+    section.append(newsLink("melodicvoice", "до новин MelodicVoice"));
     view.append(section);
     return;
   }
@@ -2256,7 +2282,7 @@ async function renderMelodicVoiceStory(view, storyId) {
     section.append(el("p", "row-meta", when));
   }
   section.append(renderMelodicVoiceBody(payload.body));
-  section.append(link(sitePath("/news"), "до новин MelodicVoice"));
+  section.append(newsLink("melodicvoice", "до новин MelodicVoice"));
   view.append(section);
 }
 
@@ -2713,6 +2739,7 @@ async function render() {
     } else if (route.name === "title") {
       await renderTitlePage(view, route.titleId);
     } else if (route.name === "news") {
+      applyNewsTabFromLocation();
       await renderNews(view);
     } else if (route.name === "melodicvoice") {
       await renderMelodicVoiceStory(view, route.storyId);
@@ -2747,9 +2774,13 @@ function onClick(event) {
   } else if (onDemo || url.pathname.startsWith("/api/") || url.pathname.startsWith("/admin")) {
     return;
   }
+  if (target.dataset.newsTab && NEWS_TABS.includes(target.dataset.newsTab)) {
+    state.newsTab = target.dataset.newsTab;
+  }
   event.preventDefault();
-  if (url.pathname !== location.pathname) {
-    history.pushState({}, "", url.pathname);
+  const next = `${url.pathname}${url.search}`;
+  if (next !== `${location.pathname}${location.search}`) {
+    history.pushState({}, "", next);
   }
   render();
 }
