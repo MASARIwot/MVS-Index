@@ -871,7 +871,13 @@ a.release-card:focus-visible .release-title {
   text-decoration: underline;
 }
 .title-page-board {
-  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+}
+.title-page-board .board-center {
+  min-width: 0;
+}
+.title-page-board .board-right {
+  display: none;
 }
 .title-page-hero h1 {
   margin-top: 0.35rem;
@@ -894,11 +900,30 @@ a.release-card:focus-visible .release-title {
   display: flex;
 }
 .title-metric {
-  margin: 0.25rem 0;
+  margin: 0.45rem 0 0;
   color: var(--navy);
 }
-.title-history li {
+.title-metric .muted {
+  margin-top: 0.1rem;
+}
+.title-history li,
+.title-feed li {
   overflow-wrap: anywhere;
+}
+.title-page-chart .chart,
+.title-history-chart {
+  min-height: 280px;
+}
+.title-scale-note,
+.title-page-feed .row-meta {
+  margin-top: 0.25rem;
+}
+.title-feed-item .headline {
+  display: block;
+}
+.title-feed-change,
+.title-feed-appearance {
+  overflow-wrap: normal;
 }
 .poster-card img,
 .poster-placeholder {
