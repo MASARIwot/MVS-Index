@@ -2013,6 +2013,14 @@ function marketHistoryView(options) {
   return view;
 }
 
+function marketFactMismatch(price, fact) {
+  return Boolean(price && fact && fact.session_date && fact.session_date !== price.session_date);
+}
+
+function marketDayChange(price, fact) {
+  return marketFactMismatch(price, fact) ? null : price.day_change;
+}
+
 function marketStaleCell(text, stale) {
   const wrap = el("span", "", text);
   if (stale) wrap.append(el("span", "market-inline-stale", "Застарілі дані"));
@@ -2042,6 +2050,21 @@ function renderCompanyTable(prices, facts) {
   }
   intro.append(description);
 
+  const mismatched = rows.filter(({ price, fact }) => marketFactMismatch(price, fact));
+  if (mismatched.length) {
+    description.append(
+      el(
+        "p",
+        "row-meta market-mismatch",
+        "Для деяких цін немає зміни за ту саму сесію. Додаткові показники цих компаній збережено за інші дати: " +
+          mismatched
+            .map(({ price, fact }) => `${price.symbol} — ${m.date(fact.session_date)}`)
+            .join("; ") +
+          ".",
+      ),
+    );
+  }
+
   const extra = (key) => (row) => row.fact[key];
   const columns = [
     {
@@ -2063,8 +2086,8 @@ function renderCompanyTable(prices, facts) {
     {
       label: "Зміна за день",
       numeric: true,
-      render: ({ price }) => m.percent(price.day_change),
-      tone: ({ price }) => m.tone(price.day_change),
+      render: ({ price, fact }) => m.percent(marketDayChange(price, fact)),
+      tone: ({ price, fact }) => m.tone(marketDayChange(price, fact)),
     },
     {
       label: "Сесія",
@@ -2083,7 +2106,8 @@ function renderCompanyTable(prices, facts) {
       numeric: true,
       extra: true,
       render: ({ price, fact }) => {
-        const volume = m.missing(fact.volume) ? price.volume : fact.volume;
+        const volume =
+          marketFactMismatch(price, fact) || m.missing(fact.volume) ? price.volume : fact.volume;
         return m.missing(volume) ? "немає" : Number(volume).toLocaleString("uk-UA", { maximumFractionDigits: 0 });
       },
     },
@@ -2129,15 +2153,6 @@ function renderCompanyTable(prices, facts) {
     "Зміна за період охоплює до 20 збережених сесій. «До індексу» — різниця між денною зміною компанії та денною зміною індексу.",
   );
   note.hidden = true;
-  const mismatched = rows.filter(
-    ({ price, fact }) => fact.session_date && fact.session_date !== price.session_date,
-  );
-  if (mismatched.length) {
-    note.textContent +=
-      " Додаткові показники збережені за інші сесії: " +
-      mismatched.map(({ price, fact }) => `${price.symbol} — ${m.date(fact.session_date)}`).join("; ") +
-      ".";
-  }
   toggle.addEventListener("click", () => {
     const expanded = toggle.getAttribute("aria-pressed") !== "true";
     toggle.setAttribute("aria-pressed", String(expanded));
@@ -2287,6 +2302,8 @@ async function renderCompany(view, symbol) {
 
   const m = window.MvsMarketHistory;
   const price = prices && prices.items && prices.items[0] ? prices.items[0] : null;
+  const fact = (facts.items || []).find((item) => item.symbol === symbol);
+  const dayChange = price ? marketDayChange(price, fact) : null;
   const name = (company && company.name_en) || (price && price.name_en) || symbol;
   const layout = board("company-board");
   const hero = card();
@@ -2298,7 +2315,7 @@ async function renderCompany(view, symbol) {
   if (price && !m.missing(price.close)) {
     quote.append(el("strong", "", m.money(price.close, price.currency)));
     quote.append(
-      el("span", `delta ${m.tone(price.day_change)}`.trim(), m.percent(price.day_change)),
+      el("span", `delta ${m.tone(dayChange)}`.trim(), m.percent(dayChange)),
     );
     if (price.session_date) {
       quote.append(el("span", "muted", `сесія ${m.date(price.session_date)}`));
@@ -2307,6 +2324,15 @@ async function renderCompany(view, symbol) {
     quote.append(el("span", "muted", "Ціни ще немає."));
   }
   hero.append(quote);
+  if (marketFactMismatch(price, fact)) {
+    hero.append(
+      el(
+        "p",
+        "row-meta market-mismatch",
+        `Зміну за день для цієї ціни не збережено. Збережені показники стосуються сесії ${m.date(fact.session_date)}.`,
+      ),
+    );
+  }
   if (price && price.stale && !m.missing(price.close)) {
     hero.append(
       el(
@@ -2328,7 +2354,6 @@ async function renderCompany(view, symbol) {
   hero.append(marketHistory.root);
   view.append(hero);
 
-  const fact = (facts.items || []).find((item) => item.symbol === symbol);
   const factsCard = card("Факти");
   factsCard.classList.add("company-facts");
   factsCard.append(renderCompanyFacts(fact));

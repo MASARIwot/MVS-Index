@@ -1756,7 +1756,7 @@ a.release-card:focus-visible .release-title {
   width: 100%;
   max-width: 100%;
   container-type: inline-size;
-  overflow-x: hidden;
+  overflow-x: auto;
 }
 .market-table {
   width: 100%;
@@ -1939,6 +1939,54 @@ a.release-card:focus-visible .release-title {
     display: none;
   }
   .market-company-table:not(.show-extra) tbody .market-extra {
+    display: none;
+  }
+}
+
+@container (700px <= width < 1200px) {
+  .market-company-table.show-extra .market-table {
+    display: block;
+  }
+  .market-company-table.show-extra thead {
+    display: none;
+  }
+  .market-company-table.show-extra tbody {
+    display: block;
+  }
+  .market-company-table.show-extra tbody tr {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.45rem 0.75rem;
+    padding: 0.8rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .market-company-table.show-extra tbody th,
+  .market-company-table.show-extra tbody td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .market-company-table.show-extra .market-cell-label {
+    display: block;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 400;
+  }
+  .market-company-table.show-extra .market-ticker {
+    align-self: center;
+    font-size: 1.05rem;
+  }
+  .market-company-table.show-extra .market-company-name {
+    justify-content: center;
+  }
+  .market-company-table.show-extra .market-ticker .market-cell-label,
+  .market-company-table.show-extra .market-company-name .market-cell-label {
     display: none;
   }
 }
