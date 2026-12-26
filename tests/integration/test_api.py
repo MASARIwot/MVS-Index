@@ -108,3 +108,5 @@ async def test_admin_routes_are_hidden_without_gateway(api_client: AsyncClient) 
     assert calendar.status_code == 404
     companies = await api_client.get("/api/v1/admin/companies")
     assert companies.status_code == 404
+    stories = await api_client.get("/api/v1/admin/melodicvoice")
+    assert stories.status_code == 404

@@ -6,6 +6,11 @@ const calendarForm = document.getElementById("calendar-form");
 const calendarMessage = document.getElementById("calendar-message");
 const calendarList = document.getElementById("calendar-list");
 const cancelEdit = document.getElementById("calendar-cancel");
+const storyPanel = document.getElementById("story-panel");
+const storyForm = document.getElementById("story-form");
+const storyMessage = document.getElementById("story-message");
+const storyList = document.getElementById("story-list");
+const storyCancel = document.getElementById("story-cancel");
 const companyPanel = document.getElementById("company-panel");
 const companyMessage = document.getElementById("company-message");
 const titleForm = document.getElementById("title-form");
@@ -28,6 +33,71 @@ function resetCalendarForm() {
   document.getElementById("event-id").value = "";
   calendarForm.reset();
   cancelEdit.hidden = true;
+}
+
+function resetStoryForm() {
+  document.getElementById("story-id").value = "";
+  storyForm.reset();
+  storyCancel.hidden = true;
+}
+
+function renderStories(items) {
+  storyList.replaceChildren();
+  if (items.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "No MelodicVoice stories yet.";
+    storyList.append(li);
+    return;
+  }
+  for (const item of items) {
+    const li = document.createElement("li");
+    const published = item.published_at ? ` · ${item.published_at}` : "";
+    li.textContent = `${item.status} · ${item.title}${published} `;
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.textContent = "Edit";
+    edit.addEventListener("click", () => {
+      document.getElementById("story-id").value = String(item.id);
+      document.getElementById("story-title").value = item.title;
+      document.getElementById("story-body").value = item.body;
+      storyCancel.hidden = false;
+      storyMessage.textContent = "Editing stored story.";
+    });
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.textContent = item.status === "published" ? "Unpublish" : "Publish";
+    toggle.addEventListener("click", async () => {
+      storyMessage.textContent = "";
+      try {
+        const token = await csrfToken();
+        const action = item.status === "published" ? "unpublish" : "publish";
+        const response = await fetch(`/api/v1/admin/melodicvoice/${item.id}/${action}`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "X-CSRF-Token": token },
+        });
+        if (!response.ok) {
+          storyMessage.textContent = "Could not update the story.";
+          return;
+        }
+        await loadStories();
+        storyMessage.textContent = action === "publish" ? "Published." : "Unpublished.";
+      } catch (_error) {
+        storyMessage.textContent = "Admin is unavailable.";
+      }
+    });
+    li.append(edit, toggle);
+    storyList.append(li);
+  }
+}
+
+async function loadStories() {
+  const response = await fetch("/api/v1/admin/melodicvoice", { credentials: "same-origin" });
+  if (!response.ok) {
+    throw new Error("stories");
+  }
+  const body = await response.json();
+  renderStories(body.items || []);
 }
 
 function fillSelect(select, items, valueOf, labelOf, emptyLabel) {
@@ -210,15 +280,20 @@ async function refreshSession() {
   form.hidden = signedIn;
   logoutButton.hidden = !signedIn;
   calendarPanel.hidden = !signedIn;
+  storyPanel.hidden = !signedIn;
   companyPanel.hidden = !signedIn;
   messageEl.textContent = signedIn ? "Signed in." : "";
   if (signedIn) {
     await loadCalendar();
+    await loadStories();
     await loadCompanies();
   } else {
     resetCalendarForm();
+    resetStoryForm();
     calendarList.replaceChildren();
+    storyList.replaceChildren();
     calendarMessage.textContent = "";
+    storyMessage.textContent = "";
     titleLinkList.replaceChildren();
     studioLinkList.replaceChildren();
     companyMessage.textContent = "";
@@ -306,6 +381,45 @@ calendarForm.addEventListener("submit", async (event) => {
 cancelEdit.addEventListener("click", () => {
   resetCalendarForm();
   calendarMessage.textContent = "";
+});
+
+storyForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  storyMessage.textContent = "";
+  try {
+    const token = await csrfToken();
+    const storyId = document.getElementById("story-id").value;
+    const payload = {
+      title: document.getElementById("story-title").value,
+      body: document.getElementById("story-body").value,
+    };
+    const response = await fetch(
+      storyId ? `/api/v1/admin/melodicvoice/${storyId}` : "/api/v1/admin/melodicvoice",
+      {
+        method: storyId ? "PUT" : "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": token,
+        },
+        body: JSON.stringify(payload),
+      },
+    );
+    if (!response.ok) {
+      storyMessage.textContent = "Could not save the story.";
+      return;
+    }
+    resetStoryForm();
+    await loadStories();
+    storyMessage.textContent = "Saved.";
+  } catch (_error) {
+    storyMessage.textContent = "Admin is unavailable.";
+  }
+});
+
+storyCancel.addEventListener("click", () => {
+  resetStoryForm();
+  storyMessage.textContent = "";
 });
 
 titleForm.addEventListener("submit", async (event) => {

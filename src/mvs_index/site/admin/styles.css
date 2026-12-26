@@ -20,7 +20,15 @@ button {
   padding: 0.4rem 0.6rem;
 }
 
+textarea {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
 #calendar-list,
+#story-list,
 #title-link-list,
 #studio-link-list {
   list-style: none;
@@ -29,6 +37,7 @@ button {
 }
 
 #calendar-list li,
+#story-list li,
 #title-link-list li,
 #studio-link-list li {
   border-top: 1px solid #dddddd;
@@ -36,6 +45,7 @@ button {
 }
 
 #calendar-form button,
+#story-panel button,
 #company-panel button {
   margin-right: 0.5rem;
 }
