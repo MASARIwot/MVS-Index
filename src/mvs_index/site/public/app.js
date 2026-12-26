@@ -2297,10 +2297,13 @@ async function renderPrices(view) {
 async function renderCompany(view, symbol) {
   for (const path of [
     "/api/v1/status",
+    `/api/v1/companies/${encodeURIComponent(symbol)}`,
     `/api/v1/prices?symbol=${encodeURIComponent(symbol)}`,
     `/api/v1/prices/history?symbol=${encodeURIComponent(symbol)}`,
     "/api/v1/facts",
     "/api/v1/demo",
+    "/api/v1/news",
+    "/api/v1/calendar",
   ]) {
     cache.delete(path);
   }
@@ -2351,6 +2354,7 @@ async function renderCompany(view, symbol) {
   hero.append(quote);
   if (
     price &&
+    !m.missing(price.day_change) &&
     price.day_change_session_date &&
     price.day_change_session_date !== price.session_date
   ) {
