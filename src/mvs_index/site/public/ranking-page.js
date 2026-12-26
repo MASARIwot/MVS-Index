@@ -124,17 +124,11 @@
 
   function latestSnapshotDate(mentions, history) {
     let latest = "";
-    for (const item of (mentions && mentions.items) || []) {
-      if (isAnimeAnilistItem(item) && item.snapshot_date > latest) {
-        latest = item.snapshot_date;
-      }
-    }
-    if (latest) {
-      return latest;
-    }
-    for (const item of (history && history.items) || []) {
-      if (isAnimeAnilistItem(item) && item.snapshot_date > latest) {
-        latest = item.snapshot_date;
+    for (const payload of [mentions, history]) {
+      for (const item of (payload && payload.items) || []) {
+        if (isAnimeAnilistItem(item) && item.snapshot_date > latest) {
+          latest = item.snapshot_date;
+        }
       }
     }
     return latest;

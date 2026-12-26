@@ -202,4 +202,37 @@ assert.equal(
 );
 assert.equal(api.titleMetricPoints(recoveredHistory, recoveredTitles[0], "popularity").length, 1);
 
+const cachedMentions = {
+  items: [
+    snap(1, "Attack on Titan", "2026-12-25", "anilist_popularity", "1093793"),
+    snap(1, "Attack on Titan", "2026-12-25", "anilist_trending", "40"),
+    snap(2, "Demon Slayer", "2026-12-25", "anilist_popularity", "1027496"),
+    snap(2, "Demon Slayer", "2026-12-25", "anilist_trending", "23"),
+  ],
+};
+const freshHistory = {
+  items: [
+    snap(1, "Attack on Titan", "2026-12-25", "anilist_popularity", "1093793"),
+    snap(1, "Attack on Titan", "2026-12-25", "anilist_trending", "40"),
+    snap(1, "Attack on Titan", "2026-12-26", "anilist_popularity", "1094100"),
+    snap(1, "Attack on Titan", "2026-12-26", "anilist_trending", "42"),
+    snap(2, "Demon Slayer", "2026-12-25", "anilist_popularity", "1027496"),
+    snap(2, "Demon Slayer", "2026-12-25", "anilist_trending", "23"),
+    snap(2, "Demon Slayer", "2026-12-26", "anilist_popularity", "1027800"),
+    snap(2, "Demon Slayer", "2026-12-26", "anilist_trending", "25"),
+  ],
+};
+const mixedTitles = api.storedAnimeTitles(cachedMentions, freshHistory);
+const mixedDate = api.latestSnapshotDate(cachedMentions, freshHistory);
+assert.equal(mixedDate, "2026-12-26");
+assert.deepEqual(
+  api.rankedTitles(api.latestSnapshotTitles(mixedTitles, mixedDate), "popularity").map(
+    (item) => [item.title, item.popularity, item.snapshotDate],
+  ),
+  [
+    ["Attack on Titan", "1094100", "2026-12-26"],
+    ["Demon Slayer", "1027800", "2026-12-26"],
+  ],
+);
+
 console.log("ranking page helpers ok");
