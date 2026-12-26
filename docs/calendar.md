@@ -17,6 +17,14 @@ The worker cycle stays on `WORKER_INTERVAL_SECONDS`, default 30 seconds, for pri
 
 An empty calendar is valid. If AniList currently publishes no complete upcoming dates, and admin has stored none, the public calendar stays empty. If the AniList request fails, the worker stores nothing new for that run and keeps the dates already saved.
 
+## Episode airings
+
+`/calendar/episodes` is a separate page for upcoming episodes. The worker collects AniList GraphQL `Page.airingSchedules` for the next nine days, following `hasNextPage` for at most ten pages of 50 rows. It stores each published airing in `episode_airings`: the AniList airing id, media id, related title, published English or romaji title, episode number, timezone-aware airing instant, and collection time. Episodes published at the same instant remain separate rows. Adult and cancelled titles are omitted, as in the premiere calendar.
+
+`EPISODE_INTERVAL_SECONDS` defaults to 3600 seconds. Each complete collection updates moved airings and removes rows that are past or no longer published in the window. If any page fails, the previous schedule remains and the worker retries after five minutes. The table does not keep a history of aired episodes.
+
+`GET /api/v1/episodes` reads only stored rows for the remaining part of today and the following six days in Europe/Oslo. The page shows the stored clock time, episode number, and a countdown calculated from that instant. A poster appears only when the related title already has a stored poster file. AniList does not publish the broadcast or streaming source of an individual airing, so the page does not show one.
+
 ## Admin
 
 Create and edit events on the loopback admin after sign-in. Public `/admin` stays closed. Writes need the admin gateway header, a session cookie, and `X-CSRF-Token`. Related tickers and titles must already exist. This slice does not add title or ticker editing. A later calendar collection refreshes collected AniList rows from the source.

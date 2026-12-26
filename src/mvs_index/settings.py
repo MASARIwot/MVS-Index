@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     openai_headline_limit: int = Field(default=40, alias="OPENAI_HEADLINE_LIMIT")
     worker_interval_seconds: int = Field(default=30, alias="WORKER_INTERVAL_SECONDS")
     calendar_interval_seconds: int = Field(default=21600, alias="CALENDAR_INTERVAL_SECONDS")
+    episode_interval_seconds: int = Field(default=3600, alias="EPISODE_INTERVAL_SECONDS")
     login_max_failures: int = Field(default=5, alias="LOGIN_MAX_FAILURES")
     login_window_seconds: int = Field(default=900, alias="LOGIN_WINDOW_SECONDS")
     price_backfill_days: int = Field(default=730, alias="PRICE_BACKFILL_DAYS")

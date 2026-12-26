@@ -40,6 +40,7 @@ from mvs_index.api.auth import (
 )
 from mvs_index.api.calendar import register_calendar_routes
 from mvs_index.api.companies import register_company_routes
+from mvs_index.api.episodes import register_episode_routes
 from mvs_index.api.favorites import register_favorite_routes
 from mvs_index.api.feed import register_feed_routes
 from mvs_index.api.melodicvoice import register_melodicvoice_routes
@@ -283,6 +284,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         require_csrf=require_csrf,
         posters=posters,
     )
+    register_episode_routes(app, db_session=db_session, posters=posters)
     register_company_routes(
         app,
         db_session=db_session,

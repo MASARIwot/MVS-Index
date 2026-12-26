@@ -441,6 +441,9 @@ function parseRoute(pathname) {
   if (clean === `${BASE}/calendar`) {
     return { name: "calendar", nav: "calendar" };
   }
+  if (!BASE && clean === "/calendar/episodes" && window.MvsEpisodeSchedule) {
+    return { name: "episodes", nav: "calendar" };
+  }
   if (clean === `${BASE}/favorites`) {
     return { name: "favorites", nav: "favorites" };
   }
@@ -2970,6 +2973,9 @@ async function renderCalendar(view) {
   const calendarCard = card();
   calendarCard.classList.add("calendar-week-card-wrap");
   calendarCard.append(el("h1", "", "Календар"));
+  if (!BASE && episodeSchedulePage) {
+    calendarCard.append(episodeSchedulePage.navigation("calendar"));
+  }
   if (storedItems.length === 0) {
     calendarCard.append(
       el(
@@ -3636,8 +3642,24 @@ async function renderMissing(view) {
   view.append(section);
 }
 
+const episodeSchedulePage = !BASE && window.MvsEpisodeSchedule
+  ? new window.MvsEpisodeSchedule.EpisodeSchedulePage({
+      week: calendarWeekApi(),
+      link: (path, text) => link(sitePath(path), text),
+      titleId: storedTitleId,
+      titlePath,
+      poster: (item) => releasePoster(item),
+      readStatus: () => readJson("/api/v1/status"),
+      setUpdated,
+      formatTime: formatOsloTime,
+    })
+  : null;
+
 async function render() {
   const route = parseRoute(location.pathname);
+  if (episodeSchedulePage) {
+    episodeSchedulePage.stop();
+  }
   state.routeName = route.name;
   markNav(route.nav);
   const view = document.getElementById("view");
@@ -3665,6 +3687,8 @@ async function render() {
       await renderMelodicVoiceStory(view, route.storyId);
     } else if (route.name === "calendar") {
       await renderCalendar(view);
+    } else if (route.name === "episodes") {
+      await episodeSchedulePage.render(view);
     } else if (route.name === "favorites") {
       await renderFavorites(view);
     } else {
