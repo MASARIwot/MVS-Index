@@ -1,14 +1,28 @@
 from __future__ import annotations
 
+import logging
 from urllib.parse import urlparse
 
 import httpx
 
-from mvs_index.collection.errors import ProviderError
+from mvs_index.collection.errors import ProviderError, sanitize_text
 from mvs_index.collection.posters import MAX_POSTER_BYTES, safe_anilist_cover_url
 
 DEFAULT_TIMEOUT_SECONDS = 20.0
 USER_AGENT = "MVS-Index/0.1 (daily collection; +https://github.com/MASARIwot/MVS-Index)"
+
+
+class _HttpxLogFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                sanitize_text(str(arg)) if isinstance(arg, httpx.URL) else arg
+                for arg in record.args
+            )
+        return True
+
+
+logging.getLogger("httpx").addFilter(_HttpxLogFilter())
 
 
 class HttpxTextFetcher:

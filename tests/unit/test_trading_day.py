@@ -1,8 +1,7 @@
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from mvs_index.analysis.trading_day import (
-    ExchangeCalendar,
     add_trading_sessions,
     get_exchange,
     is_trading_day,
@@ -18,12 +17,7 @@ def test_weekend_is_not_a_trading_day() -> None:
 
 
 def test_holiday_is_not_a_trading_day() -> None:
-    calendar = ExchangeCalendar(
-        "XTKS",
-        "Asia/Tokyo",
-        time(15, 30),
-        holidays=frozenset({date(2026, 12, 31)}),
-    )
+    calendar = get_exchange("XTKS")
     assert is_trading_day(calendar, date(2026, 12, 31)) is False
 
 
@@ -50,9 +44,9 @@ def test_us_and_tokyo_can_disagree_on_session_date() -> None:
 
 def test_five_trading_sessions_skip_weekend() -> None:
     nyse = get_exchange("XNYS")
-    # Friday 18 Dec 2026 plus 5 sessions is Monday 28 Dec? 
-    # Fri 18 -> Mon 21, Tue 22, Wed 23, Thu 24, Fri 25.
-    assert add_trading_sessions(nyse, date(2026, 12, 18), 5) == date(2026, 12, 25)
+    # Friday 18 Dec 2026 plus 5 sessions skips Christmas Day.
+    # Fri 18 -> Mon 21, Tue 22, Wed 23, Thu 24, Mon 28.
+    assert add_trading_sessions(nyse, date(2026, 12, 18), 5) == date(2026, 12, 28)
 
 
 def test_tokyo_close_is_0630_utc_in_december() -> None:

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from mvs_index.collection.errors import ProviderError
+from mvs_index.collection.errors import ProviderError, log_provider_failure
 from mvs_index.collection.ports import DailyBar, PriceProvider
 
 
@@ -20,12 +20,25 @@ class FallbackPriceProvider:
             bars = await self._primary.history(symbol, start, end)
             if bars:
                 return bars
-        except ProviderError:
-            bars = []
+            log_provider_failure(
+                symbol, start, end, self._primary.name,
+                ProviderError(f"{self._primary.name} returned no bars for {symbol}"),
+            )
+        except ProviderError as exc:
+            log_provider_failure(symbol, start, end, self._primary.name, exc)
         try:
             fallback_bars = await self._fallback.history(symbol, start, end)
         except ProviderError as exc:
-            raise ProviderError(f"no price provider returned bars for {symbol}") from exc
+            log_provider_failure(symbol, start, end, self._fallback.name, exc)
+            error = ProviderError(f"no price provider returned bars for {symbol}")
+            error.logged = True
+            raise error from exc
         if not fallback_bars:
-            raise ProviderError(f"no price provider returned bars for {symbol}")
+            log_provider_failure(
+                symbol, start, end, self._fallback.name,
+                ProviderError(f"{self._fallback.name} returned no bars for {symbol}"),
+            )
+            error = ProviderError(f"no price provider returned bars for {symbol}")
+            error.logged = True
+            raise error
         return fallback_bars

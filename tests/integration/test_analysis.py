@@ -31,7 +31,7 @@ from mvs_index.settings import Settings
 pytestmark = pytest.mark.integration
 
 CALL_SESSION = date(2026, 12, 18)
-HORIZON_END = date(2026, 12, 25)
+HORIZON_END = date(2026, 12, 28)  # Five sessions after 18 Dec, skipping Christmas Day.
 PRICE_DAYS = [
     date(2026, 12, 11),
     date(2026, 12, 14),
@@ -45,7 +45,7 @@ HORIZON_DAYS = [
     date(2026, 12, 22),
     date(2026, 12, 23),
     date(2026, 12, 24),
-    date(2026, 12, 25),
+    date(2026, 12, 28),
 ]
 
 

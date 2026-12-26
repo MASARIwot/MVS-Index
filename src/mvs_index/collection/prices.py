@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.analysis.trading_day import get_exchange, is_trading_day
 from mvs_index.collection.clock import Clock
-from mvs_index.collection.errors import ProviderError
+from mvs_index.collection.errors import ProviderError, log_provider_failure
 from mvs_index.collection.ports import PriceProvider
 from mvs_index.collection.schedule import latest_collectable_session, parse_run_at
 from mvs_index.collection.store import active_tickers, last_price_date, upsert_daily_bar
@@ -53,7 +53,9 @@ class PriceCollector:
                 continue
             try:
                 bars = await self._provider.history(ticker.symbol, start, latest)
-            except ProviderError:
+            except ProviderError as exc:
+                if not exc.logged:
+                    log_provider_failure(ticker.symbol, start, latest, self._provider.name, exc)
                 failed += 1
                 continue
             for bar in bars:
