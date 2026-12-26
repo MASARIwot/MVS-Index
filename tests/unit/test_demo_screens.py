@@ -62,7 +62,10 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert 'readJson("/api/v1/index")' in script
     assert 'readJson("/api/v1/index/history")' in script
     assert "index-chart" in script
-    assert "Відкриває графік компанії" in script
+    assert "Відкриває графік компанії" not in script
+    assert "Оберіть рядок, щоб відкрити графік компанії." in script
+    assert 'src="/market-history.js"' in html
+    assert 'src="/market-history.js"' in (PUBLIC / "index.html").read_text()
     assert "Демо, це не сигнал купувати." in script
     assert "Прем’єра" in script
     assert "Сайт дати не вигадує" in script

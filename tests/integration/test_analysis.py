@@ -171,6 +171,11 @@ async def test_api_reads_stored_facts_and_demo(api_client: AsyncClient) -> None:
     demo_row = next(item for item in demo.json()["items"] if item["symbol"] == "NFLX")
     assert fact_row["session_date"] == CALL_SESSION.isoformat()
     assert fact_row["day_change"] is not None
+    prices = await api_client.get("/api/v1/prices", params={"symbol": "NFLX"})
+    assert prices.status_code == 200
+    price_row = prices.json()["items"][0]
+    assert price_row["day_change_session_date"] == fact_row["session_date"]
+    assert price_row["day_change"] == fact_row["day_change"]
     assert demo_row["mode"] == "price_only"
     assert demo.json()["disclaimer"] == "Demo, not a buy signal."
 
