@@ -70,6 +70,14 @@ assert.match(api.titleScaleNote("popularity"), /не від нуля/);
 assert.equal(api.titleScaleNote("trending"), "");
 const trendingRange = api.titleYRange("trending", api.titleMetricPoints(several.history, "trending"));
 assert.equal(trendingRange[0], 0);
+const widePopularity = api.titleYRange("popularity", [
+  { value: 1 },
+  { value: 10000 },
+]);
+assert.ok(widePopularity[0] > 0);
+assert.ok(widePopularity[0] < 1);
+const flatLowPopularity = api.titleYRange("popularity", [{ value: 2 }, { value: 2 }]);
+assert.ok(flatLowPopularity[0] > 0);
 
 const gapped = {
   history: [
@@ -148,5 +156,44 @@ assert.equal(mixedFeed[0].date, "2026-12-26");
 assert.equal(mixedFeed.at(-1).kind, "headline");
 assert.equal(api.titleShowsCompany(mixed), false);
 assert.equal(api.titleShowsCompany({ companies: [{ symbol: "7974.T" }] }), true);
+
+const steamOnly = {
+  history: [
+    snap("2026-12-23", "steam", "1200"),
+    snap("2026-12-24", "steam", "1350"),
+    snap("2026-12-26", "steam", "1400"),
+  ],
+  calendar: [],
+  headlines: [],
+  companies: [],
+};
+assert.equal(api.titleHasAnilistHistory(steamOnly.history), false);
+assert.equal(api.titleChartMetric(steamOnly.history, "popularity"), "steam");
+assert.equal(api.titleMetricPoints(steamOnly.history, "popularity").length, 0);
+assert.equal(api.titleMetricPoints(steamOnly.history, "steam").length, 3);
+assert.equal(
+  api.titleHistoryCopy(steamOnly.history, "steam"),
+  "Збережено 3 дні. Точок для лінії ще мало.",
+);
+assert.deepEqual(
+  api.titleChartSeries(steamOnly.history, "steam").map((item) => [item.session_date, item.value]),
+  [
+    ["2026-12-23", 1200],
+    ["2026-12-24", 1350],
+    ["2026-12-25", null],
+    ["2026-12-26", 1400],
+  ],
+);
+const steamFeed = api.titleFeedItems(steamOnly);
+assert.equal(steamFeed[0].kind, "appearance");
+assert.equal(steamFeed[0].metric, "steam");
+assert.equal(steamFeed[0].date, "2026-12-26");
+assert.equal(steamFeed[0].value, 1400);
+assert.equal(
+  steamFeed.some((item) => item.kind === "change" && item.from === 1200 && item.to === 1350),
+  true,
+);
+assert.equal(api.titleSnapshotCaption("steam"), "Збережені знімки Steam.");
+assert.ok(api.titleYRange("steam", api.titleMetricPoints(steamOnly.history, "steam"))[0] > 0);
 
 console.log("title page helpers ok");

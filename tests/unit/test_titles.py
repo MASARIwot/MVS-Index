@@ -63,6 +63,9 @@ def test_home_shows_popularity_top_and_title_pages() -> None:
     assert "Шкала популярності в межах збережених значень цього тайтла і не від нуля." in title_page
     assert "Збережено 1 день. Лінію зміни ще не можна намалювати." in title_page
     assert "spanGaps: false" in script
+    assert "points: showPoints ? { show: true, size: 7 } : undefined" not in script
+    assert "Гравці Steam" in title_page
+    assert "titleChartMetric" in script
 
 
 def test_title_page_helpers_cover_stored_history_and_feed() -> None:

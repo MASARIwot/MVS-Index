@@ -620,7 +620,7 @@ function drawChart(
           stroke: "#222262",
           width: 2,
           fill: "rgba(34,34,98,0.08)",
-          points: showPoints ? { show: true, size: 7 } : undefined,
+          ...(showPoints ? { points: { show: true, size: 7 } } : {}),
         },
       ],
     },
@@ -2630,7 +2630,6 @@ function titlePageApi() {
 
 function paintTitleChart(chartCard, payload) {
   const api = titlePageApi();
-  const metric = state.titleMetric === "trending" ? "trending" : "popularity";
   const history = payload.history || [];
   destroyChart();
   state.chartItems = [];
@@ -2639,10 +2638,8 @@ function paintTitleChart(chartCard, payload) {
     chartCard.append(el("p", "empty-line", "Збереженої історії ще немає."));
     return;
   }
-  const hasHistory =
-    api.titleMetricPoints(history, "popularity").length > 0 ||
-    api.titleMetricPoints(history, "trending").length > 0;
-  if (hasHistory) {
+  const metric = api.titleChartMetric(history, state.titleMetric);
+  if (api.titleHasAnilistHistory(history)) {
     chartCard.append(
       metricToggle(metric, (next) => {
         state.titleMetric = next;
@@ -2655,7 +2652,7 @@ function paintTitleChart(chartCard, payload) {
   if (!points.length) {
     return;
   }
-  chartCard.append(el("p", "muted", api.titleSnapshotCaption()));
+  chartCard.append(el("p", "muted", api.titleSnapshotCaption(metric)));
   if (points.length === 1) {
     const only = points[0];
     chartCard.append(

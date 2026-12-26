@@ -2,13 +2,37 @@
 (function (root) {
   const POPULARITY = "anilist_popularity";
   const TRENDING = "anilist_trending";
+  const STEAM = "steam";
 
   function metricSource(metric) {
+    if (metric === "steam") {
+      return STEAM;
+    }
     return metric === "popularity" ? POPULARITY : TRENDING;
   }
 
   function metricLabel(metric) {
+    if (metric === "steam") {
+      return "Гравці Steam";
+    }
     return metric === "popularity" ? "Популярність" : "У тренді";
+  }
+
+  function titleHasAnilistHistory(history) {
+    return (
+      titleMetricPoints(history, "popularity").length > 0 ||
+      titleMetricPoints(history, "trending").length > 0
+    );
+  }
+
+  function titleChartMetric(history, metric) {
+    if (titleHasAnilistHistory(history)) {
+      return metric === "trending" ? "trending" : "popularity";
+    }
+    if (titleMetricPoints(history, "steam").length > 0) {
+      return "steam";
+    }
+    return metric === "trending" ? "trending" : "popularity";
   }
 
   function shiftDayKey(dayKey, delta) {
@@ -119,7 +143,10 @@
     return "";
   }
 
-  function titleSnapshotCaption() {
+  function titleSnapshotCaption(metric) {
+    if (metric === "steam") {
+      return "Збережені знімки Steam.";
+    }
     return "Збережені знімки AniList, не весь каталог.";
   }
 
@@ -140,10 +167,25 @@
     return [min - pad, max + pad];
   }
 
+  function aboveZeroRange(min, max) {
+    const padded = paddedRange(min, max);
+    if (min <= 0) {
+      return padded;
+    }
+    let low = padded[0];
+    if (low <= 0) {
+      low = Math.max(min / 2, Number.MIN_VALUE);
+    }
+    if (low >= min) {
+      low = min > 1 ? min - 1 : min / 2;
+    }
+    return [low, padded[1]];
+  }
+
   function titleYRange(metric, points) {
     const values = storedNumbers(points);
     if (!values.length) {
-      return metric === "trending" ? [0, 1] : [0, 1];
+      return metric === "trending" ? [0, 1] : [1, 2];
     }
     const min = Math.min(...values);
     const max = Math.max(...values);
@@ -152,7 +194,7 @@
       const padded = paddedRange(0, top);
       return [0, padded[1]];
     }
-    return paddedRange(min, max);
+    return aboveZeroRange(min, max);
   }
 
   function appearanceItem(metric, point) {
@@ -178,7 +220,12 @@
 
   function snapshotFeedItems(history) {
     const items = [];
-    for (const metric of ["popularity", "trending"]) {
+    const metrics = titleHasAnilistHistory(history)
+      ? ["popularity", "trending"]
+      : titleMetricPoints(history, "steam").length
+        ? ["steam"]
+        : ["popularity", "trending"];
+    for (const metric of metrics) {
       const points = titleMetricPoints(history, metric);
       for (let index = 0; index < points.length; index += 1) {
         const current = points[index];
@@ -248,6 +295,8 @@
     titleYRange,
     titleFeedItems,
     titleShowsCompany,
+    titleHasAnilistHistory,
+    titleChartMetric,
     metricLabel,
     daysBetween,
   };
