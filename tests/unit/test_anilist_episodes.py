@@ -159,3 +159,57 @@ def test_episode_schedule_browser_helpers():
     )
     assert result.returncode == 0, result.stderr or result.stdout
     assert "episode schedule helpers ok" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "cover,expected",
+    [
+        (
+            {
+                "extraLarge": "https://s4.anilist.co/extra.jpg",
+                "large": "https://s4.anilist.co/large.jpg",
+            },
+            "https://s4.anilist.co/extra.jpg",
+        ),
+        (
+            {"extraLarge": None, "large": "https://s4.anilist.co/large.png"},
+            "https://s4.anilist.co/large.png",
+        ),
+        ({"medium": "https://s4.anilist.co/medium.jpg"}, "https://s4.anilist.co/medium.jpg"),
+        (
+            {"extraLarge": "https://[bad", "large": "https://s4.anilist.co/large.jpg"},
+            "https://s4.anilist.co/large.jpg",
+        ),
+        (
+            {
+                "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg",
+                "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg",
+                "medium": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/small/default.jpg",
+            },
+            None,
+        ),
+        ({"large": "https://example.com/cover.jpg"}, None),
+        (None, None),
+        ("invalid", None),
+    ],
+)
+async def test_episode_collection_reads_published_covers(cover, expected):
+    row = episode_row()
+    row["media"]["coverImage"] = cover
+    poster = Poster([page([row])])
+    result = await AniListEpisodeProvider(poster).upcoming(NOW)
+    assert result[0].cover_url == expected
+    assert "coverImage { extraLarge large medium }" in poster.calls[0][1]["query"]
+
+
+def test_episode_schedule_renders_ukrainian_counts():
+    node = shutil.which("node")
+    assert node, "node is required to check episode schedule counts"
+    result = subprocess.run(
+        [node, str(ROOT / "tests/unit/episode_schedule_counts.js")],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+    assert "episode schedule counts ok" in result.stdout

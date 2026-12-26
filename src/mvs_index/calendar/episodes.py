@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 
 from sqlalchemy import delete, select
@@ -25,6 +25,8 @@ class PublishedEpisode:
     title: str
     episode: int
     airing_at: datetime
+    # A cover change between pages does not change the published airing schedule.
+    cover_url: str | None = field(default=None, compare=False)
 
 
 def as_utc(value: datetime) -> datetime:
