@@ -21,6 +21,7 @@ assert.deepEqual(api.storedAnimeTitles(emptyMentions, emptyHistory), []);
 assert.deepEqual(api.rankedTitles([], "popularity"), []);
 assert.equal(api.emptyRankingCopy(), "Знімків AniList ще немає.");
 assert.equal(api.snapshotDayCount(emptyHistory), 0);
+assert.equal(api.snapshotDayCount(emptyHistory, emptyMentions), 0);
 assert.equal(api.historyCopy(0, false), "Знімків AniList ще немає.");
 assert.equal(api.COMPARE_LIMIT, 5);
 
@@ -150,5 +151,55 @@ assert.equal(
   candidates.some((item) => item.titleId === 3),
   true,
 );
+
+const steamOnlyLatest = {
+  items: [
+    {
+      title_id: 9,
+      title: "Counter-Strike 2",
+      kind: "game",
+      source: "steam",
+      value: "18422",
+      snapshot_date: "2026-12-26",
+      poster_url: null,
+    },
+  ],
+};
+const historyOnlyAnime = {
+  items: [
+    snap(1, "Attack on Titan", "2026-12-25", "anilist_popularity", "1093793"),
+    snap(1, "Attack on Titan", "2026-12-25", "anilist_trending", "40"),
+    snap(2, "Demon Slayer", "2026-12-25", "anilist_popularity", "1027496"),
+    snap(2, "Demon Slayer", "2026-12-25", "anilist_trending", "23"),
+  ],
+};
+const fallbackTitles = api.storedAnimeTitles(steamOnlyLatest, historyOnlyAnime);
+const fallbackDate = api.latestSnapshotDate(steamOnlyLatest, historyOnlyAnime);
+assert.equal(fallbackDate, "2026-12-25");
+assert.deepEqual(
+  api.rankedTitles(api.latestSnapshotTitles(fallbackTitles, fallbackDate), "popularity").map(
+    (item) => item.title,
+  ),
+  ["Attack on Titan", "Demon Slayer"],
+);
+
+const mentionsOnly = {
+  items: [
+    snap(1, "Attack on Titan", "2026-12-25", "anilist_popularity", "1093793"),
+    snap(1, "Attack on Titan", "2026-12-25", "anilist_trending", "40"),
+  ],
+};
+assert.equal(api.snapshotDayCount(emptyHistory, mentionsOnly), 1);
+const recoveredHistory = api.rankingHistory(emptyHistory, mentionsOnly);
+assert.equal(recoveredHistory.items.length, 2);
+const recoveredTitles = api.storedAnimeTitles(mentionsOnly, recoveredHistory);
+assert.equal(
+  api.rankedTitles(
+    api.latestSnapshotTitles(recoveredTitles, api.latestSnapshotDate(mentionsOnly, recoveredHistory)),
+    "popularity",
+  )[0].title,
+  "Attack on Titan",
+);
+assert.equal(api.titleMetricPoints(recoveredHistory, recoveredTitles[0], "popularity").length, 1);
 
 console.log("ranking page helpers ok");

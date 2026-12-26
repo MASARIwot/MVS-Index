@@ -133,3 +133,53 @@ async def test_ranking_reads_keep_stored_popularity_trending_and_gaps(
     assert "2026-12-24" not in titan_popularity_days
     assert firefly_popularity_days == {"2026-12-25"}
     assert all(item["kind"] != "game" or item["source"] == "steam" for item in history_items)
+
+
+@pytest.mark.asyncio
+async def test_latest_mentions_can_be_steam_only_while_anime_history_remains(
+    settings: Settings, api_client: AsyncClient
+) -> None:
+    init_engine(settings)
+    factory = get_session_factory()
+    async with factory() as session:
+        await _reset_ranking_reads(session)
+        titan = Title(
+            kind="anime",
+            name_en="Attack on Titan",
+            name_uk="Attack on Titan",
+            external_id="16498",
+        )
+        steam = Title(
+            kind="game",
+            name_en="Counter-Strike 2",
+            name_uk="Counter-Strike 2",
+            external_id="730",
+        )
+        session.add_all([titan, steam])
+        await session.flush()
+        session.add_all(
+            [
+                _snapshot(titan.id, date(2026, 12, 25), "anilist_popularity", "1093793"),
+                _snapshot(titan.id, date(2026, 12, 25), "anilist_trending", "40"),
+                _snapshot(steam.id, date(2026, 12, 26), "steam", "18422"),
+            ]
+        )
+        await session.commit()
+        titan_id = titan.id
+
+    latest = await api_client.get("/api/v1/mentions")
+    history = await api_client.get("/api/v1/mentions/history")
+
+    await dispose_engine()
+
+    latest_items = latest.json()["items"]
+    assert {item["snapshot_date"] for item in latest_items} == {"2026-12-26"}
+    assert all(item["kind"] != "anime" for item in latest_items)
+    history_anime = [
+        item
+        for item in history.json()["items"]
+        if item["title_id"] == titan_id and item["source"] == "anilist_popularity"
+    ]
+    assert {item["snapshot_date"] for item in history_anime} == {"2026-12-25"}
+    assert history_anime[0]["value"]
+

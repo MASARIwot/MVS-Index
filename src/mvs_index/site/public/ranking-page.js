@@ -109,7 +109,8 @@
       if (!isAnimeAnilistItem(item)) {
         continue;
       }
-      remember(item);
+      const current = remember(item);
+      applyMetric(current, item.source, item.value, item.snapshot_date);
     }
     for (const item of (mentions && mentions.items) || []) {
       if (!isAnimeAnilistItem(item)) {
@@ -323,14 +324,30 @@
     return `Збережено ${dayCount} ${ukrainianDayWord(dayCount)} знімків.`;
   }
 
-  function snapshotDayCount(history) {
+  function snapshotDayCount(history, mentions) {
     const days = new Set();
     for (const item of (history && history.items) || []) {
       if (isAnimeAnilistItem(item)) {
         days.add(item.snapshot_date);
       }
     }
+    if (days.size === 0) {
+      for (const item of (mentions && mentions.items) || []) {
+        if (isAnimeAnilistItem(item)) {
+          days.add(item.snapshot_date);
+        }
+      }
+    }
     return days.size;
+  }
+
+  function rankingHistory(history, mentions) {
+    if (((history && history.items) || []).some((item) => isAnimeAnilistItem(item))) {
+      return history;
+    }
+    return {
+      items: ((mentions && mentions.items) || []).filter((item) => isAnimeAnilistItem(item)),
+    };
   }
 
   function rankCaption(count, snapshotDate, dateText) {
@@ -466,6 +483,7 @@
     removeCompareTitle,
     historyCopy,
     snapshotDayCount,
+    rankingHistory,
     rankCaption,
     rankingIntro,
     emptyRankingCopy,

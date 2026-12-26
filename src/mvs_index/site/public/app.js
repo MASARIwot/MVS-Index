@@ -3286,11 +3286,12 @@ async function renderRanking(view) {
 
   const metric = api.rankingMetric(state.rankingMetric);
   state.rankingMetric = metric;
+  mentionHistory = api.rankingHistory(mentionHistory, mentions);
   const titles = api.storedAnimeTitles(mentions, mentionHistory);
   const snapshotDate = api.latestSnapshotDate(mentions, mentionHistory);
   const latest = api.latestSnapshotTitles(titles, snapshotDate);
   const ranked = api.rankedTitles(latest, metric);
-  const dayCount = api.snapshotDayCount(mentionHistory);
+  const dayCount = api.snapshotDayCount(mentionHistory, mentions);
   const dateText = snapshotDate ? formatUkrainianDay(snapshotDate, { withYear: true }) : "";
 
   intro.append(el("p", "muted", api.rankingIntro(metric)));
