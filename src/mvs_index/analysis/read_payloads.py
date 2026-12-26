@@ -33,7 +33,7 @@ async def price_read_payload(
     facts = await _latest_day_changes(session)
     decorated: list[dict[str, object]] = []
     for item in items:
-        day_change = facts.get(str(item["symbol"]))
+        day_change, day_change_session_date = facts.get(str(item["symbol"]), (None, None))
         stale = bool(item.get("stale")) or item.get("close") is None
         text_en = price_item_text(
             language="en",
@@ -60,6 +60,7 @@ async def price_read_payload(
         row = dict(item)
         row["stale"] = stale
         row["day_change"] = day_change
+        row["day_change_session_date"] = day_change_session_date
         row["text"] = {"uk": text_uk, "en": text_en}
         decorated.append(row)
     session_dates = [
@@ -169,9 +170,9 @@ async def digest_read_payload(session: AsyncSession, as_of: str) -> dict[str, ob
     )
 
 
-async def _latest_day_changes(session: AsyncSession) -> dict[str, str | None]:
+async def _latest_day_changes(session: AsyncSession) -> dict[str, tuple[str | None, str | None]]:
     tickers = (await session.execute(select(Ticker))).scalars().all()
-    changes: dict[str, str | None] = {}
+    changes: dict[str, tuple[str | None, str | None]] = {}
     for ticker in tickers:
         fact = await session.scalar(
             select(TickerFact)
@@ -179,5 +180,12 @@ async def _latest_day_changes(session: AsyncSession) -> dict[str, str | None]:
             .order_by(TickerFact.session_date.desc())
             .limit(1)
         )
-        changes[ticker.symbol] = None if fact is None or fact.day_change is None else str(fact.day_change)
+        changes[ticker.symbol] = (
+            (None, None)
+            if fact is None
+            else (
+                None if fact.day_change is None else str(fact.day_change),
+                fact.session_date.isoformat(),
+            )
+        )
     return changes

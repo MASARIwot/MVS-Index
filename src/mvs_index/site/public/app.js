@@ -2017,8 +2017,14 @@ function marketFactMismatch(price, fact) {
   return Boolean(price && fact && fact.session_date && fact.session_date !== price.session_date);
 }
 
-function marketDayChange(price, fact) {
-  return marketFactMismatch(price, fact) ? null : price.day_change;
+function marketDayChange(price) {
+  if (
+    price.day_change_session_date &&
+    price.day_change_session_date !== price.session_date
+  ) {
+    return null;
+  }
+  return price.day_change;
 }
 
 function marketStaleCell(text, stale) {
@@ -2056,7 +2062,7 @@ function renderCompanyTable(prices, facts) {
       el(
         "p",
         "row-meta market-mismatch",
-        "Для деяких цін немає зміни за ту саму сесію. Додаткові показники цих компаній збережено за інші дати: " +
+        "Додаткові показники деяких компаній збережено за інші дати, ніж їхні ціни: " +
           mismatched
             .map(({ price, fact }) => `${price.symbol} — ${m.date(fact.session_date)}`)
             .join("; ") +
@@ -2086,8 +2092,8 @@ function renderCompanyTable(prices, facts) {
     {
       label: "Зміна за день",
       numeric: true,
-      render: ({ price, fact }) => m.percent(marketDayChange(price, fact)),
-      tone: ({ price, fact }) => m.tone(marketDayChange(price, fact)),
+      render: ({ price }) => m.percent(marketDayChange(price)),
+      tone: ({ price }) => m.tone(marketDayChange(price)),
     },
     {
       label: "Сесія",
@@ -2237,6 +2243,16 @@ function renderCompanyDemo(items, disclaimer) {
 }
 
 async function renderPrices(view) {
+  for (const path of [
+    "/api/v1/status",
+    "/api/v1/prices",
+    "/api/v1/facts",
+    "/api/v1/demo",
+    "/api/v1/index",
+    "/api/v1/index/history",
+  ]) {
+    cache.delete(path);
+  }
   const [status, prices, facts, demo, indexPayload, indexHistory] = await Promise.all([
     readJson("/api/v1/status"),
     readJson("/api/v1/prices"),
@@ -2279,6 +2295,15 @@ async function renderPrices(view) {
 }
 
 async function renderCompany(view, symbol) {
+  for (const path of [
+    "/api/v1/status",
+    `/api/v1/prices?symbol=${encodeURIComponent(symbol)}`,
+    `/api/v1/prices/history?symbol=${encodeURIComponent(symbol)}`,
+    "/api/v1/facts",
+    "/api/v1/demo",
+  ]) {
+    cache.delete(path);
+  }
   const [status, company, prices, history, facts, demo, news, calendar] = await Promise.all([
     readJson("/api/v1/status"),
     readJson(`/api/v1/companies/${encodeURIComponent(symbol)}`, { allow404: true }),
@@ -2303,7 +2328,7 @@ async function renderCompany(view, symbol) {
   const m = window.MvsMarketHistory;
   const price = prices && prices.items && prices.items[0] ? prices.items[0] : null;
   const fact = (facts.items || []).find((item) => item.symbol === symbol);
-  const dayChange = price ? marketDayChange(price, fact) : null;
+  const dayChange = price ? marketDayChange(price) : null;
   const name = (company && company.name_en) || (price && price.name_en) || symbol;
   const layout = board("company-board");
   const hero = card();
@@ -2324,12 +2349,16 @@ async function renderCompany(view, symbol) {
     quote.append(el("span", "muted", "Ціни ще немає."));
   }
   hero.append(quote);
-  if (marketFactMismatch(price, fact)) {
+  if (
+    price &&
+    price.day_change_session_date &&
+    price.day_change_session_date !== price.session_date
+  ) {
     hero.append(
       el(
         "p",
         "row-meta market-mismatch",
-        `Зміну за день для цієї ціни не збережено. Збережені показники стосуються сесії ${m.date(fact.session_date)}.`,
+        `Зміну за день для цієї ціни не збережено. Остання збережена зміна стосується сесії ${m.date(price.day_change_session_date)}.`,
       ),
     );
   }
