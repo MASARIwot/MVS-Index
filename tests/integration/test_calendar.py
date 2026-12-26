@@ -331,3 +331,64 @@ async def test_public_calendar_returns_stored_poster_only_when_file_exists(
     items = {item["title_en"]: item["poster_url"] for item in public.json()["items"]}
     assert items["Has poster"] == "/posters/21.jpg"
     assert items["No poster file"] is None
+
+
+@pytest.mark.asyncio
+async def test_calendar_date_window_returns_only_stored_events_in_range(
+    api_client: AsyncClient,
+) -> None:
+    factory = get_session_factory()
+    store = CalendarStore()
+    async with factory() as session:
+        await _reset_calendar(session)
+        await store.create(
+            session,
+            CalendarDraft.from_fields(
+                event_date=date(2026, 12, 20),
+                kind="premiere",
+                title_en="Previous Sunday",
+            ),
+        )
+        await store.create(
+            session,
+            CalendarDraft.from_fields(
+                event_date=date(2026, 12, 23),
+                kind="premiere",
+                title_en="Week premiere",
+            ),
+        )
+        await store.create(
+            session,
+            CalendarDraft.from_fields(
+                event_date=date(2026, 12, 27),
+                kind="season_finale",
+                title_en="Week finale",
+            ),
+        )
+        await store.create(
+            session,
+            CalendarDraft.from_fields(
+                event_date=date(2026, 12, 28),
+                kind="premiere",
+                title_en="Next Monday",
+            ),
+        )
+        await session.commit()
+
+    window = await api_client.get(
+        "/api/v1/calendar",
+        params={"from": "2026-12-21", "to": "2026-12-27"},
+    )
+    assert window.status_code == 200
+    body = window.json()
+    assert body["from"] == "2026-12-21"
+    assert body["to"] == "2026-12-27"
+    assert [item["title_en"] for item in body["items"]] == ["Week premiere", "Week finale"]
+
+    missing_end = await api_client.get("/api/v1/calendar", params={"from": "2026-12-21"})
+    assert missing_end.status_code == 400
+    reversed_window = await api_client.get(
+        "/api/v1/calendar",
+        params={"from": "2026-12-27", "to": "2026-12-21"},
+    )
+    assert reversed_window.status_code == 400

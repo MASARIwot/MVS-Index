@@ -167,7 +167,8 @@ def test_public_page_lists_the_feed_without_invented_events() -> None:
     assert 'readJson("/api/v1/calendar")' in script
     assert 'readJson("/api/v1/prices")' in script
     assert "Майбутніх дат ще немає." in script
-    assert "if (!feedItems.length)" in script
+    assert "pastEvents(feed.items || [], today)" in script
+    assert "Що вийшло" in script
     assert "Ліворуч майбутні дати" not in script
     assert "ignasi_pattern_s.png" in css
     assert "#222262" in css

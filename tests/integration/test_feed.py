@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -7,6 +7,7 @@ from sqlalchemy import delete, select
 
 from mvs_index.calendar.draft import CalendarDraft
 from mvs_index.calendar.store import CalendarStore
+from mvs_index.calendar.week import site_today
 from mvs_index.collection.seed import seed_collection_defaults
 from mvs_index.companies.draft import TitleLinkDraft
 from mvs_index.companies.store import CompanyStore
@@ -271,3 +272,50 @@ async def test_missing_day_rows_leave_price_and_headlines_empty(
     assert company["symbol"] == "7974.T"
     assert company["price"] is None
     assert company["headlines"] == []
+
+
+@pytest.mark.asyncio
+async def test_feed_lists_only_events_whose_stored_date_is_already_past(
+    api_client: AsyncClient,
+) -> None:
+    factory = get_session_factory()
+    store = CalendarStore()
+    today = site_today()
+    async with factory() as session:
+        await _reset_feed(session)
+        await store.create(
+            session,
+            CalendarDraft.from_fields(
+                event_date=today - timedelta(days=1),
+                kind="premiere",
+                title_en="Already out",
+            ),
+        )
+        await store.create(
+            session,
+            CalendarDraft.from_fields(
+                event_date=today,
+                kind="premiere",
+                title_en="Out today",
+            ),
+        )
+        await store.create(
+            session,
+            CalendarDraft.from_fields(
+                event_date=today + timedelta(days=1),
+                kind="season_finale",
+                title_en="Still upcoming",
+            ),
+        )
+        await session.commit()
+
+    calendar = await api_client.get("/api/v1/calendar")
+    feed = await api_client.get("/api/v1/feed")
+    assert calendar.status_code == 200
+    assert feed.status_code == 200
+    assert [item["title_en"] for item in calendar.json()["items"]] == [
+        "Already out",
+        "Out today",
+        "Still upcoming",
+    ]
+    assert [item["title_en"] for item in feed.json()["items"]] == ["Already out"]

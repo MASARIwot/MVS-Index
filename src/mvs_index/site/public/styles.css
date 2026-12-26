@@ -550,14 +550,156 @@ h3.release-title,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.calendar-day {
-  margin: 0.85rem 0 0.4rem;
+.calendar-week {
+  container: calendar-week / inline-size;
+  min-width: 0;
+}
+.calendar-week-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin: 0.35rem 0 0.9rem;
+}
+.calendar-week-range {
+  margin: 0;
+  color: var(--navy);
   font-family: "Marck Script", cursive;
-  font-size: 1.45rem;
+  font-size: 1.55rem;
+  line-height: 1.2;
+}
+.calendar-week-nav,
+.calendar-week-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.calendar-week-nav a,
+.calendar-week-current,
+.calendar-week-filters button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid rgba(34, 34, 98, 0.18);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--navy);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.calendar-week-nav a:hover,
+.calendar-week-filters button:hover {
+  text-decoration: none;
+  background: var(--wash);
+}
+.calendar-week-current,
+.calendar-week-filters button.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+  cursor: default;
+}
+.calendar-week-days {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+}
+.calendar-week-day {
+  min-width: 0;
+  padding: 0.7rem 0.7rem 0.8rem;
+  border: 1px solid rgba(34, 34, 98, 0.08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+}
+.calendar-week-day.is-today {
+  border-color: rgba(34, 34, 98, 0.28);
+  background: #fff;
+}
+.calendar-week-day-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  margin: 0 0 0.55rem;
+  font-family: "Marck Script", cursive;
+  font-size: 1.35rem;
+  line-height: 1.15;
   color: var(--navy);
 }
-.calendar-days .calendar-day:first-child {
-  margin-top: 0.2rem;
+.calendar-week-date,
+.calendar-week-caption {
+  font-family: "Scada", sans-serif;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.calendar-week-caption {
+  color: var(--muted);
+  font-weight: 400;
+}
+.calendar-week-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.calendar-week-company {
+  align-self: flex-start;
+  font-size: 0.78rem;
+}
+.calendar-week-card {
+  min-width: 0;
+}
+@media (min-width: 1101px) {
+  .calendar-week-days {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+  .calendar-week-day .release-card {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  .calendar-week-day .release-poster,
+  .calendar-week-day .release-poster img,
+  .calendar-week-day .release-poster-empty {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 2 / 3;
+  }
+}
+@supports (container-type: inline-size) {
+  @media (min-width: 1101px) {
+    .calendar-week-days {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .calendar-week-day .release-card {
+      grid-template-columns: 3.4rem minmax(0, 1fr);
+      align-items: center;
+    }
+    .calendar-week-day .release-poster,
+    .calendar-week-day .release-poster img,
+    .calendar-week-day .release-poster-empty {
+      width: 3.4rem;
+      height: 5.1rem;
+      aspect-ratio: auto;
+    }
+  }
+  @container calendar-week (inline-size >= 980px) {
+    .calendar-week-days {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 0.55rem;
+    }
+    .calendar-week-day .release-card {
+      grid-template-columns: minmax(0, 1fr);
+      align-items: start;
+    }
+    .calendar-week-day .release-poster,
+    .calendar-week-day .release-poster img,
+    .calendar-week-day .release-poster-empty {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 2 / 3;
+    }
+  }
 }
 .board {
   display: grid;
@@ -983,8 +1125,8 @@ a.release-card:focus-visible .release-title {
 .board-left .price-row .price-chart-hint {
   grid-column: 1 / -1;
 }
-.calendar-days .calendar-day {
-  margin: 0.85rem 0 0.4rem;
+.calendar-week-day-heading {
+  margin: 0 0 0.55rem;
 }
 .index-hero .muted {
   margin-bottom: 0.55rem;

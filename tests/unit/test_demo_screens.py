@@ -21,6 +21,7 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert 'data-nav="today"' in html
     assert 'src="/app.js"' in html
     assert 'src="/title-page.js"' in html
+    assert 'src="/calendar-week.js"' in html
     assert 'sitePath("/prices")' in script
     assert "/companies/" in script
     assert 'readJson("/api/v1/mentions")' in script
@@ -144,6 +145,7 @@ def test_public_pages_use_the_accepted_title_screens() -> None:
     assert "Screen demo" not in html
     assert 'src="/app.js"' in html
     assert 'src="/title-page.js"' in html
+    assert 'src="/calendar-week.js"' in html
     assert 'src="/favorites.js"' in html
     assert 'href="/styles.css"' in html
     assert 'location.pathname.startsWith("/demo/")' in script

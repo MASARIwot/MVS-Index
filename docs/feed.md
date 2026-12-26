@@ -15,7 +15,7 @@ An empty calendar is valid. The feed then stays empty. Seed data does not invent
 
 ## Public page
 
-`GET /api/v1/feed` returns stored events newest first. The public calendar page lists each event next to the mapped company price and that day’s headlines.
+`GET /api/v1/feed` returns stored events whose date is already past, newest first. Today’s stored date is not past. The public calendar page lists each of those events next to the mapped company price and that day’s headlines. Future stored dates stay on the week calendar and do not appear in `Що вийшло`.
 
 ## Out of scope here
 

@@ -30,21 +30,30 @@ class StoredCalendarEvent:
 class CalendarStore:
     """Reads and writes stored calendar events. Does not invent dates or titles."""
 
-    async def list_events(self, session: AsyncSession) -> list[StoredCalendarEvent]:
-        rows = (
-            await session.execute(
-                select(
-                    CalendarEvent,
-                    Title.name_en,
-                    Title.name_uk,
-                    Title.poster_path,
-                    Ticker.symbol,
-                )
-                .outerjoin(Title, Title.id == CalendarEvent.title_id)
-                .outerjoin(Ticker, Ticker.id == CalendarEvent.ticker_id)
-                .order_by(CalendarEvent.event_date, CalendarEvent.id)
+    async def list_events(
+        self,
+        session: AsyncSession,
+        *,
+        start: date | None = None,
+        end: date | None = None,
+    ) -> list[StoredCalendarEvent]:
+        statement = (
+            select(
+                CalendarEvent,
+                Title.name_en,
+                Title.name_uk,
+                Title.poster_path,
+                Ticker.symbol,
             )
-        ).all()
+            .outerjoin(Title, Title.id == CalendarEvent.title_id)
+            .outerjoin(Ticker, Ticker.id == CalendarEvent.ticker_id)
+            .order_by(CalendarEvent.event_date, CalendarEvent.id)
+        )
+        if start is not None:
+            statement = statement.where(CalendarEvent.event_date >= start)
+        if end is not None:
+            statement = statement.where(CalendarEvent.event_date <= end)
+        rows = (await session.execute(statement)).all()
         return [
             self._stored(event, related_en, related_uk, poster_path, symbol)
             for event, related_en, related_uk, poster_path, symbol in rows

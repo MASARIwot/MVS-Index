@@ -76,6 +76,23 @@ function newsPath(tab = "melodicvoice") {
   return `${path}?tab=${encodeURIComponent(tab)}`;
 }
 
+function calendarWeekApi() {
+  return window.MvsCalendarWeek || null;
+}
+
+function calendarPath({ week, kind } = {}) {
+  const path = sitePath("/calendar");
+  const params = new URLSearchParams();
+  if (week) {
+    params.set("week", week);
+  }
+  if (kind && kind !== "all") {
+    params.set("kind", kind);
+  }
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}
+
 function newsLink(tab, text) {
   const node = link(newsPath(tab), text);
   node.dataset.newsTab = tab;
@@ -2465,33 +2482,141 @@ function renderHomeCalendar(calendar, unavailable) {
   return section;
 }
 
-function renderCalendarEvents(items) {
-  const wrap = el("div", "calendar-days");
-  const ordered = upcomingItems(items);
-  if (ordered.length === 0) {
-    wrap.append(
-      el(
-        "p",
-        "empty-line",
-        "Майбутніх дат ще немає. Сайт дати не вигадує. Тут з’являться збережені прем’єри і фінали сезонів, а пізніше анонси студій і релізи ігор, якщо їх додадуть.",
-      ),
-    );
+function calendarDayCaption(dayKey, today) {
+  if (dayKey === today) {
+    return "Сьогодні";
+  }
+  if (dayKey === shiftDayKey(today, 1)) {
+    return "Завтра";
+  }
+  return "";
+}
+
+function renderCalendarWeekCard(item) {
+  const title = calendarTitleName(item);
+  const kind = calendarKindLabelUk(item);
+  const titleId = storedTitleId(item.title_id);
+  const cardNode = el("article", "release-card calendar-week-card");
+  if (item.kind) {
+    cardNode.classList.add(`release-kind-${item.kind}`);
+  }
+  cardNode.append(releasePoster(item));
+
+  const body = el("div", "release-card-body");
+  const kindBadge = el("span", "release-kind", kind);
+  const heading = el("h3", "release-title", title);
+  heading.title = title;
+  if (titleId) {
+    heading.replaceChildren(link(titlePath(titleId), title, "release-title-link"));
+    heading.title = title;
+  }
+  body.append(kindBadge, heading);
+  if (item.symbol) {
+    body.append(link(companyPath(item.symbol), item.symbol, "calendar-week-company"));
+  }
+  cardNode.append(body);
+  return cardNode;
+}
+
+function renderCalendarWeekBoard(items, monday, kind) {
+  const api = calendarWeekApi();
+  const wrap = el("div", "calendar-week");
+  if (!api) {
+    wrap.append(el("p", "empty-line", "Календар зараз недоступний."));
     return wrap;
   }
-  let currentDate = "";
-  let list = null;
-  for (const item of ordered) {
-    if (item.event_date !== currentDate) {
-      currentDate = item.event_date;
-      wrap.append(el("h3", "calendar-day", formatReleaseDate(currentDate)));
-      list = el("ul", "release-list calendar-day-list");
-      wrap.append(list);
+  const today = osloDate();
+  const days = api.weekDays(monday);
+  const visible = api.filterByKind(api.eventsInWeek(items, monday), kind);
+  const grouped = api.groupByDay(visible, days);
+  const board = el("div", "calendar-week-days");
+  for (const day of days) {
+    const column = el("section", "calendar-week-day");
+    if (day === today) {
+      column.classList.add("is-today");
     }
-    const li = el("li");
-    li.append(renderReleaseCard(item, { showDate: false }));
-    list.append(li);
+    const heading = el("h2", "calendar-week-day-heading");
+    heading.append(el("span", "calendar-week-weekday", api.weekdayLabelUk(day)));
+    const date = el("time", "calendar-week-date", api.formatDayUk(day));
+    date.dateTime = day;
+    heading.append(date);
+    const caption = calendarDayCaption(day, today);
+    if (caption) {
+      heading.append(el("span", "calendar-week-caption", caption));
+    }
+    column.append(heading);
+    const dayItems = grouped[day] || [];
+    if (dayItems.length === 0) {
+      column.append(el("p", "calendar-week-empty", "Немає збережених подій."));
+    } else {
+      const list = el("ul", "release-list calendar-week-list");
+      for (const item of dayItems) {
+        const li = el("li");
+        li.append(renderCalendarWeekCard(item));
+        list.append(li);
+      }
+      column.append(list);
+    }
+    board.append(column);
   }
+  wrap.append(board);
   return wrap;
+}
+
+function renderCalendarToolbar(monday, kind, items) {
+  const api = calendarWeekApi();
+  const toolbar = el("div", "calendar-week-toolbar");
+  if (!api) {
+    return toolbar;
+  }
+  const today = osloDate();
+  const currentMonday = api.mondayOf(today);
+  const previousMonday = api.shiftDayKey(monday, -7);
+  const nextMonday = api.shiftDayKey(monday, 7);
+  const nav = el("div", "calendar-week-nav");
+  nav.append(link(calendarPath({ week: previousMonday, kind }), "Попередній тиждень"));
+  if (monday === currentMonday) {
+    const current = el("span", "calendar-week-current", "Поточний тиждень");
+    current.setAttribute("aria-current", "date");
+    nav.append(current);
+  } else {
+    nav.append(link(calendarPath({ kind }), "Поточний тиждень"));
+  }
+  nav.append(link(calendarPath({ week: nextMonday, kind }), "Наступний тиждень"));
+  toolbar.append(el("p", "calendar-week-range", api.formatWeekRangeUk(monday)));
+  toolbar.append(nav);
+
+  const filters = el("div", "calendar-week-filters");
+  filters.setAttribute("role", "group");
+  filters.setAttribute("aria-label", "Вид події");
+  const kinds = [["all", "Усі"], ...api.filterKindsToShow(items).map((value) => {
+    const labels = {
+      premiere: "Прем’єра",
+      season_finale: "Фінал сезону",
+      studio_announcement: "Анонс студії",
+      game_release: "Реліз гри",
+    };
+    return [value, labels[value] || value];
+  })];
+  for (const [value, label] of kinds) {
+    const selected = (kind || "all") === value;
+    const button = el("button", selected ? "active" : "", label);
+    button.type = "button";
+    button.setAttribute("aria-pressed", selected ? "true" : "false");
+    button.addEventListener("click", () => {
+      const next = calendarPath({
+        week: monday === currentMonday ? "" : monday,
+        kind: value,
+      });
+      if (`${location.pathname}${location.search}` !== next) {
+        history.pushState({}, "", next);
+      }
+      render();
+    });
+    filters.append(button);
+  }
+  toolbar.append(filters);
+  return toolbar;
 }
 
 function renderFeed(items) {
@@ -2548,20 +2673,32 @@ async function renderCalendar(view) {
     readJson("/api/v1/feed"),
   ]);
   setUpdated(status);
-  const feedItems = feed.items || [];
+  const api = calendarWeekApi();
+  const params = new URLSearchParams(location.search);
+  const today = osloDate();
+  const monday = api ? api.selectedWeekMonday(params.get("week"), today) : today;
+  const requestedKind = params.get("kind");
+  const kind = api && api.isStoredKind(requestedKind) ? requestedKind : "all";
+  const storedItems = calendar.items || [];
   const calendarCard = card();
+  calendarCard.classList.add("calendar-week-card-wrap");
   calendarCard.append(el("h1", "", "Календар"));
-  calendarCard.append(renderCalendarEvents(calendar.items || []));
-  if (!feedItems.length) {
-    view.append(calendarCard);
-    return;
+  if (storedItems.length === 0) {
+    calendarCard.append(
+      el(
+        "p",
+        "empty-line",
+        "Збережених дат ще немає. Сайт дати не вигадує. Тут з’являться збережені прем’єри і фінали сезонів, а пізніше анонси студій і релізи ігор, якщо їх додадуть.",
+      ),
+    );
   }
-  const layout = board("calendar-board");
-  layout.left.append(calendarCard);
+  calendarCard.append(renderCalendarToolbar(monday, kind, storedItems));
+  calendarCard.append(renderCalendarWeekBoard(storedItems, monday, kind));
+
+  const feedItems = api ? api.pastEvents(feed.items || [], today) : feed.items || [];
   const feedCard = card("Що вийшло");
   feedCard.append(renderFeed(feedItems));
-  layout.right.append(feedCard);
-  view.append(layout.wrap);
+  view.append(calendarCard, feedCard);
 }
 
 async function renderFavorites(view) {
