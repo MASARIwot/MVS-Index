@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.analysis.mentions import visible_poster_url
+from mvs_index.calendar.week import site_today
 from mvs_index.collection.posters import PosterLibrary
 from mvs_index.feed.payloads import feed_item_payload
 from mvs_index.feed.store import FeedStore
@@ -25,7 +26,7 @@ def register_feed_routes(
 
     @app.get("/api/v1/feed")
     async def list_feed(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
-        items = await store.list_items(session)
+        items = await store.list_items(session, today=site_today())
         return {
             "as_of": datetime.now(UTC).isoformat(),
             "items": [

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,7 @@ from mvs_index.analysis.mentions import visible_poster_url
 from mvs_index.calendar.draft import CalendarDraft, CalendarError, CalendarNotFound
 from mvs_index.calendar.payloads import calendar_event_payload
 from mvs_index.calendar.store import CalendarStore, StoredCalendarEvent
+from mvs_index.calendar.week import parse_date_window
 from mvs_index.collection.posters import PosterLibrary
 from mvs_index.db.models import AdminAuditLog
 
@@ -63,12 +64,24 @@ def register_calendar_routes(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     @app.get("/api/v1/calendar")
-    async def list_calendar(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
-        events = await store.list_events(session)
-        return {
+    async def list_calendar(
+        session: AsyncSession = Depends(db_session),
+        start: date | None = Query(default=None, alias="from"),
+        end: date | None = Query(default=None, alias="to"),
+    ) -> dict[str, object]:
+        try:
+            window_start, window_end = parse_date_window(start, end)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        events = await store.list_events(session, start=window_start, end=window_end)
+        payload: dict[str, object] = {
             "as_of": datetime.now(UTC).isoformat(),
             "items": [event_payload(event) for event in events],
         }
+        if window_start is not None and window_end is not None:
+            payload["from"] = window_start.isoformat()
+            payload["to"] = window_end.isoformat()
+        return payload
 
     @app.get("/api/v1/admin/calendar")
     async def admin_list_calendar(

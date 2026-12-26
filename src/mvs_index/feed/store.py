@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.calendar.store import CalendarStore, StoredCalendarEvent
+from mvs_index.calendar.week import date_is_past, site_today
 from mvs_index.db.models import DailyPrice, NewsItem, Ticker, TitleTicker
 from mvs_index.feed.day import headline_matches_event_day, price_matches_event_day
 from mvs_index.feed.mapping import MappedCompany, mapped_companies
@@ -54,8 +55,18 @@ class FeedStore:
     def __init__(self, calendar: CalendarStore | None = None) -> None:
         self._calendar = calendar or CalendarStore()
 
-    async def list_items(self, session: AsyncSession) -> list[FeedItem]:
-        events = await self._calendar.list_events(session)
+    async def list_items(
+        self,
+        session: AsyncSession,
+        *,
+        today: date | None = None,
+    ) -> list[FeedItem]:
+        cutoff = today or site_today()
+        events = [
+            event
+            for event in await self._calendar.list_events(session)
+            if date_is_past(event.event_date, cutoff)
+        ]
         if not events:
             return []
 

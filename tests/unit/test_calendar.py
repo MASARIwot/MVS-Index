@@ -106,6 +106,7 @@ def test_public_page_lists_calendar_without_invented_events() -> None:
     script = (ROOT / "src/mvs_index/site/public/app.js").read_text()
     css = (ROOT / "src/mvs_index/site/public/styles.css").read_text()
     assert 'href="/calendar"' in html
+    assert 'src="/calendar-week.js"' in html
     assert 'readJson("/api/v1/calendar")' in script
     assert "Майбутніх дат ще немає." in script
     assert "Сайт дати не вигадує" in script
@@ -117,7 +118,15 @@ def test_public_page_lists_calendar_without_invented_events() -> None:
     assert "Календар наповниться, коли з’являться збережені прем’єри і фінали." in script
     assert "Не вдалося отримати календар." in script
     assert "увесь календар" in script
+    assert "Попередній тиждень" in script
+    assert "Наступний тиждень" in script
+    assert "Поточний тиждень" in script
+    assert "Немає збережених подій." in script
+    assert "renderCalendarWeekBoard" in script
+    assert "pastEvents" in script
     assert "title-calendar" in css
+    assert "calendar-week-days" in css
+    assert "repeat(7, minmax(0, 1fr))" in css
     assert "release-card" in script
     assert "release-card" in css
     assert "h3.release-title" in css
@@ -128,6 +137,8 @@ def test_public_page_lists_calendar_without_invented_events() -> None:
     assert "isStoredPosterPath(item.poster_url)" in script
     assert "graphql.anilist.co" not in script
     assert "s4.anilist.co" not in script
+    assert "Approximate time" not in script
+    assert "Streaming" not in script
     nginx = (ROOT / "nginx/nginx.conf").read_text()
     assert "location ^~ /admin" in nginx
     assert "return 404;" in nginx
