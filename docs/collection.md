@@ -8,6 +8,10 @@ Daily bars go through a provider interface. Yahoo via `yfinance` is the primary 
 
 Each row uses the ticker exchange's session date. Tokyo closes at 15:30 JST. US markets close later. Collection for a session starts after that exchange close, and after the stored run time when one is set.
 
+Trading days for NYSE, Nasdaq, and Tokyo come from the `exchange-calendars` library, including weekends, exchange holidays, and Tokyo's closures from 31 December through 3 January. The library generates calendars for the years requested. Rebuilding the image installs the latest compatible library release, which includes corrections for newly announced exceptional closures.
+
+Each failed provider request is logged with the ticker, requested date range, provider, and a sanitized error. API keys and URL query strings are redacted.
+
 ## FX
 
 - USD/JPY is the ECB rate for that date, fetched from Frankfurter.

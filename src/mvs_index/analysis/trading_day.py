@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from functools import lru_cache
 from zoneinfo import ZoneInfo
+
+import exchange_calendars as xcals
+from exchange_calendars.exchange_calendar_xnys import XNYSExchangeCalendar
+from exchange_calendars.exchange_calendar_xtks import XTKSExchangeCalendar
 
 
 @dataclass(frozen=True)
@@ -10,7 +15,6 @@ class ExchangeCalendar:
     code: str
     timezone: str
     close_time: time
-    holidays: frozenset[date] = frozenset()
 
 
 EXCHANGES: dict[str, ExchangeCalendar] = {
@@ -18,6 +22,26 @@ EXCHANGES: dict[str, ExchangeCalendar] = {
     "XNYS": ExchangeCalendar("XNYS", "America/New_York", time(16, 0)),
     "XNAS": ExchangeCalendar("XNAS", "America/New_York", time(16, 0)),
 }
+
+
+_CALENDAR_TYPES: dict[str, type[xcals.ExchangeCalendar]] = {
+    "XTKS": XTKSExchangeCalendar,
+    "XNYS": XNYSExchangeCalendar,
+    "XNAS": XNYSExchangeCalendar,
+}
+
+
+@lru_cache(maxsize=32)
+def _exchange_sessions(code: str, first_year: int) -> frozenset[date]:
+    """Generate ten years of sessions for the requested period."""
+    calendar_type = _CALENDAR_TYPES[code]
+    start = date(first_year, 1, 1)
+    minimum = calendar_type.bound_min()
+    if minimum is not None:
+        start = max(start, minimum.date())
+    end = date(min(first_year + 9, date.max.year), 12, 31)
+    calendar = xcals.get_calendar(code, start=start.isoformat(), end=end.isoformat())
+    return frozenset(calendar.sessions.date)
 
 
 def get_exchange(code: str) -> ExchangeCalendar:
@@ -28,7 +52,13 @@ def get_exchange(code: str) -> ExchangeCalendar:
 
 
 def is_trading_day(exchange: ExchangeCalendar, day: date) -> bool:
-    return day.weekday() < 5 and day not in exchange.holidays
+    if day.weekday() >= 5:
+        return False
+    code = xcals.resolve_alias(exchange.code)
+    minimum = _CALENDAR_TYPES[code].bound_min()
+    if minimum is not None and day < minimum.date():
+        raise ValueError(f"{code} calendar is unavailable before {minimum.date()}")
+    return day in _exchange_sessions(code, day.year // 10 * 10)
 
 
 def previous_trading_day(exchange: ExchangeCalendar, day: date) -> date:

@@ -5,7 +5,7 @@ import io
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
-from mvs_index.collection.errors import ProviderError
+from mvs_index.collection.errors import ProviderError, describe_error
 from mvs_index.collection.ports import DailyBar, TextFetcher
 from mvs_index.collection.symbols import stooq_symbol
 
@@ -65,8 +65,12 @@ class StooqPriceProvider:
         )
         if self._api_key:
             query = f"{query}&apikey={self._api_key}"
-        payload = await self._fetcher.get_text(query)
-        bars = parse_stooq_csv(payload, start, end)
-        if not bars:
-            raise ProviderError(f"stooq returned no bars for {symbol}")
-        return bars
+        try:
+            payload = await self._fetcher.get_text(query)
+            bars = parse_stooq_csv(payload, start, end)
+            if not bars:
+                raise ProviderError(f"stooq returned no bars for {symbol}")
+            return bars
+        except ProviderError as exc:
+            exc.safe_description = describe_error(exc, secrets=(self._api_key,))
+            raise

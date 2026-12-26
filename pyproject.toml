@@ -21,6 +21,7 @@ dependencies = [
   "python-multipart>=0.0.17",
   "httpx>=0.28",
   "yfinance>=0.2.54",
+  "exchange-calendars>=4.13,<5",
 ]
 
 [project.optional-dependencies]
