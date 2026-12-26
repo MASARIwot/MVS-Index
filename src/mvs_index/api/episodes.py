@@ -59,7 +59,10 @@ def register_episode_routes(
                     "episode": row.episode,
                     "airing_at": as_utc(row.airing_at).isoformat(),
                     "collected_at": as_utc(row.collected_at).isoformat(),
-                    "poster_url": visible_poster_url(poster, posters),
+                    "poster_url": (
+                        visible_poster_url(poster, posters)
+                        or posters.existing_public_path(str(row.media_id))
+                    ),
                 }
                 for row, poster in rows
             ],

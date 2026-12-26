@@ -134,6 +134,13 @@ class PosterCollector:
         self._library = library
         self._fetcher = fetcher
 
+    def existing(self, external_id: str, stored_path: str | None = None) -> str | None:
+        """Prefer the poster recorded for the title, then a stored file for its AniList id."""
+        stored = self._library.visible_url(stored_path)
+        if stored is not None:
+            return stored
+        return self._library.existing_public_path(external_id)
+
     async def store(self, external_id: str, cover_url: str | None) -> str | None:
         existing = self._library.existing_public_path(external_id)
         if existing is not None:

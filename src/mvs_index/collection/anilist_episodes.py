@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlparse
 
 from mvs_index.calendar.episodes import COLLECTION_DAYS, PublishedEpisode
 from mvs_index.collection.anilist import ANILIST_URL
 from mvs_index.collection.errors import ProviderError
 from mvs_index.collection.ports import JsonPoster
+from mvs_index.collection.posters import safe_anilist_cover_url
 
 PAGE_SIZE = 50
 MAX_PAGES = 10
@@ -35,6 +38,7 @@ query Episodes($from: Int, $to: Int, $page: Int, $perPage: Int) {
         status
         isAdult
         title { romaji english }
+        coverImage { extraLarge large medium }
       }
     }
   }
@@ -51,6 +55,25 @@ def _integer(value: Any, minimum: int = 1) -> int:
 def _text(value: Any) -> str | None:
     if isinstance(value, str) and value.strip():
         return value.strip()
+    return None
+
+
+def _cover_url(cover: object) -> str | None:
+    if not isinstance(cover, dict):
+        return None
+    for key in ("extraLarge", "large", "medium"):
+        try:
+            url = safe_anilist_cover_url(cover.get(key))
+        except ValueError:
+            continue
+        if url is None:
+            continue
+        # AniList can return its own generic image when a title has no cover.
+        if re.search(
+            r"/cover/(?:large|medium|small)/default\.(?:jpg|jpeg|png|webp)$", urlparse(url).path
+        ):
+            continue
+        return url
     return None
 
 
@@ -92,6 +115,7 @@ def parse_episode(row: Any) -> PublishedEpisode | None:
         title=title[:300],
         episode=episode,
         airing_at=airing_at,
+        cover_url=_cover_url(media.get("coverImage")),
     )
 
 

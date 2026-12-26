@@ -57,6 +57,7 @@ def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Coll
             AniListEpisodeProvider(fetcher),
             resolved_clock,
             interval_seconds=settings.episode_interval_seconds,
+            posters=PosterCollector(PosterLibrary(Path(settings.poster_dir)), fetcher),
         ),
         SteamCollector(SteamCurrentPlayersProvider(fetcher), resolved_clock),
     ]
