@@ -39,7 +39,8 @@ def test_public_ranking_page_uses_stored_snapshots_only() -> None:
     assert "COMPARE_LIMIT" in ranking
     assert "ranking-page" in css
     assert "ranking-board" not in css
-    assert 'board("prices-board")' in script
+    assert "market-companies" in script
+    assert 'board("prices-board")' not in script
     assert 'board("ranking-board")' not in script
     assert "repeat(6, minmax(0, 1fr))" in css
     assert "ignasi_pattern_s.png" in css

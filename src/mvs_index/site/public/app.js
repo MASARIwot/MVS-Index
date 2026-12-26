@@ -46,6 +46,7 @@ const state = {
   rankingCompare: [],
   rankingChartData: null,
   chartOptions: {},
+  marketHistory: null,
 };
 
 function sitePath(path) {
@@ -114,14 +115,6 @@ function formatNumber(value) {
     return value;
   }
   return number.toLocaleString("en-US", { maximumFractionDigits: 4 });
-}
-
-function formatVolume(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) {
-    return value;
-  }
-  return number.toLocaleString("en-US", { maximumFractionDigits: 0 });
 }
 
 function formatSessionDate(value) {
@@ -565,29 +558,67 @@ function seriesFrom(items, valueKey) {
   return [xs, ys];
 }
 
+function marketDateSplits(u) {
+  const data = u.data[0] || [];
+  if (!data.length) return [];
+  const width = chartWidth(u.root);
+  const slots = width < 420 ? 3 : width < 700 ? 4 : width < 1000 ? 5 : 7;
+  if (data.length <= slots) return [...new Set(data)];
+  const first = data[0];
+  const last = data[data.length - 1];
+  const splits = [];
+  for (let i = 0; i < slots; i += 1) {
+    const target = first + ((last - first) * i) / (slots - 1);
+    let nearest = data[0];
+    for (const stamp of data) {
+      if (Math.abs(stamp - target) < Math.abs(nearest - target)) nearest = stamp;
+    }
+    if (!splits.includes(nearest)) splits.push(nearest);
+  }
+  return splits;
+}
+
+function marketYRange(_u, min, max) {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return [0, 1];
+  const span = max - min;
+  const padding = span > 0 ? span * 0.08 : Math.max(Math.abs(max) * 0.05, 1);
+  return [min - padding, max + padding];
+}
+
 function drawChart(
   host,
   items,
   valueKey,
-  { ukrainianDates = false, countValues = false, yRange = null, showPoints = false } = {},
+  {
+    ukrainianDates = false,
+    countValues = false,
+    yRange = null,
+    showPoints = false,
+    market = null,
+  } = {},
 ) {
   destroyChart();
   host.replaceChildren();
   state.chartItems = items || [];
   state.chartKey = valueKey;
-  state.chartOptions = { ukrainianDates, countValues, yRange, showPoints };
+  state.chartOptions = { ukrainianDates, countValues, yRange, showPoints, market };
   if (!window.uPlot || !items || items.length === 0) {
-    return;
+    return null;
   }
   const data = seriesFrom(items, valueKey);
   if (data[0].length === 0) {
-    return;
+    return null;
   }
   const includeYear = rangeCrossesYears(items);
-  const height = host.classList.contains("compact")
-    ? 160
-    : host.id === "index-chart"
-      ? 220
+  const width = chartWidth(host);
+  const height = market
+    ? width < 480
+      ? 300
+      : width < 800
+        ? 360
+        : 420
+    : host.classList.contains("compact")
+      ? 160
       : host.classList.contains("title-history-chart")
         ? 280
         : 240;
@@ -595,29 +626,41 @@ function drawChart(
     x: {
       time: true,
       range: (_u, min, max) => [min, max],
+      ...(market && data[0].length === 1
+        ? { min: data[0][0] - 86400, max: data[0][0] + 86400 }
+        : {}),
     },
   };
   if (typeof yRange === "function") {
     scales.y = { range: yRange };
+  } else if (market) {
+    scales.y = { range: marketYRange };
   }
+  const axisFont = '13px "Scada", sans-serif';
   state.chart = new uPlot(
     {
-      width: chartWidth(host),
+      width,
       height,
-      padding: [12, 40, 8, 4],
+      padding: market ? [12, width < 480 ? 44 : 62, 8, 4] : [12, 40, 8, 4],
       legend: { show: false },
-      cursor: { drag: { x: false, y: false } },
+      cursor: market
+        ? { show: false, drag: { x: false, y: false } }
+        : { drag: { x: false, y: false } },
       spanGaps: false,
       scales,
       axes: [
         {
           stroke: "#6b6b6b",
           grid: { stroke: "#eeeeee" },
-          splits: dateSplits,
+          splits: market ? marketDateSplits : dateSplits,
           values: (_u, ticks) =>
             ticks.map((tick) => {
+              const dayKey = new Date(tick * 1000).toISOString().slice(0, 10);
+              if (market) {
+                const parts = window.MvsMarketHistory.date(dayKey).split(" ");
+                return `${parts[0]} ${parts[1]}\n${parts[2]}`;
+              }
               if (ukrainianDates) {
-                const dayKey = new Date(tick * 1000).toISOString().slice(0, 10);
                 return formatUkrainianDay(dayKey, { withYear: includeYear });
               }
               return new Date(tick * 1000).toLocaleDateString("en-GB", {
@@ -628,14 +671,18 @@ function drawChart(
               });
             }),
           alignTo: 1,
+          ...(market ? { font: axisFont, size: 46 } : {}),
         },
         {
           stroke: "#6b6b6b",
           grid: { stroke: "#eeeeee" },
-          size: countValues ? 78 : 50,
-          values: countValues
-            ? (_u, ticks) => ticks.map((tick) => formatTitleCount(tick))
-            : undefined,
+          size: market ? (width < 480 ? 62 : 76) : countValues ? 78 : 50,
+          values: market
+            ? (_u, ticks) => ticks.map((tick) => window.MvsMarketHistory.plainNumber(tick))
+            : countValues
+              ? (_u, ticks) => ticks.map((tick) => formatTitleCount(tick))
+              : undefined,
+          ...(market ? { font: axisFont } : {}),
         },
       ],
       series: [
@@ -644,38 +691,17 @@ function drawChart(
           stroke: "#222262",
           width: 2,
           fill: "rgba(34,34,98,0.08)",
-          ...(showPoints ? { points: { show: true, size: 7 } } : {}),
+          ...(showPoints || (market && items.length <= 35)
+            ? { points: { show: true, size: market ? 5 : 7 } }
+            : {}),
         },
       ],
+      ...(market ? { hooks: { draw: [(u) => market.paintSelection(u)] } } : {}),
     },
     data,
     host,
   );
-}
-
-function renderPriceList(items) {
-  const list = el("div", "price-list");
-  if (!items || items.length === 0) {
-    list.append(el("p", "empty-line", "Цін ще немає."));
-    return list;
-  }
-  for (const item of items) {
-    const row = link(companyPath(item.symbol), "");
-    const grid = el("div", "price-row");
-    grid.append(el("span", "symbol", item.symbol));
-    grid.append(el("span", "name", item.name_en));
-    const quote = el(
-      "span",
-      "quote",
-      item.close ? `${formatNumber(item.close)} ${item.currency || ""}`.trim() : "ціни ще немає",
-    );
-    const delta = el("span", `delta ${changeClass(item.day_change)}`.trim(), formatChange(item.day_change));
-    grid.append(quote, delta);
-    grid.append(el("span", "price-chart-hint", "Відкриває графік компанії"));
-    row.append(grid);
-    list.append(row);
-  }
-  return list;
+  return state.chart;
 }
 
 function demoDisclaimerUk(disclaimer) {
@@ -835,101 +861,36 @@ function renderGroupedNews(items, { kind = "anime" } = {}) {
   return wrap;
 }
 
-function factFields(item) {
-  return [
-    ["День", formatChange(item.day_change), changeClass(item.day_change)],
-    ["Період", formatChange(item.period_change), changeClass(item.period_change)],
-    [
-      "Обсяг",
-      item.volume === null || item.volume === undefined ? "n/a" : formatVolume(item.volume),
-      "",
-    ],
-    [
-      "Настрій",
-      item.news_sentiment === null || item.news_sentiment === undefined
-        ? "n/a"
-        : formatNumber(item.news_sentiment),
-      item.news_sentiment === null || item.news_sentiment === undefined
-        ? ""
-        : sentimentClass(item.news_sentiment),
-    ],
-    ["До індексу", formatChange(item.vs_index), changeClass(item.vs_index)],
-    ["Сесія", formatSessionDate(item.session_date), ""],
-  ];
-}
-
-function renderFacts(items) {
-  const list = el("ul", "stack");
-  if (!items || items.length === 0) {
-    list.append(el("li", "empty-line", "Фактів ще немає."));
-    return list;
-  }
-  for (const item of items) {
-    const li = el("li");
-    li.append(link(companyPath(item.symbol), `${item.symbol} · ${item.name_en}`));
-    if (!item.session_date) {
-      li.append(el("div", "row-meta", "Факти ще не збережені."));
-      list.append(li);
-      continue;
-    }
-    const metrics = el("dl", "fact-grid");
-    for (const [label, value, tone] of factFields(item).slice(0, 5)) {
-      const wrap = el("div");
-      wrap.append(el("dt", "", label), el("dd", tone, value));
-      metrics.append(wrap);
-    }
-    li.append(metrics, el("div", "row-meta", `сесія ${formatSessionDate(item.session_date)}`));
-    list.append(li);
-  }
-  return list;
-}
-
 function renderCompanyFacts(item) {
+  const m = window.MvsMarketHistory;
   if (!item || !item.session_date) {
     return el("p", "empty-line", "Факти ще не збережені.");
   }
   const metrics = el("dl", "fact-stack");
-  for (const [label, value, tone] of factFields(item)) {
+  const fields = [
+    ["День", m.percent(item.day_change), m.tone(item.day_change)],
+    ["Період", m.percent(item.period_change), m.tone(item.period_change)],
+    [
+      "Обсяг",
+      m.missing(item.volume)
+        ? "немає"
+        : Number(item.volume).toLocaleString("uk-UA", { maximumFractionDigits: 0 }),
+      "",
+    ],
+    [
+      "Настрій",
+      m.plainNumber(item.news_sentiment),
+      m.missing(item.news_sentiment) ? "" : sentimentClass(item.news_sentiment),
+    ],
+    ["До індексу", m.percent(item.vs_index), m.tone(item.vs_index)],
+    ["Сесія", m.date(item.session_date), ""],
+  ];
+  for (const [label, value, tone] of fields) {
     const wrap = el("div");
     wrap.append(el("dt", "", label), el("dd", tone, value));
     metrics.append(wrap);
   }
   return metrics;
-}
-
-function renderDemoList(items, disclaimer) {
-  const wrap = el("div");
-  wrap.append(el("p", "muted", demoDisclaimerUk(disclaimer)));
-  const list = el("ul", "stack");
-  if (!items || items.length === 0) {
-    list.append(el("li", "empty-line", "Демо-напряму ще немає."));
-    wrap.append(list);
-    return wrap;
-  }
-  const notes = [...new Set(items.map((item) => demoHistoryNoteUk(item.history_note)).filter(Boolean))];
-  if (notes.length) {
-    wrap.append(el("p", "muted", notes.join(" ")));
-  }
-  for (const item of items) {
-    const li = el("li");
-    const title = link(
-      companyPath(item.symbol),
-      `${item.symbol} · ${directionLabel(item.direction)}`,
-      directionClass(item.direction),
-    );
-    li.append(title);
-    const outcome = item.outcome ? ` · пізніший результат ${item.outcome}` : "";
-    li.append(
-      el(
-        "div",
-        "row-meta",
-        `${item.rule_version} · горизонт ${formatSessionDate(item.horizon_end)}${outcome}`,
-      ),
-    );
-    list.append(li);
-  }
-  wrap.append(list);
-  return wrap;
 }
 
 function renderDemoCompact(items, disclaimer) {
@@ -1987,74 +1948,319 @@ async function renderToday(view) {
   view.append(layout.wrap);
 }
 
-function renderIndexSummary(indexPayload, historyItems) {
+function renderIndexSummary(indexPayload, indexHistory) {
+  const m = window.MvsMarketHistory;
   const section = card();
-  section.classList.add("index-hero");
-  section.append(el("h1", "", "Аніме Індекс"));
-  section.append(
-    el(
-      "p",
-      "muted",
-      "Індекс зі збережених денних цін студій і видавців. Рядок компанії відкриває її графік.",
-    ),
+  section.classList.add("index-hero", "market-page");
+  const heading = el("div", "market-page-heading");
+  heading.append(el("h1", "", "Аніме Індекс"));
+  heading.append(
+    el("p", "muted", "Індекс зі збережених денних цін студій і видавців."),
   );
-  const valueLine = el("p", "index-value");
-  if (indexPayload && indexPayload.value) {
-    valueLine.append(
-      el("strong", "", `${formatNumber(indexPayload.value)} ${indexPayload.currency || ""}`.trim()),
-    );
-    valueLine.append(
-      el("span", `delta ${changeClass(indexPayload.day_change)}`.trim(), formatChange(indexPayload.day_change)),
-    );
-    if (indexPayload.session_date) {
-      valueLine.append(el("span", "muted", `сесія ${formatSessionDate(indexPayload.session_date)}`));
-    }
-  } else {
-    valueLine.append(el("span", "muted", "Індексу ще немає."));
-  }
-  section.append(valueLine);
-  if (indexPayload && indexPayload.stale) {
+  section.append(heading);
+
+  const index = indexPayload || {};
+  const history = indexHistory || {};
+  const currency = index.currency || history.currency || "";
+  const base = m.missing(index.base_value) ? history.base_value : index.base_value;
+  const start = index.start_date || history.start_date;
+  const hasValue = !m.missing(index.value);
+
+  const summary = el("dl", "market-summary");
+  const add = (label, value, className = "", note = "") => {
+    const group = el("div", className);
+    group.append(el("dt", "", label), el("dd", "", value));
+    if (note) group.append(el("dd", "market-summary-note", note));
+    summary.append(group);
+  };
+  add(
+    "Останнє збережене значення",
+    hasValue ? m.money(index.value, currency) : "Індексу ще немає.",
+    hasValue ? "market-summary-primary" : "market-summary-empty",
+  );
+  add("Зміна за день", hasValue ? m.percent(index.day_change) : "немає", hasValue ? m.tone(index.day_change) : "");
+  add("Сесія", hasValue ? m.date(index.session_date) : "немає");
+  add(
+    "Базове значення",
+    m.missing(base) ? "немає" : `${m.plainNumber(base)} ${currency}`.trim(),
+    "",
+    start ? `Початок: ${m.date(start)}` : "",
+  );
+  section.append(summary);
+
+  if (hasValue && index.stale) {
     section.append(
-      el("p", "muted", "Останнє закриття біржі взято з попередньої сесії або курс застарів."),
+      el(
+        "p",
+        "market-notice",
+        `Збережене значення індексу за сесію ${m.date(index.session_date)} позначене як застаріле.`,
+      ),
     );
   }
-  const chartHost = el("div", "chart");
-  chartHost.id = "index-chart";
-  section.append(chartHost);
-  if (!historyItems.length) {
-    section.append(el("p", "empty-line", "Збереженої історії індексу ще немає."));
+  return section;
+}
+
+function marketHistoryView(options) {
+  const view = new window.MvsMarketHistory.MarketHistoryView({
+    ...options,
+    draw: (host, items, valueKey, market) => drawChart(host, items, valueKey, { market }),
+    clear: () => {
+      destroyChart();
+      state.chartItems = [];
+    },
+  });
+  state.marketHistory = view;
+  return view;
+}
+
+function marketStaleCell(text, stale) {
+  const wrap = el("span", "", text);
+  if (stale) wrap.append(el("span", "market-inline-stale", "Застарілі дані"));
+  return wrap;
+}
+
+function renderCompanyTable(prices, facts) {
+  const m = window.MvsMarketHistory;
+  const section = card("Ціни компаній");
+  section.classList.add("market-page", "market-companies");
+  const items = (prices && prices.items) || [];
+  if (!items.length) {
+    section.append(el("p", "empty-line", "Цін ще немає."));
+    return section;
   }
-  return { section, chartHost };
+
+  const factBySymbol = new Map(((facts && facts.items) || []).map((item) => [item.symbol, item]));
+  const rows = items.map((price) => ({ price, fact: factBySymbol.get(price.symbol) || {} }));
+  const intro = el("div", "market-section-toolbar");
+  const description = el("div");
+  description.append(el("p", "muted", "Оберіть рядок, щоб відкрити графік компанії."));
+  const sessions = new Set(items.map((item) => item.session_date).filter(Boolean));
+  if (sessions.size > 1) {
+    description.append(
+      el("p", "row-meta", "Збережені сесії компаній відрізняються. Для кожної компанії вказано її дату."),
+    );
+  }
+  intro.append(description);
+
+  const extra = (key) => (row) => row.fact[key];
+  const columns = [
+    {
+      label: "Тікер",
+      className: "market-ticker",
+      render: ({ price }) => link(companyPath(price.symbol), price.symbol),
+    },
+    {
+      label: "Назва",
+      className: "market-company-name",
+      render: ({ price }) => price.name_uk || price.name_en || "немає",
+    },
+    {
+      label: "Ціна закриття",
+      numeric: true,
+      render: ({ price }) => (m.missing(price.close) ? "ціни ще немає" : m.number(price.close)),
+    },
+    { label: "Валюта", render: ({ price }) => price.currency || "немає" },
+    {
+      label: "Зміна за день",
+      numeric: true,
+      render: ({ price }) => m.percent(price.day_change),
+      tone: ({ price }) => m.tone(price.day_change),
+    },
+    {
+      label: "Сесія",
+      render: ({ price }) =>
+        marketStaleCell(m.date(price.session_date), Boolean(price.stale && !m.missing(price.close))),
+    },
+    {
+      label: "Зміна за період",
+      numeric: true,
+      extra: true,
+      render: (row) => m.percent(extra("period_change")(row)),
+      tone: (row) => m.tone(extra("period_change")(row)),
+    },
+    {
+      label: "Обсяг",
+      numeric: true,
+      extra: true,
+      render: ({ price, fact }) => {
+        const volume = m.missing(fact.volume) ? price.volume : fact.volume;
+        return m.missing(volume) ? "немає" : Number(volume).toLocaleString("uk-UA", { maximumFractionDigits: 0 });
+      },
+    },
+    {
+      label: "Настрій",
+      numeric: true,
+      extra: true,
+      render: ({ fact }) => m.plainNumber(fact.news_sentiment),
+      tone: ({ fact }) => (m.missing(fact.news_sentiment) ? "" : sentimentClass(fact.news_sentiment)),
+    },
+    {
+      label: "До індексу",
+      numeric: true,
+      extra: true,
+      render: ({ fact }) => m.percent(fact.vs_index),
+      tone: ({ fact }) => m.tone(fact.vs_index),
+    },
+  ];
+
+  const tbl = m.table("Збережені ціни компаній", columns, rows, {
+    className: "market-company-table",
+    onRowClick: (event, tr) => {
+      if (event.target.closest("a") || event.button !== 0) return;
+      if (window.getSelection && String(window.getSelection()).length) return;
+      const anchor = tr.querySelector("a[data-link]");
+      if (!anchor) return;
+      if (event.ctrlKey || event.metaKey || event.shiftKey) {
+        window.open(anchor.href, "_blank", "noopener");
+        return;
+      }
+      anchor.click();
+    },
+  });
+  tbl.querySelector("caption").classList.add("market-sr-only");
+
+  const buttons = el("div", "market-buttons");
+  const toggle = el("button", "", "Додаткові показники");
+  toggle.type = "button";
+  toggle.setAttribute("aria-pressed", "false");
+  const note = el(
+    "p",
+    "row-meta",
+    "Зміна за період охоплює до 20 збережених сесій. «До індексу» — різниця між денною зміною компанії та денною зміною індексу.",
+  );
+  note.hidden = true;
+  const mismatched = rows.filter(
+    ({ price, fact }) => fact.session_date && fact.session_date !== price.session_date,
+  );
+  if (mismatched.length) {
+    note.textContent +=
+      " Додаткові показники збережені за інші сесії: " +
+      mismatched.map(({ price, fact }) => `${price.symbol} — ${m.date(fact.session_date)}`).join("; ") +
+      ".";
+  }
+  toggle.addEventListener("click", () => {
+    const expanded = toggle.getAttribute("aria-pressed") !== "true";
+    toggle.setAttribute("aria-pressed", String(expanded));
+    tbl.classList.toggle("show-extra", expanded);
+    note.hidden = !expanded;
+  });
+  buttons.append(toggle);
+  intro.append(buttons);
+  section.append(intro, tbl, note);
+  return section;
+}
+
+function marketDirection(direction) {
+  if (direction === "up") return "вгору";
+  if (direction === "down") return "вниз";
+  if (direction === "flat") return "рівно";
+  return "немає";
+}
+
+function renderDemoJournal(items, disclaimer) {
+  const m = window.MvsMarketHistory;
+  const wrap = el("div", "market-demo");
+  wrap.append(el("p", "muted", demoDisclaimerUk(disclaimer)));
+  if (!items || items.length === 0) {
+    wrap.append(el("p", "empty-line", "Демо-напряму ще немає."));
+    return wrap;
+  }
+  const notes = [...new Set(items.map((item) => demoHistoryNoteUk(item.history_note)).filter(Boolean))];
+  if (notes.length) wrap.append(el("p", "muted", notes.join(" ")));
+  const tbl = m.table(
+    "Демонстраційні записи журналу",
+    [
+      {
+        label: "Тікер",
+        className: "market-ticker",
+        render: (item) => link(companyPath(item.symbol), item.symbol),
+      },
+      { label: "Сесія", render: (item) => m.date(item.session_date) },
+      {
+        label: "Демонстраційний напрям",
+        render: (item) => marketDirection(item.direction),
+        tone: (item) => directionClass(item.direction),
+      },
+      { label: "Кінець демонстраційного періоду", render: (item) => m.date(item.horizon_end) },
+      {
+        label: "Пізніший результат",
+        render: (item) => (item.outcome ? marketDirection(item.outcome) : "ще немає"),
+      },
+    ],
+    items,
+    { className: "market-demo-table" },
+  );
+  tbl.querySelector("caption").classList.add("market-sr-only");
+  wrap.append(tbl);
+  return wrap;
+}
+
+function renderCompanyDemo(items, disclaimer) {
+  const m = window.MvsMarketHistory;
+  const wrap = el("div", "market-demo");
+  wrap.append(el("p", "muted", demoDisclaimerUk(disclaimer)));
+  if (!items.length) {
+    wrap.append(el("p", "empty-line", "Демо-напряму ще немає."));
+    return wrap;
+  }
+  const item = items[0];
+  const note = demoHistoryNoteUk(item.history_note);
+  if (note) wrap.append(el("p", "muted", note));
+  const metrics = el("dl", "fact-stack");
+  for (const [label, value, tone] of [
+    ["Сесія", m.date(item.session_date), ""],
+    ["Демонстраційний напрям", marketDirection(item.direction), directionClass(item.direction)],
+    ["Кінець демонстраційного періоду", m.date(item.horizon_end), ""],
+    ["Пізніший результат", item.outcome ? marketDirection(item.outcome) : "ще немає", ""],
+  ]) {
+    const group = el("div");
+    group.append(el("dt", "", label), el("dd", tone, value));
+    metrics.append(group);
+  }
+  wrap.append(metrics);
+  return wrap;
 }
 
 async function renderPrices(view) {
   const [status, prices, facts, demo, indexPayload, indexHistory] = await Promise.all([
     readJson("/api/v1/status"),
     readJson("/api/v1/prices"),
-    readJson("/api/v1/facts"),
-    readJson("/api/v1/demo"),
+    readJson("/api/v1/facts").catch(() => null),
+    readJson("/api/v1/demo").catch(() => null),
     readJson("/api/v1/index"),
     readJson("/api/v1/index/history"),
   ]);
   setUpdated(status);
   const historyItems = (indexHistory && indexHistory.items) || [];
-  const indexSummary = renderIndexSummary(indexPayload, historyItems);
-  view.append(indexSummary.section);
+  const section = renderIndexSummary(indexPayload, indexHistory);
+  const currency = (indexHistory && indexHistory.currency) || (indexPayload && indexPayload.currency) || "";
+  const history = marketHistoryView({
+    id: "index-chart",
+    title: "Історія індексу",
+    items: historyItems,
+    valueKey: "value",
+    valueLabel: "Значення індексу",
+    currency,
+    emptyText: "Збереженої історії індексу ще немає.",
+  });
+  section.append(history.root);
+  view.append(section);
+  view.append(renderCompanyTable(prices, facts));
+  if (!facts) {
+    view.lastElementChild.append(
+      el("p", "row-meta", "Додаткові показники компаній зараз недоступні."),
+    );
+  }
 
-  const layout = board("prices-board");
-  const pricesCard = card("Ціни компаній");
-  pricesCard.append(renderPriceList(prices.items || []));
-  layout.left.append(pricesCard);
-
-  const factsCard = card("Факти");
-  factsCard.append(renderFacts(facts.items || []));
-  layout.center.append(factsCard);
-
-  const demoCard = card("Демо");
-  demoCard.append(renderDemoList(demo.items || [], demo.disclaimer));
-  layout.right.append(demoCard);
-  view.append(layout.wrap);
-  drawChart(indexSummary.chartHost, historyItems, "value");
+  const demoCard = card("Демонстраційний журнал");
+  demoCard.classList.add("market-page");
+  if (demo) {
+    demoCard.append(renderDemoJournal(demo.items || [], demo.disclaimer));
+  } else {
+    demoCard.append(el("p", "empty-line", "Демонстраційний журнал зараз недоступний."));
+  }
+  view.append(demoCard);
+  history.render();
 }
 
 async function renderCompany(view, symbol) {
@@ -2079,34 +2285,48 @@ async function renderCompany(view, symbol) {
     return;
   }
 
+  const m = window.MvsMarketHistory;
   const price = prices && prices.items && prices.items[0] ? prices.items[0] : null;
   const name = (company && company.name_en) || (price && price.name_en) || symbol;
   const layout = board("company-board");
   const hero = card();
-  hero.classList.add("company-hero");
+  hero.classList.add("company-hero", "market-page");
   hero.append(link(sitePath("/prices"), "Аніме Індекс", "back-link"));
   hero.append(el("h1", "", `${name}`));
   const quote = el("p", "quote-line");
   quote.append(el("span", "muted", symbol));
-  if (price && price.close) {
-    quote.append(el("strong", "", `${formatNumber(price.close)} ${price.currency || ""}`.trim()));
+  if (price && !m.missing(price.close)) {
+    quote.append(el("strong", "", m.money(price.close, price.currency)));
     quote.append(
-      el("span", `delta ${changeClass(price.day_change)}`.trim(), formatChange(price.day_change)),
+      el("span", `delta ${m.tone(price.day_change)}`.trim(), m.percent(price.day_change)),
     );
     if (price.session_date) {
-      quote.append(el("span", "muted", `сесія ${formatSessionDate(price.session_date)}`));
+      quote.append(el("span", "muted", `сесія ${m.date(price.session_date)}`));
     }
   } else {
     quote.append(el("span", "muted", "Ціни ще немає."));
   }
   hero.append(quote);
-  const chartHost = el("div", "chart");
-  chartHost.id = "company-chart";
-  hero.append(chartHost);
-  if (!history || !(history.items || []).length) {
-    hero.append(el("p", "empty-line", "Збережених денних закриттів ще немає."));
+  if (price && price.stale && !m.missing(price.close)) {
+    hero.append(
+      el(
+        "p",
+        "market-notice",
+        `Збережена ціна закриття за сесію ${m.date(price.session_date)} позначена як застаріла.`,
+      ),
+    );
   }
-  layout.center.append(hero);
+  const marketHistory = marketHistoryView({
+    id: "company-chart",
+    title: "Історія цін закриття",
+    items: (history && history.items) || [],
+    valueKey: "close",
+    valueLabel: "Ціна закриття",
+    currency: (history && history.currency) || (price && price.currency) || "",
+    emptyText: "Збережених денних закриттів ще немає.",
+  });
+  hero.append(marketHistory.root);
+  view.append(hero);
 
   const fact = (facts.items || []).find((item) => item.symbol === symbol);
   const factsCard = card("Факти");
@@ -2115,10 +2335,10 @@ async function renderCompany(view, symbol) {
   layout.left.append(factsCard);
 
   const demoItem = (demo.items || []).find((item) => item.symbol === symbol);
-  const demoCard = card("Демо");
+  const demoCard = card("Демонстраційний журнал");
   demoCard.classList.add("company-demo");
-  demoCard.append(renderDemoList(demoItem ? [demoItem] : [], demo.disclaimer));
-  if (demoItem && demoItem.mode === "insufficient") {
+  demoCard.append(renderCompanyDemo(demoItem ? [demoItem] : [], demo.disclaimer));
+  if (demoItem && demoItem.mode === "insufficient" && !demoItem.history_note) {
     demoCard.append(el("p", "empty-line", "Даних ще мало."));
   }
   layout.left.append(demoCard);
@@ -2151,7 +2371,7 @@ async function renderCompany(view, symbol) {
     }
   }
   newsCard.append(newsList);
-  layout.right.append(newsCard);
+  layout.center.append(newsCard);
 
   const calendarCard = card("Календар");
   calendarCard.classList.add("company-calendar");
@@ -2165,7 +2385,7 @@ async function renderCompany(view, symbol) {
         el(
           "li",
           "",
-          `${formatSessionDate(item.event_date)} · ${calendarKindLabelUk(item)} · ${item.title_uk || item.title_en}`,
+          `${m.date(item.event_date)} · ${calendarKindLabelUk(item)} · ${item.title_uk || item.title_en}`,
         ),
       );
     }
@@ -2174,7 +2394,7 @@ async function renderCompany(view, symbol) {
   layout.right.append(calendarCard);
   view.append(layout.wrap);
 
-  drawChart(chartHost, (history && history.items) || [], "close");
+  marketHistory.render();
 }
 
 function renderNewsBlocks(
@@ -3365,6 +3585,8 @@ async function render() {
   const view = document.getElementById("view");
   stopBanner();
   destroyChart();
+  state.marketHistory = null;
+  state.chartItems = [];
   view.replaceChildren(el("p", "muted", "Завантаження…"));
   try {
     view.replaceChildren();
@@ -3445,6 +3667,10 @@ window.addEventListener("resize", () => {
       if (rankingHost) {
         drawRankingChart(rankingHost, state.rankingChartData);
       }
+      return;
+    }
+    if (state.marketHistory && state.marketHistory.root.isConnected) {
+      state.marketHistory.draw();
       return;
     }
     const host = document.querySelector(".chart");
