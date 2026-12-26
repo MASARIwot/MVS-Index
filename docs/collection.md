@@ -49,6 +49,8 @@ If the title-to-ticker mapping is empty, Steam stores nothing. The rewrite plan 
 
 Upcoming anime premieres and season finales come from AniList GraphQL, the same public source as the daily title snapshots. No API key is required. The worker stores a premiere when AniList published a complete `startDate`, and a season finale when it published a complete `endDate`, inside the next 90 days. Incomplete dates are skipped. Collected rows update when AniList moves a date. Calendar collection uses `CALENDAR_INTERVAL_SECONDS`, default six hours, and does not share the 30-second worker cycle. Details are in [calendar.md](calendar.md).
 
+A separate episode collector stores published AniList episode numbers and airing instants for the next nine days. `EPISODE_INTERVAL_SECONDS` defaults to one hour. These rows are stored in `episode_airings` and shown at `/calendar/episodes`.
+
 ## Title mapping
 
 There is no reliable public API that links a title to a ticker. That link stays in the admin `title_tickers` table. Company cards read those stored links, plus studio links, as described in [companies.md](companies.md).

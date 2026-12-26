@@ -2,10 +2,12 @@ from pathlib import Path
 
 from mvs_index.collection.anilist import AniListChartProvider
 from mvs_index.collection.anilist_calendar import AniListCalendarProvider
+from mvs_index.collection.anilist_episodes import AniListEpisodeProvider
 from mvs_index.collection.anime_news import AnimeNewsCollector
 from mvs_index.collection.ann_news import AnimeNewsNetworkProvider
 from mvs_index.collection.calendar import CalendarCollector
 from mvs_index.collection.clock import Clock, SystemClock
+from mvs_index.collection.episodes import EpisodeCollector
 from mvs_index.collection.fallback import FallbackPriceProvider
 from mvs_index.collection.frankfurter import FrankfurterUsdJpyProvider
 from mvs_index.collection.fx import FxCollector
@@ -50,6 +52,11 @@ def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Coll
             AniListCalendarProvider(fetcher),
             resolved_clock,
             interval_seconds=settings.calendar_interval_seconds,
+        ),
+        EpisodeCollector(
+            AniListEpisodeProvider(fetcher),
+            resolved_clock,
+            interval_seconds=settings.episode_interval_seconds,
         ),
         SteamCollector(SteamCurrentPlayersProvider(fetcher), resolved_clock),
     ]

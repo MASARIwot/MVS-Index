@@ -95,6 +95,21 @@ class CalendarEvent(Base):
     external_id: Mapped[str | None] = mapped_column(String(64))
 
 
+class EpisodeAiring(Base):
+    __tablename__ = "episode_airings"
+    __table_args__ = (CheckConstraint("episode >= 0", name="episode_airings_episode_nonnegative"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    anilist_id: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
+    media_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    title_id: Mapped[int | None] = mapped_column(ForeignKey("titles.id", ondelete="SET NULL"))
+    label_en: Mapped[str] = mapped_column(String(300), nullable=False)
+    label_uk: Mapped[str] = mapped_column(String(300), nullable=False)
+    episode: Mapped[int] = mapped_column(Integer, nullable=False)
+    airing_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class DailyPrice(Base):
     __tablename__ = "daily_prices"
     __table_args__ = (UniqueConstraint("ticker_id", "session_date"),)
