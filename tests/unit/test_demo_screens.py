@@ -13,7 +13,9 @@ def test_demo_screens_stay_available_under_demo() -> None:
 
     assert 'href="/demo/"' in html
     assert 'href="/demo/prices"' in html
+    assert 'href="/demo/ranking"' in html
     assert "Тайтли" in html
+    assert "Рейтинг" in html
     assert "Аніме Індекс" in html
     assert "Новини" in html
     assert "Календар" in html
@@ -21,6 +23,7 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert 'data-nav="today"' in html
     assert 'src="/app.js"' in html
     assert 'src="/title-page.js"' in html
+    assert 'src="/ranking-page.js"' in html
     assert 'src="/calendar-week.js"' in html
     assert 'sitePath("/prices")' in script
     assert "/companies/" in script
@@ -133,6 +136,7 @@ def test_public_pages_use_the_accepted_title_screens() -> None:
     assert 'lang="uk"' in html
     assert 'href="/"' in html
     assert 'href="/prices"' in html
+    assert 'href="/ranking"' in html
     assert 'href="/news"' in html
     assert 'href="/calendar"' in html
     assert 'href="/favorites"' in html
@@ -145,6 +149,7 @@ def test_public_pages_use_the_accepted_title_screens() -> None:
     assert "Screen demo" not in html
     assert 'src="/app.js"' in html
     assert 'src="/title-page.js"' in html
+    assert 'src="/ranking-page.js"' in html
     assert 'src="/calendar-week.js"' in html
     assert 'src="/favorites.js"' in html
     assert 'href="/styles.css"' in html

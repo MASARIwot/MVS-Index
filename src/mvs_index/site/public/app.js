@@ -41,6 +41,10 @@ const state = {
   popularityMode: "bars",
   popularityTitle: "",
   titleMetric: "popularity",
+  rankingMetric: "popularity",
+  rankingMode: "bars",
+  rankingCompare: [],
+  rankingChartData: null,
   chartOptions: {},
 };
 
@@ -431,6 +435,9 @@ function parseRoute(pathname) {
   const clean = pathname.replace(/\/+$/, "") || "/";
   if (clean === homePath() || (BASE && clean === BASE)) {
     return { name: "today", nav: "today" };
+  }
+  if (clean === `${BASE}/ranking`) {
+    return { name: "ranking", nav: "ranking" };
   }
   if (clean === `${BASE}/prices`) {
     return { name: "prices", nav: "prices" };
@@ -1945,6 +1952,7 @@ async function renderToday(view) {
   };
   paintHomeChart();
   trendsCard.append(newsLink("popularity", "уся популярність"));
+  trendsCard.append(link(sitePath("/ranking"), "Рейтинг"));
   layout.center.append(trendsCard);
 
   const forecastCard = card("Прогноз трендів");
@@ -2262,6 +2270,7 @@ function renderNewsBlocks(
     );
   };
   paintNewsChart();
+  panels.popularity.append(link(sitePath("/ranking"), "Рейтинг"));
 
   const grid = el("div", "news-layout");
   grid.append(panels.melodicvoice, panels.anime, panels.headlines, panels.popularity);
@@ -2966,6 +2975,380 @@ async function renderTitlePage(view, titleId) {
   paintTitleChart(chartCard, payload);
 }
 
+const RANKING_COLORS = ["#222262", "#8a4b08", "#1b7a3d", "#9b2c6f", "#0f5f7a"];
+
+function rankingPageApi() {
+  return window.MvsRankingPage || null;
+}
+
+function rankingToggle(metric, onChange) {
+  const wrap = el("div", "tabs ranking-metrics");
+  wrap.setAttribute("role", "group");
+  wrap.setAttribute("aria-label", "Показник рейтингу");
+  for (const [key, label] of [
+    ["popularity", "Популярність"],
+    ["trending", "У тренді"],
+  ]) {
+    const button = el("button", metric === key ? "active" : "", label);
+    button.type = "button";
+    button.setAttribute("aria-pressed", metric === key ? "true" : "false");
+    button.addEventListener("click", () => onChange(key));
+    wrap.append(button);
+  }
+  return wrap;
+}
+
+function rankingModeToggle(mode, onChange) {
+  const wrap = el("div", "tabs ranking-modes");
+  wrap.setAttribute("role", "group");
+  wrap.setAttribute("aria-label", "Вигляд рейтингу");
+  for (const [key, label] of [
+    ["bars", "Смуги"],
+    ["list", "Список"],
+    ["line", "Лінія"],
+  ]) {
+    const button = el("button", mode === key ? "active" : "", label);
+    button.type = "button";
+    button.setAttribute("aria-pressed", mode === key ? "true" : "false");
+    button.addEventListener("click", () => onChange(key));
+    wrap.append(button);
+  }
+  return wrap;
+}
+
+function rankingPoster(item) {
+  const box = el("div", "ranking-poster");
+  if (rankingPageApi() && rankingPageApi().isStoredPosterPath(item.posterUrl)) {
+    const image = el("img");
+    image.src = item.posterUrl;
+    image.alt = "";
+    image.addEventListener("error", () => {
+      image.replaceWith(posterPlaceholder(item.title));
+    });
+    box.append(image);
+  } else {
+    box.append(posterPlaceholder(item.title));
+  }
+  return box;
+}
+
+function rankingTitleNode(item) {
+  const titleId = storedTitleId(item.titleId);
+  const name = titleId
+    ? link(titlePath(titleId), item.title, "ranking-title")
+    : el("span", "ranking-title", item.title);
+  name.lang = "en";
+  return name;
+}
+
+function renderRankingRows(titles, metric, mode) {
+  const api = rankingPageApi();
+  const ranked = api.rankedTitles(titles, metric);
+  const key = api.rankingMetric(metric);
+  const max = ranked.reduce((best, item) => Math.max(best, Number(item[key]) || 0), 0);
+  const list = el("ol", mode === "list" ? "ranking-list" : "ranking-bars");
+  ranked.forEach((item, index) => {
+    const row = el("li", "ranking-row");
+    row.append(el("span", "rank-index", String(index + 1)));
+    row.append(rankingPoster(item));
+    const body = el("div", "ranking-body");
+    body.append(rankingTitleNode(item));
+    if (mode !== "list") {
+      const value = Number(item[key]);
+      const width = max > 0 && Number.isFinite(value) ? Math.max(2, (value / max) * 100) : 0;
+      const track = el("div", "ranking-bar-track");
+      const fill = el("div", "ranking-bar-fill");
+      fill.style.width = `${width}%`;
+      track.append(fill);
+      body.append(track);
+    }
+    row.append(body);
+    row.append(el("span", "ranking-value", formatTitleCount(item[key])));
+    list.append(row);
+  });
+  return list;
+}
+
+function drawRankingChart(host, chartData) {
+  destroyChart();
+  host.replaceChildren();
+  state.rankingChartData = chartData;
+  state.chartItems = [];
+  if (!window.uPlot || !chartData || !chartData.days.length || !chartData.series.length) {
+    return;
+  }
+  const xs = chartData.days.map((day) => Date.parse(`${day}T00:00:00Z`) / 1000);
+  const data = [xs, ...chartData.series.map((item) => item.values)];
+  const includeYear = rangeCrossesYears(chartData.days.map((day) => ({ session_date: day })));
+  state.chart = new uPlot(
+    {
+      width: chartWidth(host),
+      height: 280,
+      padding: [12, 40, 8, 4],
+      legend: { show: false },
+      cursor: { drag: { x: false, y: false } },
+      spanGaps: false,
+      scales: {
+        x: {
+          time: true,
+          range: (_u, min, max) => [min, max],
+        },
+        y: {
+          range: () => {
+            const api = rankingPageApi();
+            return api ? api.rankingYRange(state.rankingMetric, chartData) : [0, 1];
+          },
+        },
+      },
+      axes: [
+        {
+          stroke: "#6b6b6b",
+          grid: { stroke: "#eeeeee" },
+          splits: dateSplits,
+          values: (_u, ticks) =>
+            ticks.map((tick) => {
+              const dayKey = new Date(tick * 1000).toISOString().slice(0, 10);
+              return formatUkrainianDay(dayKey, { withYear: includeYear });
+            }),
+          alignTo: 1,
+        },
+        {
+          stroke: "#6b6b6b",
+          grid: { stroke: "#eeeeee" },
+          size: 78,
+          values: (_u, ticks) => ticks.map((tick) => formatTitleCount(tick)),
+        },
+      ],
+      series: [
+        {},
+        ...chartData.series.map((_item, index) => ({
+          stroke: RANKING_COLORS[index % RANKING_COLORS.length],
+          width: 2,
+          points: { show: true, size: 7 },
+        })),
+      ],
+    },
+    data,
+    host,
+  );
+}
+
+function rankingCompareCard(api, history, titles, metric, onChange) {
+  const compareCard = card("Порівняння");
+  compareCard.classList.add("ranking-compare");
+  compareCard.append(el("p", "muted", api.emptyCompareCopy()));
+  const selected = state.rankingCompare;
+  const candidates = api.compareCandidates(history, titles, selected, metric);
+  const pick = el("div", "ranking-compare-pick");
+  const label = el("label");
+  label.append(document.createTextNode("Тайтл"));
+  const select = el("select");
+  select.id = "ranking-compare-title";
+  label.htmlFor = "ranking-compare-title";
+  const blank = el("option", "", "Оберіть збережений тайтл");
+  blank.value = "";
+  select.append(blank);
+  for (const item of candidates) {
+    const option = el("option", "", item.title);
+    option.value = api.titleKey(item.titleId, item.title);
+    select.append(option);
+  }
+  label.append(select);
+  const add = el("button", "", "Додати");
+  add.type = "button";
+  add.disabled = selected.length >= api.COMPARE_LIMIT || candidates.length === 0;
+  add.addEventListener("click", () => {
+    const chosen = candidates.find(
+      (item) => api.titleKey(item.titleId, item.title) === select.value,
+    );
+    if (!chosen) {
+      return;
+    }
+    state.rankingCompare = api.addCompareTitle(state.rankingCompare, chosen);
+    onChange();
+  });
+  pick.append(label, add);
+  compareCard.append(pick);
+  if (selected.length >= api.COMPARE_LIMIT) {
+    compareCard.append(el("p", "muted", api.compareLimitCopy()));
+  }
+  if (!selected.length) {
+    return compareCard;
+  }
+  const chosenList = el("ul", "ranking-chosen");
+  for (const item of selected) {
+    const row = el("li");
+    row.append(rankingTitleNode(item));
+    const points = api.titleMetricPoints(history, item, metric);
+    if (points.length === 1) {
+      row.append(
+        el(
+          "span",
+          "muted ranking-one-day",
+          api.oneDayCompareCopy(
+            item.title,
+            formatUkrainianDay(points[0].snapshot_date, { withYear: true }),
+            formatTitleCount(points[0].value),
+            metric,
+          ),
+        ),
+      );
+    } else if (!points.length) {
+      row.append(el("span", "empty-line", api.emptyCompareHistoryCopy()));
+    } else {
+      const latest = points[points.length - 1];
+      row.append(
+        el(
+          "span",
+          "muted",
+          `${api.metricLabel(metric)} · ${formatTitleCount(latest.value)} · ${formatUkrainianDay(latest.snapshot_date, { withYear: true })}`,
+        ),
+      );
+    }
+    const remove = el("button", "", "Прибрати");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Прибрати ${item.title}`);
+    remove.addEventListener("click", () => {
+      state.rankingCompare = api.removeCompareTitle(state.rankingCompare, item);
+      onChange();
+    });
+    row.append(remove);
+    chosenList.append(row);
+  }
+  compareCard.append(chosenList);
+
+  const chartData = api.compareChartData(history, selected, metric);
+  if (chartData.series.length) {
+    const legend = el("ul", "ranking-legend");
+    chartData.series.forEach((item, index) => {
+      const entry = el("li");
+      const swatch = el("span", "ranking-swatch");
+      swatch.style.background = RANKING_COLORS[index % RANKING_COLORS.length];
+      entry.append(swatch);
+      entry.append(rankingTitleNode(item.title));
+      legend.append(entry);
+    });
+    compareCard.append(legend);
+    const host = el("div", "chart ranking-line");
+    compareCard.append(host);
+    const drawLine = () => {
+      if (!host.isConnected) {
+        return;
+      }
+      drawRankingChart(host, chartData);
+    };
+    if (host.isConnected) {
+      drawLine();
+    } else {
+      window.requestAnimationFrame(drawLine);
+    }
+    const scaleNote = api.rankingScaleNote(metric);
+    if (scaleNote) {
+      compareCard.append(el("p", "muted title-scale-note", scaleNote));
+    }
+    compareCard.append(el("p", "muted", api.missingDayCopy()));
+  } else if (selected.length && chartData.oneDay.length === selected.length) {
+    compareCard.append(
+      el("p", "muted", "Збережено 1 день. Лінію зміни ще не можна намалювати."),
+    );
+  } else if (selected.length && !chartData.oneDay.length && !chartData.series.length) {
+    compareCard.append(el("p", "empty-line", api.emptyCompareHistoryCopy()));
+  }
+  return compareCard;
+}
+
+async function renderRanking(view) {
+  const api = rankingPageApi();
+  const [status, mentions] = await Promise.all([
+    readJson("/api/v1/status"),
+    readJson("/api/v1/mentions"),
+  ]);
+  setUpdated(status);
+  let mentionHistory = { items: [] };
+  try {
+    mentionHistory = (await readJson("/api/v1/mentions/history", { allow404: true })) || {
+      items: [],
+    };
+  } catch (_error) {
+    mentionHistory = { items: [] };
+  }
+
+  const page = el("div", "ranking-page");
+  const intro = card();
+  intro.classList.add("ranking-intro");
+  intro.append(el("h1", "", "Рейтинг аніме"));
+  if (!api) {
+    intro.append(el("p", "empty-line", "Знімків AniList ще немає."));
+    page.append(intro);
+    view.append(page);
+    return;
+  }
+
+  const metric = api.rankingMetric(state.rankingMetric);
+  state.rankingMetric = metric;
+  mentionHistory = api.rankingHistory(mentionHistory, mentions);
+  const titles = api.storedAnimeTitles(mentions, mentionHistory);
+  const snapshotDate = api.latestSnapshotDate(mentions, mentionHistory);
+  const latest = api.latestSnapshotTitles(titles, snapshotDate);
+  const ranked = api.rankedTitles(latest, metric);
+  const dayCount = api.snapshotDayCount(mentionHistory, mentions);
+  const dateText = snapshotDate ? formatUkrainianDay(snapshotDate, { withYear: true }) : "";
+
+  intro.append(el("p", "muted", api.rankingIntro(metric)));
+  if (snapshotDate) {
+    intro.append(el("p", "muted rank-caption", api.rankCaption(ranked.length, snapshotDate, dateText)));
+  }
+  page.append(intro);
+
+  if (!snapshotDate || dayCount === 0) {
+    const empty = card();
+    empty.append(el("p", "empty-line", api.emptyRankingCopy()));
+    page.append(empty);
+    view.append(page);
+    state.rankingChartData = null;
+    return;
+  }
+
+  const paint = () => {
+    destroyChart();
+    view.replaceChildren();
+    renderRanking(view);
+  };
+
+  const controls = card();
+  controls.classList.add("ranking-controls");
+  controls.append(
+    rankingToggle(metric, (next) => {
+      state.rankingMetric = next;
+      paint();
+    }),
+  );
+  controls.append(
+    rankingModeToggle(state.rankingMode, (next) => {
+      state.rankingMode = next;
+      paint();
+    }),
+  );
+  controls.append(el("p", "muted", api.historyCopy(dayCount, api.compareLineReady(mentionHistory, titles, metric))));
+  page.append(controls);
+
+  const rankingCard = card(api.metricLabel(metric));
+  rankingCard.classList.add("ranking-results");
+  if (!ranked.length) {
+    rankingCard.append(el("p", "empty-line", api.emptyMetricCopy(metric)));
+  } else if (state.rankingMode === "line") {
+    rankingCard.append(
+      el("p", "muted", "Лінія порівнює обрані збережені тайтли за збереженими днями."),
+    );
+    rankingCard.append(renderRankingRows(latest, metric, "list"));
+  } else {
+    rankingCard.append(renderRankingRows(latest, metric, state.rankingMode));
+  }
+  page.append(rankingCard);
+  page.append(rankingCompareCard(api, mentionHistory, titles, metric, paint));
+  view.append(page);
+}
+
 async function renderMissing(view) {
   const status = await readJson("/api/v1/status").catch(() => null);
   setUpdated(status);
@@ -2987,6 +3370,8 @@ async function render() {
     view.replaceChildren();
     if (route.name === "today") {
       await renderToday(view);
+    } else if (route.name === "ranking") {
+      await renderRanking(view);
     } else if (route.name === "prices") {
       await renderPrices(view);
     } else if (route.name === "company") {
@@ -3055,6 +3440,13 @@ window.addEventListener("resize", () => {
       return;
     }
     lastWideScreen = wide;
+    if (state.routeName === "ranking" && state.rankingChartData) {
+      const rankingHost = document.querySelector(".ranking-line");
+      if (rankingHost) {
+        drawRankingChart(rankingHost, state.rankingChartData);
+      }
+      return;
+    }
     const host = document.querySelector(".chart");
     if (host && state.chartItems.length) {
       drawChart(host, state.chartItems, state.chartKey, state.chartOptions || {});
