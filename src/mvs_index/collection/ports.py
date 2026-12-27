@@ -50,6 +50,8 @@ class AnimeNewsHeadline:
     source: str
     published_at: datetime
     image_url: str | None = None
+    summary_text: str | None = None
+    summary_license: str | None = None
 
 
 @dataclass(frozen=True)

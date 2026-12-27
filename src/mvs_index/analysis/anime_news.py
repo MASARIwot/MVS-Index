@@ -5,6 +5,7 @@ from collections import defaultdict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mvs_index.analysis.news_summary_read import attach_news_summaries
 from mvs_index.collection.anime_news_dedup import NewsDeduplicator
 from mvs_index.collection.anime_news_sources import anime_news_metadata
 from mvs_index.db.models import AnimeNewsItem
@@ -16,6 +17,8 @@ RESERVED_PER_SOURCE = 10
 async def latest_anime_news_payloads(
     session: AsyncSession,
     limit: int = DEFAULT_HEADLINE_LIMIT,
+    *,
+    ann_original_content: str = "",
 ) -> list[dict[str, object]]:
     if limit <= 0:
         return []
@@ -77,7 +80,7 @@ async def latest_anime_news_payloads(
             break
         selected.add(item.id)
 
-    return [
+    payloads: list[dict[str, object]] = [
         {
             "headline": item.headline,
             "url": item.url,
@@ -89,3 +92,4 @@ async def latest_anime_news_payloads(
         for item in unique
         if item.id in selected
     ]
+    return await attach_news_summaries(session, payloads, ann_original_content=ann_original_content)

@@ -48,7 +48,7 @@ from mvs_index.api.melodicvoice import register_melodicvoice_routes
 from mvs_index.api.popularity import register_popularity_routes
 from mvs_index.api.sources import register_source_routes
 from mvs_index.api.titles import register_title_routes
-from mvs_index.collection.anime_news_sources import ANIME_NEWS_SOURCES
+from mvs_index.collection.anime_news_sources import ANIME_NEWS_SOURCES, ANN
 from mvs_index.collection.posters import fallback_poster
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
 from mvs_index.db.models import AdminAuditLog, ServiceStatus, Ticker
@@ -235,9 +235,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/v1/anime-news")
     async def list_anime_news(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
+        original_content = resolved.news_summary_ann_original_content.strip()
+        items = await latest_anime_news_payloads(session, ann_original_content=original_content)
+        editorial = (
+            original_content
+            if any(item["source"] == ANN.name and item.get("summary") is not None for item in items)
+            else None
+        )
         return {
             "as_of": datetime.now(UTC).isoformat(),
-            "items": await latest_anime_news_payloads(session),
+            "items": items,
+            "editorial_content": editorial,
             "sources": [
                 {
                     **source.attribution(),

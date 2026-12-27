@@ -2303,3 +2303,28 @@ main:focus:has(> .studio-page) {
   outline: 2px solid var(--navy);
   outline-offset: 2px;
 }
+
+.news-ai-summary {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--navy, #222262);
+  overflow-wrap: anywhere;
+  font-family: "Scada", sans-serif;
+  line-height: 1.5;
+}
+.news-ai-summary p {
+  margin: 0.25rem 0;
+}
+.news-ai-summary-label {
+  color: var(--navy, #222262);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.news-ai-summary summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+.news-ai-summary-note {
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+}

@@ -6,14 +6,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
+from sqlalchemy import text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mvs_index.collection.anime_news_sources import COSMONAUTA_GEEK
 from mvs_index.collection.ann_news import article_image_url
 from mvs_index.collection.clock import Clock, SystemClock
+from mvs_index.collection.errors import NewsLicenseError
+from mvs_index.collection.news_summary_queue import SUMMARY_LOCK
 from mvs_index.collection.ports import AnimeNewsHeadline, AnimeNewsProvider, TextFetcher
 from mvs_index.collection.store import store_unique_anime_news, stored_anime_news_images
-from mvs_index.db.models import ServiceStatus
+from mvs_index.db.models import NewsSummary, ServiceStatus
 
 IMAGE_FETCH_LIMIT = 4
 FEED_TIMEOUT_SECONDS = 60
@@ -101,6 +105,25 @@ class AnimeNewsCollector:
             except Exception as exc:  # noqa: BLE001 - isolate each news source
                 failed += 1
                 await self._record_failure(session, source, exc)
+                if (
+                    isinstance(exc, NewsLicenseError)
+                    and source.provider.name == COSMONAUTA_GEEK.key
+                ):
+                    try:
+                        await session.execute(
+                            text("SELECT pg_advisory_xact_lock(:key)"), {"key": SUMMARY_LOCK}
+                        )
+                        await session.execute(
+                            update(NewsSummary)
+                            .where(
+                                NewsSummary.source == COSMONAUTA_GEEK.name,
+                                NewsSummary.status != "completed",
+                            )
+                            .values(source_text=None, license=None)
+                        )
+                        await session.commit()
+                    except Exception as revoke_exc:  # noqa: BLE001 - isolate each news source
+                        await self._record_failure(session, source, revoke_exc)
         return f"anime-news:{stored}:failed:{failed}"
 
     async def _record_failure(self, session: AsyncSession, source: _Source, exc: Exception) -> None:

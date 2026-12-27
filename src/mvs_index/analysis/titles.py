@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.analysis.mentions import visible_poster_url
+from mvs_index.analysis.news_summary_read import attach_news_summaries
 from mvs_index.analysis.title_details import TitleDetailsReader
 from mvs_index.calendar.payloads import calendar_event_payload
 from mvs_index.calendar.store import CalendarStore
@@ -100,6 +101,7 @@ async def title_page_payload(
         .all()
         if any(headline_contains_title(item.headline, name) for name in names)
     ]
+    await attach_news_summaries(session, headlines)
     companies = (
         await session.execute(
             select(Ticker.symbol, Ticker.name_en, Ticker.name_uk)

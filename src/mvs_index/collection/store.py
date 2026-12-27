@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.collection.anime_news_dedup import NewsDeduplicator, canonical_news_url
+from mvs_index.collection.news_summary_queue import queue_news_summary
 from mvs_index.collection.ports import AnimeNewsHeadline, DailyBar, NewsHeadline, PublishedFxRate
 from mvs_index.db.models import (
     AnimeNewsItem,
@@ -117,6 +118,7 @@ async def store_unique_anime_news(session: AsyncSession, items: Sequence[AnimeNe
         if existing is not None:
             if item.image_url and not existing.image_url and existing.source == item.source:
                 existing.image_url = item.image_url
+            await queue_news_summary(session, existing, item)
             continue
         if deduplicator.contains(item):
             continue
@@ -139,6 +141,7 @@ async def store_unique_anime_news(session: AsyncSession, items: Sequence[AnimeNe
             row = await session.get(AnimeNewsItem, inserted)
             if row is not None:
                 by_url[key] = row
+                await queue_news_summary(session, row, item)
     return stored
 
 
