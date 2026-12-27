@@ -432,6 +432,9 @@ function parseRoute(pathname) {
   if (clean === `${BASE}/ranking`) {
     return { name: "ranking", nav: "ranking" };
   }
+  if (clean === `${BASE}/interest`) {
+    return { name: "interest", nav: "today" };
+  }
   if (!BASE && clean === "/popularity" && window.MvsPopularity) {
     return { name: "popularity", nav: "popularity" };
   }
@@ -1797,12 +1800,13 @@ function renderTitleTrends(trends, limit = TREND_PREVIEW) {
   return wrap;
 }
 
-async function renderToday(view) {
+async function renderToday(view, currentRender = renderSequence) {
   const [status, mentions, trends] = await Promise.all([
     readJson("/api/v1/status"),
     readJson("/api/v1/mentions"),
     readJson("/api/v1/trends"),
   ]);
+  if (currentRender !== renderSequence) return;
   setUpdated(status);
 
   let mentionHistory = null;
@@ -1828,6 +1832,7 @@ async function renderToday(view) {
     calendarUnavailable = true;
   }
 
+  if (currentRender !== renderSequence) return;
   const storedTitles = storedAnimeTitles(mentions, trends);
   const chartTitles = latestSnapshotTitles(storedTitles);
   const posters = storedPosters(storedTitles);
@@ -1844,6 +1849,7 @@ async function renderToday(view) {
   view.append(renderTitleSearch(storedTitles, storedHeadlines, posters));
 
   const melodic = await readMelodicVoiceList();
+  if (currentRender !== renderSequence) return;
   const melodicCard = card("MelodicVoice news");
   melodicCard.classList.add("home-melodicvoice");
   if (melodic.unavailable) {
@@ -1901,24 +1907,49 @@ async function renderToday(view) {
     );
   };
   paintHomeChart();
-  trendsCard.append(newsLink("popularity", "уся популярність"));
-  trendsCard.append(link(sitePath("/ranking"), "Рейтинг"));
+  const popularityLinks = el("div", "home-popularity-links");
+  popularityLinks.append(
+    newsLink("popularity", "уся популярність"),
+    link(sitePath("/ranking"), "Рейтинг"),
+  );
+  trendsCard.append(popularityLinks);
   layout.center.append(trendsCard);
 
   view.append(layout.wrap);
   if (interestChanges) interestChanges.destroy();
-  interestChanges = new window.MvsInterest.InterestChangesView({
+  interestChanges = new window.MvsInterest.InterestChangesPreview({
     history: mentionHistory,
-    titlePath,
+    pagePath: sitePath("/interest"),
     reload: async () => {
-      cache.delete("/api/v1/mentions/history");
-      const history = await readJson("/api/v1/mentions/history");
+      const history = await reloadInterestHistory();
       if (history && Array.isArray(history.items) && chartHost.isConnected) {
         mentionHistory = history;
         paintHomeChart();
       }
       return history;
     },
+  });
+  view.append(interestChanges.root);
+}
+
+function reloadInterestHistory() {
+  cache.delete("/api/v1/mentions/history");
+  return readJson("/api/v1/mentions/history");
+}
+
+async function renderInterestPage(view, currentRender) {
+  const [status, history] = await Promise.all([
+    readJson("/api/v1/status").catch(() => null),
+    readJson("/api/v1/mentions/history").catch(() => null),
+  ]);
+  if (currentRender !== renderSequence) return;
+  setUpdated(status);
+  const initialTitleId = storedTitleId(new URLSearchParams(location.search).get("title"));
+  interestChanges = new window.MvsInterest.InterestChangesView({
+    history,
+    titlePath,
+    initialTitleId,
+    reload: reloadInterestHistory,
   });
   view.append(interestChanges.root);
 }
@@ -3758,7 +3789,11 @@ async function render() {
   try {
     view.replaceChildren();
     if (route.name === "today") {
-      await renderToday(view);
+      await renderToday(view, currentRender);
+      if (currentRender !== renderSequence) return;
+    } else if (route.name === "interest") {
+      await renderInterestPage(view, currentRender);
+      if (currentRender !== renderSequence) return;
     } else if (route.name === "ranking") {
       await renderRanking(view);
     } else if (route.name === "popularity") {
@@ -3791,6 +3826,9 @@ async function render() {
     view.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   } catch (_error) {
+    if ((route.name === "today" || route.name === "interest") && currentRender !== renderSequence) {
+      return;
+    }
     view.replaceChildren(el("p", "muted", "Дані зараз недоступні."));
   }
 }

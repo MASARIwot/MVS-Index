@@ -29,10 +29,17 @@ def test_interest_changes_are_loaded_on_both_homepages() -> None:
         assert model < view < app
 
     script = (PUBLIC / "app.js").read_text()
-    home = script.split("async function renderToday(view)", 1)[1].split(
-        "function renderIndexSummary", 1
+    home = script.split("async function renderToday(", 1)[1].split(
+        "function reloadInterestHistory", 1
     )[0]
     assert home.index("view.append(layout.wrap)") < home.index("view.append(interestChanges.root)")
+    assert "new window.MvsInterest.InterestChangesPreview" in home
+    assert "new window.MvsInterest.InterestChangesView" not in home
+    assert 'sitePath("/interest")' in home
+    assert 'clean === `${BASE}/interest`' in script
+    assert "new window.MvsInterest.InterestChangesView" in script.split(
+        "async function renderInterestPage", 1
+    )[1].split("function renderIndexSummary", 1)[0]
     for name in ("interest-changes.js", "interest-changes-model.js"):
         content = (PUBLIC / name).read_text()
         assert "прогноз" not in content.lower()
