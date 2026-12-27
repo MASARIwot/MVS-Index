@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 import httpx
@@ -191,22 +192,55 @@ async def test_github_limit_uses_sparql_and_pauses_dataset_requests(status):
             ]
         )
 
+    clock = SimpleNamespace(value=now)
+    clock.now = lambda: clock.value
     client = madb_client(handle)
     provider = MediaArtsDatabaseProvider(
         MadbSparqlReader(client),
-        MadbDatasetReader(client),
+        MadbDatasetReader(client, clock=clock, monotonic=lambda: clock.now().timestamp()),
         Links({1: JapaneseLinks(madb_ids=("C1",))}),
     )
     title = TrackedTitle(1, "1", "1", "作品", "作品", format="TV")
     for moment in (now, now + timedelta(hours=1)):
+        clock.value = moment
         result = await provider.fetch([title], FetchContext(moment))
         assert result[1].japanese.status == "matched"
         assert result[1].partial
     assert calls.count("api.github.com") == 1
     assert calls.count("mediaarts-db.artmuseums.go.jp") == 2
 
-    await provider.fetch([title], FetchContext(now + timedelta(hours=2, seconds=1)))
+    clock.value = now + timedelta(hours=2, seconds=1)
+    await provider.fetch([title], FetchContext(clock.value))
     assert calls.count("api.github.com") == 2
+
+
+async def test_dataset_cooldown_starts_when_rate_limit_is_received():
+    started = datetime(2026, 1, 1, tzinfo=UTC)
+    elapsed = [0.0]
+    calls = []
+
+    class Clock:
+        def now(self):
+            return started + timedelta(seconds=elapsed[0])
+
+    def handle(request):
+        calls.append(request.url.host)
+        elapsed[0] += 90
+        return httpx.Response(429, headers={"Retry-After": "120"})
+
+    reader = MadbDatasetReader(madb_client(handle), clock=Clock(), monotonic=lambda: elapsed[0])
+    with pytest.raises(HttpRateLimitError):
+        await reader.load(started)
+
+    elapsed[0] = 209
+    with pytest.raises(HttpRateLimitError):
+        await reader.load(Clock().now())
+    assert len(calls) == 1
+
+    elapsed[0] = 210
+    with pytest.raises(HttpRateLimitError):
+        await reader.load(Clock().now())
+    assert len(calls) == 2
 
 
 @pytest.mark.parametrize(

@@ -7,11 +7,14 @@ import io
 import json
 import logging
 import re
+import time
 import zipfile
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
+from mvs_index.collection.clock import Clock, SystemClock
 from mvs_index.collection.errors import HttpRateLimitError, ProviderError
 from mvs_index.sources.base import FetchContext, SourceProvider, SourceResult
 from mvs_index.sources.domain import WEEK, TrackedTitle, as_dict, as_list, retry_after, utc
@@ -187,11 +190,19 @@ def clean_raw(raw: dict[str, Any]) -> dict[str, Any]:
 class MadbDatasetReader:
     """Download and cache the official anime collection datasets."""
 
-    def __init__(self, http: SourceHttpClient) -> None:
+    def __init__(
+        self,
+        http: SourceHttpClient,
+        *,
+        clock: Clock | None = None,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._http = http
+        self._clock = clock or SystemClock()
+        self._monotonic = monotonic
         self._records: dict[str, dict[str, Any]] | None = None
         self._loaded_at: datetime | None = None
-        self._retry_at: datetime | None = None
+        self._retry_at: float | None = None
         self._blocked_error: ProviderError | None = None
         self.version: str | None = None
 
@@ -202,14 +213,20 @@ class MadbDatasetReader:
             and now - self._loaded_at < WEEK
         ):
             return self._records
-        if self._retry_at is not None and self._blocked_error is not None and now < self._retry_at:
+        if (
+            self._retry_at is not None
+            and self._blocked_error is not None
+            and self._monotonic() < self._retry_at
+        ):
             raise self._blocked_error
         try:
             records = await self._download()
         except ProviderError as exc:
             if isinstance(exc, HttpRateLimitError) or exc.status_code == 403:
+                # Start the pause when the failure occurs, which can be well after the batch began.
                 self._blocked_error = exc
-                self._retry_at = now + self._cooldown(exc, now)
+                delay = self._cooldown(exc, self._clock.now())
+                self._retry_at = self._monotonic() + delay.total_seconds()
             raise
         self._records = records[0]
         self._loaded_at = now
