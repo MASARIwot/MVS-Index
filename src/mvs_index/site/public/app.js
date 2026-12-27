@@ -432,6 +432,9 @@ function parseRoute(pathname) {
   if (clean === `${BASE}/ranking`) {
     return { name: "ranking", nav: "ranking" };
   }
+  if (!BASE && clean === "/popularity" && window.MvsPopularity) {
+    return { name: "popularity", nav: "popularity" };
+  }
   if (clean === `${BASE}/prices`) {
     return { name: "prices", nav: "prices" };
   }
@@ -3615,8 +3618,18 @@ async function renderRanking(view) {
   const intro = card();
   intro.classList.add("ranking-intro");
   intro.append(el("h1", "", "Рейтинг аніме"));
+  const addPopularityLink = () => {
+    if (!BASE) {
+      const paragraph = el("p", "ranking-popularity-link");
+      paragraph.append(
+        link(sitePath("/popularity"), "Індекс популярності всіх збережених аніме"),
+      );
+      intro.append(paragraph);
+    }
+  };
   if (!api) {
     intro.append(el("p", "empty-line", "Знімків AniList ще немає."));
+    addPopularityLink();
     page.append(intro);
     view.append(page);
     return;
@@ -3636,6 +3649,7 @@ async function renderRanking(view) {
   if (snapshotDate) {
     intro.append(el("p", "muted rank-caption", api.rankCaption(ranked.length, snapshotDate, dateText)));
   }
+  addPopularityLink();
   page.append(intro);
 
   if (!snapshotDate || dayCount === 0) {
@@ -3709,10 +3723,24 @@ const episodeSchedulePage = !BASE && window.MvsEpisodeSchedule
     })
   : null;
 
+const popularityPage = !BASE && window.MvsPopularity
+  ? new window.MvsPopularity.PopularityPage({
+      readStatus: () => readJson("/api/v1/status"),
+      setUpdated,
+    })
+  : null;
+
+let renderSequence = 0;
+
 async function render() {
+  renderSequence += 1;
+  const currentRender = renderSequence;
   const route = parseRoute(location.pathname);
   if (episodeSchedulePage) {
     episodeSchedulePage.stop();
+  }
+  if (popularityPage) {
+    popularityPage.stop();
   }
   state.routeName = route.name;
   markNav(route.nav);
@@ -3728,6 +3756,11 @@ async function render() {
       await renderToday(view);
     } else if (route.name === "ranking") {
       await renderRanking(view);
+    } else if (route.name === "popularity") {
+      await popularityPage.render(view);
+      if (currentRender !== renderSequence) {
+        return;
+      }
     } else if (route.name === "prices") {
       await renderPrices(view);
     } else if (route.name === "company") {

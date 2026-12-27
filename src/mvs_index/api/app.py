@@ -45,6 +45,7 @@ from mvs_index.api.episodes import register_episode_routes
 from mvs_index.api.favorites import register_favorite_routes
 from mvs_index.api.feed import register_feed_routes
 from mvs_index.api.melodicvoice import register_melodicvoice_routes
+from mvs_index.api.popularity import register_popularity_routes
 from mvs_index.api.titles import register_title_routes
 from mvs_index.collection.posters import PosterLibrary
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
@@ -304,6 +305,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_favorite_routes(app, db_session=db_session)
     register_feed_routes(app, db_session=db_session, posters=posters)
     register_title_routes(app, db_session=db_session, posters=posters)
+    register_popularity_routes(app, db_session=db_session)
     register_melodicvoice_routes(
         app,
         db_session=db_session,
