@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 from xml.etree import ElementTree
 
 from mvs_index.collection.errors import ProviderError
+from mvs_index.collection.news_summary_text import summary_text
 from mvs_index.collection.ports import AnimeNewsHeadline, TextFetcher
 
 FEED_URL = "https://www.animenewsnetwork.com/all/rss.xml?ann-edition=us"
@@ -81,7 +82,9 @@ def _child_text(item: ElementTree.Element, tag: str) -> str | None:
     return child.text
 
 
-def headlines_from_rss(xml_text: str) -> list[AnimeNewsHeadline]:
+def headlines_from_rss(
+    xml_text: str, *, include_summary_text: bool = False
+) -> list[AnimeNewsHeadline]:
     """Keep complete current RSS items. Skip items that lack a field we store."""
     try:
         root = ElementTree.fromstring(xml_text)
@@ -99,12 +102,16 @@ def headlines_from_rss(xml_text: str) -> list[AnimeNewsHeadline]:
         if url in seen:
             continue
         seen.add(url)
+        text = None
+        if include_summary_text and urlparse(url).path.startswith("/news/"):
+            text = summary_text(_child_text(item, "description"))
         headlines.append(
             AnimeNewsHeadline(
                 url=url,
                 headline=title,
                 source=SOURCE_NAME[:SOURCE_MAX_LENGTH],
                 published_at=published,
+                summary_text=text,
             )
         )
     return headlines
@@ -138,9 +145,16 @@ class AnimeNewsNetworkProvider:
 
     name = "ann"
 
-    def __init__(self, fetcher: TextFetcher, feed_url: str = FEED_URL) -> None:
+    def __init__(
+        self,
+        fetcher: TextFetcher,
+        feed_url: str = FEED_URL,
+        *,
+        include_summary_text: bool = False,
+    ) -> None:
         self._fetcher = fetcher
         self._feed_url = feed_url
+        self._include_summary_text = include_summary_text
 
     async def headlines(self) -> list[AnimeNewsHeadline]:
         try:
@@ -149,4 +163,4 @@ class AnimeNewsNetworkProvider:
             raise
         except Exception as exc:
             raise ProviderError("anime news network rss failed") from exc
-        return headlines_from_rss(body)
+        return headlines_from_rss(body, include_summary_text=self._include_summary_text)

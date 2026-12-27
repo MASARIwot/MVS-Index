@@ -836,13 +836,49 @@ function animeNewsSources(items, sources) {
   return node;
 }
 
-function appendAnimeHeadline(list, item) {
+function animeNewsSummary(item, { allowAnn = false } = {}) {
+  const summary = item && item.summary;
+  if (
+    !summary ||
+    summary.ai_generated !== true ||
+    typeof summary.uk !== "string" ||
+    typeof summary.en !== "string" ||
+    !summary.uk.trim() ||
+    !summary.en.trim()
+  ) {
+    return null;
+  }
+  const licensed = item.source === "Yomimono" || item.source === "Cosmonauta Geek";
+  const ann = allowAnn && item.source === "Anime News Network";
+  if (!licensed && !ann) {
+    return null;
+  }
+  const node = el("div", "news-ai-summary");
+  node.append(el("div", "news-ai-summary-label", "Переказ, створений ШІ"));
+  const ukrainian = el("p", "", summary.uk);
+  ukrainian.lang = "uk";
+  node.append(ukrainian);
+  const details = el("details");
+  details.append(el("summary", "", "English"));
+  const english = el("p", "", summary.en);
+  english.lang = "en";
+  details.append(english);
+  node.append(details);
+  node.append(el("div", "muted news-ai-summary-note", "Текст джерела скорочено та перекладено."));
+  return node;
+}
+
+function appendAnimeHeadline(list, item, options = {}) {
   const li = el("li");
   const headline = headlineNode(item);
   if (item.attribution && item.attribution.language) {
     headline.lang = item.attribution.language;
   }
   li.append(headline);
+  const summary = animeNewsSummary(item, options);
+  if (summary) {
+    li.append(summary);
+  }
   const meta = el("div", "row-meta");
   meta.append(animeNewsAttribution(item));
   meta.append(document.createTextNode(` · ${formatOsloClock(item.published_at)}`));
@@ -923,7 +959,7 @@ function groupNewsByOsloDay(items) {
   return groups;
 }
 
-function renderGroupedNews(items, { kind = "anime" } = {}) {
+function renderGroupedNews(items, { kind = "anime", allowAnn = false } = {}) {
   const wrap = el("div", "news-reading");
   const groups = groupNewsByOsloDay(items);
   if (!groups.length) {
@@ -936,7 +972,7 @@ function renderGroupedNews(items, { kind = "anime" } = {}) {
     const list = el("ul", "stack headline-list news-reading-list");
     for (const item of group.items) {
       if (kind === "anime") {
-        appendAnimeHeadline(list, item);
+        appendAnimeHeadline(list, item, { allowAnn });
       } else {
         appendHeadline(list, item, { sentiment: "uk", timeOnly: true });
       }
@@ -2611,7 +2647,17 @@ function renderNewsBlocks(
     panels.anime.append(el("p", "empty-line", "Не вдалося отримати аніме-новини."));
   } else {
     panels.anime.append(animeNewsSources(animeNews.items || [], animeNews.sources));
-    panels.anime.append(renderGroupedNews(animeNews.items || [], { kind: "anime" }));
+    const editorial =
+      typeof animeNews.editorial_content === "string" ? animeNews.editorial_content.trim() : "";
+    if (editorial) {
+      const original = el("div", "news-editorial");
+      original.append(el("h3", "", "Від редакції"));
+      original.append(renderMelodicVoiceBody(editorial));
+      panels.anime.append(original);
+    }
+    panels.anime.append(
+      renderGroupedNews(animeNews.items || [], { kind: "anime", allowAnn: Boolean(editorial) }),
+    );
   }
 
   panels.headlines.append(el("p", "muted", "Біржові заголовки компаній з цього індексу."));
@@ -3268,6 +3314,10 @@ function titleFeedRow(item) {
   }
   li.append(headline);
   const when = item.headline.published_at ? formatOsloTime(item.headline.published_at) : "";
+  const summary = animeNewsSummary(item.headline);
+  if (summary) {
+    li.append(summary);
+  }
   const meta = el("div", "row-meta");
   meta.append(animeNewsAttribution(item.headline));
   if (when) {

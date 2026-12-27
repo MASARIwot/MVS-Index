@@ -21,6 +21,7 @@ from mvs_index.collection.http import HttpxTextFetcher
 from mvs_index.collection.mentions import AniListCollector, SteamCollector
 from mvs_index.collection.nbu import NbuUsdUahProvider
 from mvs_index.collection.news import NewsCollector
+from mvs_index.collection.news_summary_policy import ann_original_content_valid
 from mvs_index.collection.ports import Collector
 from mvs_index.collection.posters import PosterCollector, PosterLibrary
 from mvs_index.collection.prices import PriceCollector
@@ -53,7 +54,12 @@ def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Coll
         ),
         NewsCollector(YahooNewsProvider()),
         AnimeNewsCollector(
-            AnimeNewsNetworkProvider(fetcher),
+            AnimeNewsNetworkProvider(
+                fetcher,
+                include_summary_text=ann_original_content_valid(
+                    settings.news_summary_ann_original_content
+                ),
+            ),
             fetcher,
             additional_providers=additional_anime_news_providers(fetcher),
             clock=resolved_clock,

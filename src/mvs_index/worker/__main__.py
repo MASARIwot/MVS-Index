@@ -3,6 +3,8 @@ import logging
 from datetime import UTC, datetime
 
 from mvs_index.analysis.factory import live_sentiment_scorer
+from mvs_index.analysis.news_summary_factory import live_news_summary_job
+from mvs_index.analysis.news_summary_job import NewsSummaryJob
 from mvs_index.analysis.runner import AnalysisRunner
 from mvs_index.analysis.scorer import HeadlineSentimentScorer
 from mvs_index.collection.factory import live_collectors
@@ -21,6 +23,7 @@ async def run_once(
     settings: Settings | None = None,
     collectors: list[Collector] | None = None,
     scorer: HeadlineSentimentScorer | None = None,
+    summarizer: NewsSummaryJob | None = None,
 ) -> None:
     resolved = settings or get_settings()
     factory = get_session_factory()
@@ -32,6 +35,13 @@ async def run_once(
         await collection.run(session)
     async with factory() as session:
         await analysis.run(session)
+    if collectors is None or summarizer is not None:
+        try:
+            job = summarizer if summarizer is not None else live_news_summary_job(resolved)
+            async with factory() as session:
+                await job.run(session)
+        except Exception as exc:  # noqa: BLE001 - summary failures must not stop the worker
+            logger.warning("news summary worker failed: %s", type(exc).__name__)
     async with factory() as session:
         now = datetime.now(UTC)
         status = await session.get(ServiceStatus, "worker")
