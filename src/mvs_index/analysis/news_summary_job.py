@@ -27,10 +27,10 @@ from mvs_index.collection.news_summary_policy import (
     ann_original_content_valid,
     summary_source_allowed,
 )
+from mvs_index.collection.news_summary_queue import SUMMARY_LOCK
 from mvs_index.db.models import AnimeNewsItem, NewsSummary, NewsSummaryUsage
 
 logger = logging.getLogger(__name__)
-SUMMARY_LOCK = 68421018
 LEASE = timedelta(minutes=5)
 REQUEST_TIMEOUT_SECONDS = 30
 MAX_ARTICLE_AGE = timedelta(days=7)
@@ -143,7 +143,10 @@ class NewsSummaryJob:
                 .join(AnimeNewsItem, AnimeNewsItem.id == NewsSummary.article_id)
                 .where(
                     NewsSummary.status.in_(("pending", "processing")),
-                    NewsSummary.source_text.is_not(None),
+                    or_(
+                        NewsSummary.source_text.is_not(None),
+                        NewsSummary.status == "processing",
+                    ),
                     AnimeNewsItem.published_at >= now - MAX_ARTICLE_AGE,
                     or_(
                         NewsSummary.next_attempt_at.is_(None),
@@ -159,7 +162,13 @@ class NewsSummaryJob:
             return None
 
         visible = await self._visible_articles(session)
-        ann_items: list[dict[str, object]] | None = None
+        # The API deduplicates only its recent window, so it can display a legacy duplicate
+        # whose earlier copy falls outside that window.
+        displayed_items = await latest_anime_news_payloads(
+            session, ann_original_content=self._ann_original_content
+        )
+        displayed_urls = {str(item["url"]) for item in displayed_items}
+        ann_items = displayed_items
         for summary, article in candidates:
             if summary.attempts >= self._limits.max_attempts:
                 summary.status = "failed"
@@ -167,7 +176,14 @@ class NewsSummaryJob:
                 summary.next_attempt_at = None
                 summary.last_error = summary.last_error or "attempts_exhausted"
                 continue
-            if article.id not in visible or summary.source != article.source:
+            if not summary.source_text:
+                # An interrupted request lost its text when the publisher's license changed.
+                summary.status = "pending"
+                summary.next_attempt_at = None
+                continue
+            if (
+                article.id not in visible and article.url not in displayed_urls
+            ) or summary.source != article.source:
                 continue
             if summary.canonical_url != canonical_news_url(article.url):
                 continue
@@ -181,10 +197,6 @@ class NewsSummaryJob:
             if article.source == ANN.name:
                 if not ann_original_content_valid(self._ann_original_content):
                     continue
-                if ann_items is None:
-                    ann_items = await latest_anime_news_payloads(
-                        session, ann_original_content=self._ann_original_content
-                    )
                 if not self._ann_can_generate(ann_items, article):
                     continue
 

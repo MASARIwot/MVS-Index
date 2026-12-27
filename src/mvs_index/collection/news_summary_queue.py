@@ -6,6 +6,8 @@ from mvs_index.collection.news_summary_policy import summary_source_allowed
 from mvs_index.collection.ports import AnimeNewsHeadline
 from mvs_index.db.models import AnimeNewsItem, NewsSummary
 
+SUMMARY_LOCK = 68421018
+
 
 async def queue_news_summary(
     session: AsyncSession, article: AnimeNewsItem, item: AnimeNewsHeadline

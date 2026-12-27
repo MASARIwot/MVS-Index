@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from tests.unit.test_news_summaries import response
 
 from mvs_index.analysis.anime_news import latest_anime_news_payloads
@@ -16,6 +16,7 @@ from mvs_index.analysis.news_summarizer import (
 from mvs_index.analysis.news_summary_job import NewsSummaryJob, SummaryLimits
 from mvs_index.collection.anime_news import AnimeNewsCollector
 from mvs_index.collection.errors import NewsLicenseError
+from mvs_index.collection.news_summary_queue import queue_news_summary
 from mvs_index.collection.ports import AnimeNewsHeadline
 from mvs_index.collection.store import store_unique_anime_news
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
@@ -260,3 +261,67 @@ async def test_license_change_prevents_pending_summary(database: None) -> None:
     await store(item)
     async with get_session_factory()() as session:
         assert await job(poster, MutableClock()).run(session) == 1
+
+
+async def test_summarizes_legacy_duplicate_shown_by_news_api(database: None) -> None:
+    older = article("older", "Anime News Network", license_name=None)
+    newer = replace(article("newer"), headline=older.headline)
+    async with get_session_factory()() as session:
+        session.add(
+            AnimeNewsItem(
+                url=older.url,
+                headline=older.headline,
+                source=older.source,
+                published_at=older.published_at,
+            )
+        )
+        await session.commit()
+        # Insert directly to represent legacy rows stored before deduplication.
+        row = AnimeNewsItem(
+            url=newer.url,
+            headline=newer.headline,
+            source=newer.source,
+            published_at=newer.published_at,
+        )
+        session.add(row)
+        await session.flush()
+        await queue_news_summary(session, row, newer)
+        await session.commit()
+
+        # Push the older ANN article outside the API's per-source window.
+        for index in range(50):
+            session.add(
+                AnimeNewsItem(
+                    url=f"https://www.animenewsnetwork.com/news/recent-{index}",
+                    headline=f"Unrelated bulletin number {index} topic{index}",
+                    source="Anime News Network",
+                    published_at=NOW - timedelta(minutes=index),
+                )
+            )
+        await session.commit()
+        payload = await latest_anime_news_payloads(session)
+        assert newer.url in {item["url"] for item in payload}
+        assert older.url not in {item["url"] for item in payload}
+        assert await job(Poster(), MutableClock()).run(session) == 1
+
+
+async def test_recovers_interrupted_request_after_license_revocation(database: None) -> None:
+    item = article("interrupted", "Cosmonauta Geek")
+    await store(item)
+    clock = MutableClock()
+    poster = Poster()
+    async with get_session_factory()() as session:
+        claim = await job(poster, clock)._claim(session)
+        assert claim is not None
+        await session.execute(update(NewsSummary).values(source_text=None, license=None))
+        await session.commit()
+        clock.moment += timedelta(minutes=6)
+        assert await job(poster, clock).run(session) == 0
+        summary = (await session.execute(select(NewsSummary))).scalar_one()
+        assert summary.status == "pending"
+        assert summary.attempts == 1
+
+    await store(item)
+    async with get_session_factory()() as session:
+        assert await job(poster, clock).run(session) == 1
+        assert poster.calls == 1

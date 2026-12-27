@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
-from sqlalchemy import update
+from sqlalchemy import text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,7 @@ from mvs_index.collection.anime_news_sources import COSMONAUTA_GEEK
 from mvs_index.collection.ann_news import article_image_url
 from mvs_index.collection.clock import Clock, SystemClock
 from mvs_index.collection.errors import NewsLicenseError
+from mvs_index.collection.news_summary_queue import SUMMARY_LOCK
 from mvs_index.collection.ports import AnimeNewsHeadline, AnimeNewsProvider, TextFetcher
 from mvs_index.collection.store import store_unique_anime_news, stored_anime_news_images
 from mvs_index.db.models import NewsSummary, ServiceStatus
@@ -109,6 +110,9 @@ class AnimeNewsCollector:
                     and source.provider.name == COSMONAUTA_GEEK.key
                 ):
                     try:
+                        await session.execute(
+                            text("SELECT pg_advisory_xact_lock(:key)"), {"key": SUMMARY_LOCK}
+                        )
                         await session.execute(
                             update(NewsSummary)
                             .where(
