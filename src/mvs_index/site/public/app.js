@@ -823,7 +823,7 @@ function animeNewsSources(items, sources) {
     }
   }
   if (!entries.length) {
-    node.textContent = "Anime News Network";
+    node.hidden = true;
     return node;
   }
   node.append(document.createTextNode("Джерела: "));
@@ -1942,7 +1942,11 @@ async function renderToday(view, currentRender = renderSequence) {
       bannerHeadlines.length,
       bannerHeadlines.length + TITLE_NEWS_PREVIEW,
     );
-    newsCard.append(animeNewsSources(preview));
+    newsCard.append(
+      preview.length
+        ? animeNewsSources(preview)
+        : animeNewsSources(storedHeadlines, animeNews && animeNews.sources),
+    );
     if (storedHeadlines.length === 0) {
       newsCard.append(el("p", "empty-line", "Збережених аніме-новин ще немає."));
     } else if (preview.length === 0) {

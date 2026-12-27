@@ -186,6 +186,16 @@ def test_summary_permissions_depend_on_source_and_article() -> None:
             "Top 10 Shonen Anime of 2026 — Jump Ruled the Year Again",
             False,
         ),
+        (
+            "Blue Box Anime Reveals Trailer",
+            "Blue Box Anime Opens Exhibition",
+            False,
+        ),
+        (
+            "Blue Box Season 3 Anime Trailer",
+            "Blue Box Season 3 Anime Opens Exhibition",
+            False,
+        ),
     ],
 )
 def test_similar_headlines_preserve_distinct_stories(

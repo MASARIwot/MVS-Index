@@ -1,6 +1,6 @@
 # Anime news sources
 
-The worker collects original headlines, links, publisher names, and publication times. It does not generate summaries. No API key is required. Anime News Network is checked every worker cycle; the additional sources are checked every 30 minutes, with at most 30 recent articles retained per fetch.
+The worker collects original headlines, links, publisher names, and publication times. It does not generate summaries. No API key is required. Anime News Network is checked every worker cycle; the additional sources are checked every 30 minutes, with at most 30 recent articles retained per fetch. The last attempt for each additional source is stored in `service_status`, so the interval persists across worker cycles and restarts.
 
 Terms checked on 27 December 2026.
 

@@ -28,24 +28,38 @@ async def latest_anime_news_payloads(
         )
         .label("source_rank"),
     ).subquery()
-    rows = list(
-        (
-            await session.execute(
-                select(AnimeNewsItem)
-                .join(ranked, ranked.c.id == AnimeNewsItem.id)
-                .where(ranked.c.source_rank <= limit)
-                .order_by(AnimeNewsItem.id)
-            )
-        ).scalars()
-    )
+    window = limit
+    while True:
+        rows = list(
+            (
+                await session.execute(
+                    select(AnimeNewsItem)
+                    .join(ranked, ranked.c.id == AnimeNewsItem.id)
+                    .where(ranked.c.source_rank <= window)
+                    .order_by(AnimeNewsItem.id)
+                )
+            ).scalars()
+        )
 
-    # Existing rows may predate cross-source deduplication. Keep the first stored article.
-    deduplicator = NewsDeduplicator()
-    unique: list[AnimeNewsItem] = []
-    for row in rows:
-        if not deduplicator.contains(row):
-            deduplicator.add(row)
-            unique.append(row)
+        # Existing rows may predate cross-source deduplication. Keep the first stored article.
+        deduplicator = NewsDeduplicator()
+        unique: list[AnimeNewsItem] = []
+        fetched_counts: dict[str, int] = defaultdict(int)
+        unique_counts: dict[str, int] = defaultdict(int)
+        for row in rows:
+            fetched_counts[row.source] += 1
+            if not deduplicator.contains(row):
+                deduplicator.add(row)
+                unique.append(row)
+                unique_counts[row.source] += 1
+
+        # Load older rows when duplicates leave a source with too few unique articles.
+        if not any(
+            count == window and unique_counts[source] < limit
+            for source, count in fetched_counts.items()
+        ):
+            break
+        window *= 2
     unique.sort(key=lambda item: (item.published_at, item.id), reverse=True)
 
     by_source: dict[str, list[AnimeNewsItem]] = defaultdict(list)

@@ -147,10 +147,18 @@ class _Signature:
     lead: str | None
     seasons: frozenset[str]
     installments: tuple[frozenset[str], ...]
+    subject: frozenset[str] = frozenset()
 
 
-def _signature(headline: str) -> _Signature:
-    text = _plain(headline)
+_SUBJECT_END = re.compile(
+    r"\s+[—–‒-]\s+|:\s|"
+    r"\b(?:tv anime|anime|manga|season|final season|gets|get|reveals|unveils|announces|"
+    r"streams|will|is getting|vai|estreou|ganha|spinoff|spin-off|trailer|film)\b|"
+    r"\b(?:\d+(?:st|nd|rd|th)?|first|second|third|fourth|fifth)\s+season\b"
+)
+
+
+def _words(text: str) -> tuple[str, ...]:
     cleaned = re.sub(r"['’]s\b", "", text).replace("spin-off", "spinoff")
     cleaned = cleaned.replace("green-lit", "")
     words: list[str] = []
@@ -160,6 +168,14 @@ def _signature(headline: str) -> _Signature:
         token = _SYNONYMS.get(token, token)
         if token not in _STOP_WORDS and token not in _IGNORED:
             words.append(token)
+    return tuple(words)
+
+
+def _signature(headline: str) -> _Signature:
+    text = _plain(headline)
+    words = _words(text)
+    boundary = _SUBJECT_END.search(text)
+    subject = frozenset(_words(text[: boundary.start()])) if boundary else frozenset()
 
     seasons: set[str] = set()
     for match in re.finditer(r"\bseason\s+(\d+|first|second|third|fourth|fifth)\b", text):
@@ -181,11 +197,12 @@ def _signature(headline: str) -> _Signature:
         for label in ("episode", "part", "volume", "chapter")
     )
     return _Signature(
-        words=tuple(words),
+        words=words,
         tokens=frozenset(words),
         lead=lead_match[1] if lead_match else None,
         seasons=frozenset(seasons),
         installments=installments,
+        subject=subject,
     )
 
 
@@ -204,6 +221,39 @@ def _similar(a: _Signature, b: _Signature) -> bool:
     common = a.tokens & b.tokens
     if len(common) < 2:
         return False
+    # Sharing only the work's title does not mean two headlines report the same event.
+    subjects = [signature.subject for signature in (a, b) if signature.subject]
+    subject = set(min(subjects, key=len)) if subjects else set(a.words[:2])
+    a_event = a.tokens - subject - {"season"}
+    b_event = b.tokens - subject - {"season"}
+    shared_event = a_event & b_event
+    if not shared_event:
+        return False
+    if len(shared_event) / min(len(a_event), len(b_event)) < 0.4:
+        return False
+    season_words = a.seasons | b.seasons | {"temporada"}
+    a_details = a_event - season_words
+    b_details = b_event - season_words
+    if a_details and b_details and not a_details & b_details:
+        # A shared season alone does not make two different events the same story.
+        separate_events = {
+            "trailer",
+            "exhibition",
+            "delayed",
+            "delays",
+            "cancelled",
+            "canceled",
+            "game",
+            "song",
+            "opening",
+            "ending",
+        }
+        if not (a.seasons & b.seasons) or (a_details | b_details) & separate_events:
+            return False
+    if bool(a_details) != bool(b_details):
+        details = a_details or b_details
+        if details & {"trailer", "exhibition", "delayed", "delays", "cancelled", "canceled"}:
+            return False
     if a.seasons and b.seasons and not a.seasons & b.seasons:
         return False
     if a.installments != b.installments:

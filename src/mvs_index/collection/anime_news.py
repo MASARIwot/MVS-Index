@@ -4,14 +4,16 @@ import asyncio
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import timedelta
 
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.collection.ann_news import article_image_url
 from mvs_index.collection.clock import Clock, SystemClock
 from mvs_index.collection.ports import AnimeNewsHeadline, AnimeNewsProvider, TextFetcher
 from mvs_index.collection.store import store_unique_anime_news, stored_anime_news_images
+from mvs_index.db.models import ServiceStatus
 
 IMAGE_FETCH_LIMIT = 4
 FEED_TIMEOUT_SECONDS = 60
@@ -23,7 +25,10 @@ class _Source:
     provider: AnimeNewsProvider
     fetcher: TextFetcher | None
     interval: timedelta
-    next_fetch: datetime | None = None
+
+    @property
+    def status_name(self) -> str:
+        return f"news:{self.provider.name}"[:32]
 
 
 class AnimeNewsCollector:
@@ -49,20 +54,40 @@ class AnimeNewsCollector:
 
     async def collect(self, session: AsyncSession) -> str:
         now = self._clock.now()
-        due = [
-            source
-            for source in self._sources
-            if source.next_fetch is None or now >= source.next_fetch
-        ]
-        for source in due:
-            if source.interval:
-                source.next_fetch = now + source.interval
+        due: list[_Source] = []
+        stored = 0
+        failed = 0
+        # The worker creates new collectors each cycle, so keep the schedule in the database.
+        for source in self._sources:
+            try:
+                if source.interval:
+                    status = await session.get(
+                        ServiceStatus, source.status_name, populate_existing=True
+                    )
+                    if status is not None:
+                        last = status.last_seen_at
+                        if last.tzinfo is not None and timedelta(0) <= now - last < source.interval:
+                            continue
+                    statement = insert(ServiceStatus).values(
+                        name=source.status_name,
+                        last_seen_at=now,
+                        detail="anime news collection",
+                    )
+                    await session.execute(
+                        statement.on_conflict_do_update(
+                            index_elements=[ServiceStatus.name],
+                            set_={"last_seen_at": now, "detail": "anime news collection"},
+                        )
+                    )
+                    await session.commit()
+                due.append(source)
+            except Exception as exc:  # noqa: BLE001 - isolate each news source
+                failed += 1
+                await self._record_failure(session, source, exc)
 
         fetched = await asyncio.gather(
             *(self._fetch(source) for source in due), return_exceptions=True
         )
-        stored = 0
-        failed = 0
         for source, result in zip(due, fetched, strict=True):
             try:
                 if isinstance(result, BaseException):
@@ -75,18 +100,19 @@ class AnimeNewsCollector:
                 stored += count
             except Exception as exc:  # noqa: BLE001 - isolate each news source
                 failed += 1
-                logger.warning(
-                    "anime news collection failed source=%s error=%s",
-                    getattr(source.provider, "name", "unknown"),
-                    type(exc).__name__,
-                )
-                try:
-                    await session.rollback()
-                except Exception as rollback_exc:  # noqa: BLE001 - continue with other news sources
-                    logger.warning(
-                        "anime news rollback failed error=%s", type(rollback_exc).__name__
-                    )
+                await self._record_failure(session, source, exc)
         return f"anime-news:{stored}:failed:{failed}"
+
+    async def _record_failure(self, session: AsyncSession, source: _Source, exc: Exception) -> None:
+        logger.warning(
+            "anime news collection failed source=%s error=%s",
+            getattr(source.provider, "name", "unknown"),
+            type(exc).__name__,
+        )
+        try:
+            await session.rollback()
+        except Exception as rollback_exc:  # noqa: BLE001 - continue with other news sources
+            logger.warning("anime news rollback failed error=%s", type(rollback_exc).__name__)
 
     async def _fetch(self, source: _Source) -> list[AnimeNewsHeadline]:
         async with asyncio.timeout(FEED_TIMEOUT_SECONDS):
