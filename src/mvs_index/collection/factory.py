@@ -24,6 +24,7 @@ from mvs_index.collection.news import NewsCollector
 from mvs_index.collection.ports import Collector
 from mvs_index.collection.posters import PosterCollector, PosterLibrary
 from mvs_index.collection.prices import PriceCollector
+from mvs_index.collection.rss_anime_news import additional_anime_news_providers
 from mvs_index.collection.steam import SteamCurrentPlayersProvider
 from mvs_index.collection.stooq import StooqPriceProvider
 from mvs_index.collection.title_details import TitleDetailsCollector
@@ -51,7 +52,12 @@ def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Coll
             backfill_days=settings.price_backfill_days,
         ),
         NewsCollector(YahooNewsProvider()),
-        AnimeNewsCollector(AnimeNewsNetworkProvider(fetcher), fetcher),
+        AnimeNewsCollector(
+            AnimeNewsNetworkProvider(fetcher),
+            fetcher,
+            additional_providers=additional_anime_news_providers(fetcher),
+            clock=resolved_clock,
+        ),
         AniListCollector(
             AniListChartProvider(AniListRateLimitedClient(fetcher, cooldown, "anilist")),
             resolved_clock,
