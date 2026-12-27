@@ -1800,12 +1800,13 @@ function renderTitleTrends(trends, limit = TREND_PREVIEW) {
   return wrap;
 }
 
-async function renderToday(view) {
+async function renderToday(view, currentRender = renderSequence) {
   const [status, mentions, trends] = await Promise.all([
     readJson("/api/v1/status"),
     readJson("/api/v1/mentions"),
     readJson("/api/v1/trends"),
   ]);
+  if (currentRender !== renderSequence) return;
   setUpdated(status);
 
   let mentionHistory = null;
@@ -1831,6 +1832,7 @@ async function renderToday(view) {
     calendarUnavailable = true;
   }
 
+  if (currentRender !== renderSequence) return;
   const storedTitles = storedAnimeTitles(mentions, trends);
   const chartTitles = latestSnapshotTitles(storedTitles);
   const posters = storedPosters(storedTitles);
@@ -1847,6 +1849,7 @@ async function renderToday(view) {
   view.append(renderTitleSearch(storedTitles, storedHeadlines, posters));
 
   const melodic = await readMelodicVoiceList();
+  if (currentRender !== renderSequence) return;
   const melodicCard = card("MelodicVoice news");
   melodicCard.classList.add("home-melodicvoice");
   if (melodic.unavailable) {
@@ -3747,9 +3750,11 @@ async function render() {
   try {
     view.replaceChildren();
     if (route.name === "today") {
-      await renderToday(view);
+      await renderToday(view, currentRender);
+      if (currentRender !== renderSequence) return;
     } else if (route.name === "interest") {
       await renderInterestPage(view, currentRender);
+      if (currentRender !== renderSequence) return;
     } else if (route.name === "ranking") {
       await renderRanking(view);
     } else if (route.name === "popularity") {
@@ -3782,6 +3787,9 @@ async function render() {
     view.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   } catch (_error) {
+    if ((route.name === "today" || route.name === "interest") && currentRender !== renderSequence) {
+      return;
+    }
     view.replaceChildren(el("p", "muted", "Дані зараз недоступні."));
   }
 }

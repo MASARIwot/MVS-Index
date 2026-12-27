@@ -29,7 +29,7 @@ def test_interest_changes_are_loaded_on_both_homepages() -> None:
         assert model < view < app
 
     script = (PUBLIC / "app.js").read_text()
-    home = script.split("async function renderToday(view)", 1)[1].split(
+    home = script.split("async function renderToday(", 1)[1].split(
         "function reloadInterestHistory", 1
     )[0]
     assert home.index("view.append(layout.wrap)") < home.index("view.append(interestChanges.root)")
