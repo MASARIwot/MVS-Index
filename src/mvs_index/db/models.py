@@ -433,6 +433,10 @@ class TitleDetails(Base):
     next_refresh_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )
+    collected_fields: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
+    backfill_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AniListStudioTicker(Base):

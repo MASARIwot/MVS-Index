@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from html.parser import HTMLParser
 from typing import Any
 
@@ -158,6 +158,51 @@ class AniListDetails:
     status: str | None = None
     episodes: int | None = None
     other_studios: tuple[tuple[int, str], ...] = ()
+    # True when AniList returned this title without some requested fields.
+    partial: bool = False
+
+
+# Adding a stored field to AniListDetails makes previously collected titles incomplete.
+STORED_DETAIL_FIELDS: tuple[str, ...] = tuple(
+    field.name for field in fields(AniListDetails) if field.name not in {"anilist_id", "partial"}
+)
+
+_RESPONSE_FIELDS = (
+    "description",
+    "genres",
+    "averageScore",
+    "format",
+    "season",
+    "seasonYear",
+    "status",
+    "episodes",
+    "studios",
+    "relations",
+)
+
+
+def _partial_response(data: dict[str, Any]) -> bool:
+    """Distinguish omitted or malformed fields from valid null and empty values."""
+    for name in _RESPONSE_FIELDS:
+        if name not in data:
+            return True
+        value = data[name]
+        if value is None:
+            continue
+        if name == "genres":
+            if not isinstance(value, list):
+                return True
+        elif name in {"studios", "relations"}:
+            if not isinstance(value, dict) or "edges" not in value:
+                return True
+            if value["edges"] is not None and not isinstance(value["edges"], list):
+                return True
+        elif name in {"averageScore", "seasonYear", "episodes"}:
+            if isinstance(value, bool) or not isinstance(value, int):
+                return True
+        elif not isinstance(value, str):
+            return True
+    return False
 
 
 def _studios(value: Any, *, main: bool = True) -> tuple[tuple[int, str], ...]:
@@ -236,6 +281,7 @@ def parse_details(row: Any) -> AniListDetails | None:
         season_year=positive_int(data.get("seasonYear")),
         status=_enum(data.get("status"), STATUSES),
         episodes=positive_int(data.get("episodes")),
+        partial=_partial_response(data),
     )
 
 
