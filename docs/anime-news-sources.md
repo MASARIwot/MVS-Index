@@ -1,6 +1,6 @@
 # Anime news sources
 
-The worker collects original headlines, links, publisher names, and publication times. It does not generate summaries. No API key is required. Anime News Network is checked every worker cycle; the additional sources are checked every 30 minutes, with at most 30 recent articles retained per fetch. The last attempt for each additional source is stored in `service_status`, so the interval persists across worker cycles and restarts.
+The worker collects original headlines, links, publisher names, and publication times. Collecting headlines requires no API key. Optional stored summaries are described in [news summaries](news-summaries.md). Anime News Network is checked every worker cycle; the additional sources are checked every 30 minutes, with at most 30 recent articles retained per fetch. The last attempt for each additional source is stored in `service_status`, so the interval persists across worker cycles and restarts.
 
 Terms checked on 27 December 2026.
 
@@ -25,7 +25,7 @@ The news API returns up to 50 articles and reserves some places for each source 
 
 ## Recording summarization permissions
 
-`src/mvs_index/collection/anime_news_sources.py` is the central record. `summary_permission(source, url)` returns `allowed`, `conditional`, or `not_permitted`. Unknown sources return `not_permitted`. `GET /api/v1/anime-news` exposes the permission for each article and the conditions for each source. A future summarizer must check this record and satisfy any conditions before generating a summary.
+`src/mvs_index/collection/anime_news_sources.py` is the central record. `summary_permission(source, url)` returns `allowed`, `conditional`, or `not_permitted`. Unknown sources return `not_permitted`. `GET /api/v1/anime-news` exposes the permission for each article and the conditions for each source. The summarizer checks these permissions and satisfies the applicable conditions before generating a summary. See [news summaries](news-summaries.md).
 
 ## Sources not added
 

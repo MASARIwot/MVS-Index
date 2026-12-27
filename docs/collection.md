@@ -27,7 +27,7 @@ Collection stores the headlines Yahoo currently lists. It does not backfill olde
 
 ## Anime news
 
-Anime headlines come from Anime News Network, Yomimono, Anime Newswire, and Cosmonauta Geek. No API key is required. Each stored item keeps the original headline, link, source, and time. See [anime news sources](anime-news-sources.md) for publisher terms, deduplication, and summarization permissions.
+Anime headlines come from Anime News Network, Yomimono, Anime Newswire, and Cosmonauta Geek. No API key is required. Each stored item keeps the original headline, link, source, and time. See [anime news sources](anime-news-sources.md) for publisher terms, deduplication, and summarization permissions. See [news summaries](news-summaries.md) for stored bilingual summaries.
 
 The ANN RSS feed does not include images. When an ANN item is new or still has no image, the worker reads that article page and stores the published `og:image` URL when ANN provides one. A missing or unsafe image is left empty.
 

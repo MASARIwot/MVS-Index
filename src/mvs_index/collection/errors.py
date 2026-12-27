@@ -33,6 +33,10 @@ class ProviderError(RuntimeError):
     status_code: int | None = None
 
 
+class NewsLicenseError(ProviderError):
+    """A news feed no longer declares the license required for reuse."""
+
+
 class HttpRateLimitError(ProviderError):
     """A provider responded with HTTP 429."""
 

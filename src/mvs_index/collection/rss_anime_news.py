@@ -1,4 +1,4 @@
-"""Additional public anime news feeds. Only headlines and links are retained."""
+"""Additional public anime news feeds. Text is retained only from permitted sources."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
@@ -19,7 +20,8 @@ from mvs_index.collection.anime_news_sources import (
     AnimeNewsSource,
 )
 from mvs_index.collection.ann_news import parse_rss_datetime
-from mvs_index.collection.errors import ProviderError
+from mvs_index.collection.errors import NewsLicenseError, ProviderError
+from mvs_index.collection.news_summary_text import summary_text
 from mvs_index.collection.ports import AnimeNewsHeadline, AnimeNewsProvider, TextFetcher
 
 YOMIMONO_FEED = "https://yomimono.id/feed.xml"
@@ -97,6 +99,13 @@ def parse_rss(
             parse_rss_datetime(entry.findtext("pubDate")),
         )
         if item is not None:
+            if source == YOMIMONO:
+                text = summary_text(
+                    entry.findtext("description"),
+                    entry.findtext("{http://purl.org/rss/1.0/modules/content/}encoded"),
+                )
+                if text:
+                    item = replace(item, summary_text=text, summary_license=YOMIMONO.license_name)
             items.append(item)
     return _latest(items, limit)
 
@@ -110,7 +119,7 @@ def parse_cosmonauta_geek(body: str, limit: int = DEFAULT_ITEM_LIMIT) -> list[An
         raise ProviderError("cosmonautageek feed has an unexpected format")
     license_text = data.get("licenca")
     if not isinstance(license_text, str) or not license_text.startswith("CC BY 4.0"):
-        raise ProviderError("cosmonautageek feed does not declare the expected license")
+        raise NewsLicenseError("cosmonautageek feed does not declare the expected license")
     zone = ZoneInfo("America/Sao_Paulo")
     items: list[AnimeNewsHeadline] = []
     for entry in data["itens"]:
@@ -124,6 +133,15 @@ def parse_cosmonauta_geek(body: str, limit: int = DEFAULT_ITEM_LIMIT) -> list[An
             published = published.replace(tzinfo=zone)
         item = _headline(COSMONAUTA_GEEK, entry.get("titulo"), entry.get("url"), published)
         if item is not None:
+            entry_license = entry.get("licenca", license_text)
+            if isinstance(entry_license, str) and entry_license.startswith("CC BY 4.0"):
+                text = summary_text(entry.get("resumo"))
+                if text:
+                    item = replace(
+                        item,
+                        summary_text=text,
+                        summary_license=COSMONAUTA_GEEK.license_name,
+                    )
             items.append(item)
     return _latest(items, limit)
 
