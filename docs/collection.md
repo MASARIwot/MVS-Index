@@ -47,6 +47,16 @@ AniList titles are stored so snapshots have a title row. The worker does not lin
 
 When AniList publishes a cover URL, the worker downloads that image once and stores the file under `POSTER_DIR`. The title row keeps the public link, such as `/posters/21.jpg`. The public site reads that stored link. A visitor browser does not call AniList for posters. If no poster file exists, the card keeps the empty state. The worker does not invent a cover.
 
+### Title details
+
+The worker collects descriptive metadata only for anime titles already stored with a valid AniList ID. Each existing worker cycle requests at most one batch of 25 titles that need metadata. Each title is refreshed after 24 hours, and the refresh time is stored in Postgres so it survives restarts. New stored titles are collected during a subsequent cycle.
+
+The separate `title_details` table stores a short plain-text description, genres, average score, main animation studios with their AniList IDs, prequels and sequels, format, season and year, release status, and total episodes. These records do not change popularity or trending snapshots, admin studio records, or company and ticker mappings. Related titles are not added to the database.
+
+This collector uses the shared AniList cooldown and `Retry-After` handling. Other request failures preserve previously stored metadata and are retried after 15 minutes. If AniList omits a requested title, its previous metadata remains and the worker checks again after 24 hours.
+
+`GET /api/v1/titles/{id}` returns available stored metadata in `details` and omits missing fields. A related title includes a local `title_id` only when MVS-Index currently stores that anime title. The API and title page read only Postgres.
+
 ## Steam
 
 Each day the worker stores the current Steam player count for games an admin mapped to a ticker. The public player-count endpoint has no history, so earlier days are not reconstructed.

@@ -3237,6 +3237,17 @@ async function renderTitlePage(view, titleId) {
   );
   layout.left.append(hero);
 
+  if (window.MvsTitleDetails) {
+    const detailsCard = window.MvsTitleDetails.renderTitleDetails(
+      payload.details,
+      document,
+      titlePath,
+    );
+    if (detailsCard) {
+      layout.center.append(detailsCard);
+    }
+  }
+
   const chartCard = card("Збережена історія");
   chartCard.classList.add("title-page-chart");
   layout.center.append(chartCard);
