@@ -31,6 +31,8 @@ class ProviderError(RuntimeError):
     logged: bool = False
     safe_description: str | None = None
     status_code: int | None = None
+    retry_after: str | None = None
+    rate_reset: str | None = None
 
 
 class NewsLicenseError(ProviderError):

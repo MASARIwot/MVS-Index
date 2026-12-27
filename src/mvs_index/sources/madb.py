@@ -8,13 +8,13 @@ import json
 import logging
 import re
 import zipfile
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
 from mvs_index.collection.errors import HttpRateLimitError, ProviderError
 from mvs_index.sources.base import FetchContext, SourceProvider, SourceResult
-from mvs_index.sources.domain import WEEK, TrackedTitle, as_dict, as_list
+from mvs_index.sources.domain import WEEK, TrackedTitle, as_dict, as_list, retry_after, utc
 from mvs_index.sources.http import SourceHttpClient
 from mvs_index.sources.japanese_domain import (
     JapaneseLinks,
@@ -191,6 +191,8 @@ class MadbDatasetReader:
         self._http = http
         self._records: dict[str, dict[str, Any]] | None = None
         self._loaded_at: datetime | None = None
+        self._retry_at: datetime | None = None
+        self._blocked_error: ProviderError | None = None
         self.version: str | None = None
 
     async def load(self, now: datetime) -> dict[str, dict[str, Any]]:
@@ -200,6 +202,39 @@ class MadbDatasetReader:
             and now - self._loaded_at < WEEK
         ):
             return self._records
+        if self._retry_at is not None and self._blocked_error is not None and now < self._retry_at:
+            raise self._blocked_error
+        try:
+            records = await self._download()
+        except ProviderError as exc:
+            if isinstance(exc, HttpRateLimitError) or exc.status_code == 403:
+                self._blocked_error = exc
+                self._retry_at = now + self._cooldown(exc, now)
+            raise
+        self._records = records[0]
+        self._loaded_at = now
+        self.version = records[1]
+        self._retry_at = None
+        self._blocked_error = None
+        return self._records
+
+    @staticmethod
+    def _cooldown(exc: ProviderError, now: datetime) -> timedelta:
+        requested: list[timedelta] = []
+        after = retry_after(exc.retry_after, utc(now))
+        if after is not None:
+            requested.append(after)
+        if exc.rate_reset:
+            try:
+                reset = datetime.fromtimestamp(float(exc.rate_reset), UTC)
+                requested.append(max(timedelta(0), reset - utc(now)))
+            except (ValueError, OverflowError, OSError):
+                pass
+        if requested:
+            return max(max(requested), timedelta(minutes=1))
+        return timedelta(hours=1)
+
+    async def _download(self) -> tuple[dict[str, dict[str, Any]], str]:
         release = as_dict(await self._http.json(RELEASE_URL, accept="application/vnd.github+json"))
         version = release.get("tag_name")
         if not isinstance(version, str) or not version:
@@ -223,10 +258,7 @@ class MadbDatasetReader:
                 raise ProviderError("madb: unexpected dataset location")
             data = await self._http.get(url, follow_redirects=True, max_bytes=30_000_000)
             records.update(await asyncio.to_thread(self.parse, data))
-        self._records = records
-        self._loaded_at = now
-        self.version = version
-        return records
+        return records, version
 
     @staticmethod
     def parse(data: bytes) -> dict[str, dict[str, Any]]:
@@ -473,10 +505,9 @@ class MediaArtsDatabaseProvider(SourceProvider):
         dataset_error: ProviderError | None = None
         try:
             dataset = await self._datasets.load(context.now)
-        except HttpRateLimitError:
-            raise
         except ProviderError as exc:
-            if exc.status_code in (401, 403):
+            # GitHub hosts the datasets independently of the Media Arts Database SPARQL service.
+            if exc.status_code == 401:
                 raise
             dataset_error = exc
             logger.warning("madb dataset unavailable; using SPARQL")
@@ -500,30 +531,40 @@ class MediaArtsDatabaseProvider(SourceProvider):
             video_ids.update(link.madb_ids)
 
         sparql: dict[str, dict[str, Any]] = {}
-        sparql_failed = False
+        primary_failed = False
+        video_failed = False
         try:
-            sparql.update(await self._query(ids, distinct(names), PRIMARY_TYPES))
-            video_ids = {
-                identifier
-                for identifier in video_ids
-                if identifier not in sparql and identifier not in dataset
-            }
-            if video_names or video_ids:
-                sparql.update(
-                    await self._query(
-                        video_ids,
-                        distinct(video_names),
-                        ("AnimationVideoPackageSeries",),
-                    )
-                )
+            await self._query(ids, distinct(names), PRIMARY_TYPES, sparql)
         except HttpRateLimitError:
             raise
         except ProviderError as exc:
-            if exc.status_code in (401, 403) or dataset_error is not None:
+            if exc.status_code in (401, 403) or (dataset_error is not None and not sparql):
                 raise
-            logger.warning("madb SPARQL unavailable; using downloaded datasets")
-            sparql = {}
-            sparql_failed = True
+            logger.warning("madb SPARQL unavailable; using available records")
+            primary_failed = True
+
+        video_ids = {
+            identifier
+            for identifier in video_ids
+            if identifier not in sparql and identifier not in dataset
+        }
+        if not primary_failed and (video_names or video_ids):
+            videos: dict[str, dict[str, Any]] = {}
+            try:
+                await self._query(
+                    video_ids,
+                    distinct(video_names),
+                    ("AnimationVideoPackageSeries",),
+                    videos,
+                )
+            except HttpRateLimitError:
+                raise
+            except ProviderError as exc:
+                if exc.status_code in (401, 403):
+                    raise
+                logger.warning("madb video SPARQL query failed; using available records")
+                video_failed = True
+            sparql.update(videos)
 
         catalog = MadbCatalog(dataset, sparql, self._datasets.version)
         result: dict[int, SourceResult] = {}
@@ -544,18 +585,21 @@ class MediaArtsDatabaseProvider(SourceProvider):
                 for record in records
                 if record_type(catalog.raw(record.external_id)) != "AnimationVideoPackageSeries"
             ]
+            partial = dataset_error is not None or primary_failed
             if explicit:
                 selected = records
+                if video_failed and any(identifier in video_ids for identifier in link.madb_ids):
+                    partial = True
             else:
                 selected = primary
                 # Home-video releases are a fallback for titles absent from the main catalog.
                 primary_match = self._matcher.match(title, primary, link, ())
                 if primary_match.status == "unmatched":
-                    videos = [record for record in records if record not in primary]
-                    if videos:
-                        selected = videos
+                    video_records = [record for record in records if record not in primary]
+                    if video_records:
+                        selected = video_records
+                    partial = partial or video_failed
             match = self._matcher.match(title, selected, link, explicit)
-            partial = dataset_error is not None or sparql_failed
             if partial and match.status == "matched" and match.reason == "exact_title":
                 # A partial view cannot establish that a title match is unique.
                 match = JapaneseMatch.ambiguous(match.records, "partial_collection")
@@ -563,10 +607,14 @@ class MediaArtsDatabaseProvider(SourceProvider):
         return result
 
     async def _query(
-        self, ids: set[str], names: list[str], types: tuple[str, ...]
+        self,
+        ids: set[str],
+        names: list[str],
+        types: tuple[str, ...],
+        collected: dict[str, dict[str, Any]] | None = None,
     ) -> dict[str, dict[str, Any]]:
-        # Keep each request bounded while preserving one consistent result.
-        result: dict[str, dict[str, Any]] = {}
+        # Keep each request bounded and retain completed chunks if a later one fails.
+        result: dict[str, dict[str, Any]] = {} if collected is None else collected
         ordered = sorted(ids)
         chunks = max(1, (len(ordered) + 99) // 100, (len(names) + 39) // 40)
         for index in range(chunks):

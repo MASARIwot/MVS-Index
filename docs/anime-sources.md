@@ -40,7 +40,7 @@ Migration `0019_japanese_anime_sources` adds `japanese_source_records`. The Medi
 
 These collectors first use Wikidata cross-references. Without a cross-reference, they accept only a unique exact title that agrees with the known format and, for Media Arts Database, the known year. Unmatched and ambiguous records are stored for review and are listed by `/api/v1/admin/sources`. Only matched records appear in `supplemental.japanese` of `/api/v1/titles/{id}` and on the title page. This data is displayed separately and does not replace AniList values.
 
-Media Arts Database requests wait at least 3 seconds between responses. Japanese Wikipedia requests wait at least 1.5 seconds. Both send the application's identifying User-Agent and persist cooldowns after rate-limit responses.
+If GitHub returns HTTP 403 or a rate-limit response for the datasets, the collector pauses dataset downloads and continues with SPARQL. Media Arts Database requests wait at least 3 seconds between responses. Japanese Wikipedia requests wait at least 1.5 seconds. Both send the application's identifying User-Agent and persist cooldowns after rate-limit responses.
 
 ## Failures and caching
 

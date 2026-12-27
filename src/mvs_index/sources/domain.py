@@ -6,6 +6,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import quote
 from xml.etree import ElementTree
@@ -28,6 +29,24 @@ SOURCE_NAMES = {
     "madb": "Media Arts Database",
     "jawikipedia": "日本語版ウィキペディア",
 }
+
+
+def retry_after(value: str | None, now: datetime) -> timedelta | None:
+    if not value:
+        return None
+    try:
+        seconds = float(value)
+        if seconds >= 0:
+            return timedelta(seconds=min(seconds, 7 * 86400))
+    except (ValueError, OverflowError):
+        pass
+    try:
+        parsed = parsedate_to_datetime(value)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return max(timedelta(0), parsed - now)
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def utc(value: datetime) -> datetime:

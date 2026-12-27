@@ -260,6 +260,13 @@ def parse_article(page: dict[str, Any]) -> WikipediaArticle | None:
     )
 
 
+def article_format_compatible(article: WikipediaArticle, title: TrackedTitle) -> bool:
+    formats = tuple(
+        dict.fromkeys(fmt for box in article.boxes for fmt in ANIME_TEMPLATES.get(box.name, ()))
+    )
+    return compatible(title, replace(article.record, formats=formats))
+
+
 def article_for_title(article: WikipediaArticle, title: TrackedTitle) -> JapaneseRecord:
     boxes = [box for box in article.boxes if box.name in ANIME_TEMPLATES]
     headers = [box for box in article.boxes if box.name in HEADER_TEMPLATES]
@@ -434,6 +441,15 @@ class JapaneseWikipediaProvider(SourceProvider):
                     if link.wikidata_id and article.wikidata_id != link.wikidata_id:
                         continue
                     if updated.external_id == previous.external_id:
+                        if match.reason != "identifier" and not article_format_compatible(
+                            article, title
+                        ):
+                            result[title.id] = SourceResult(
+                                japanese=JapaneseMatch.unmatched(
+                                    [updated], "different_format_or_year"
+                                )
+                            )
+                            continue
                         result[title.id] = SourceResult(
                             japanese=JapaneseMatch.matched(updated, match.reason or "exact_title")
                         )
@@ -493,16 +509,7 @@ class JapaneseWikipediaProvider(SourceProvider):
             if not article.anime:
                 rejected.append(article)
                 continue
-            formats = tuple(
-                dict.fromkeys(
-                    fmt for box in article.boxes for fmt in ANIME_TEMPLATES.get(box.name, ())
-                )
-            )
-            if (
-                title.format
-                and formats
-                and not compatible(title, replace(article.record, formats=formats))
-            ):
+            if not article_format_compatible(article, title):
                 rejected.append(article)
                 continue
             candidates.append(article)

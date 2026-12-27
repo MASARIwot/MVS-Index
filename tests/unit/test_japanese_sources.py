@@ -1,7 +1,11 @@
+from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs
+
 import httpx
 import pytest
 
 from mvs_index.collection.errors import HttpRateLimitError, ProviderError
+from mvs_index.sources.base import FetchContext
 from mvs_index.sources.domain import TrackedTitle
 from mvs_index.sources.http import SourceHttpClient
 from mvs_index.sources.japanese_domain import (
@@ -10,8 +14,19 @@ from mvs_index.sources.japanese_domain import (
     TitleMatcher,
     media_wiki_error,
 )
-from mvs_index.sources.jawikipedia import article_for_title, parse_article
-from mvs_index.sources.madb import MadbDatasetReader, literal
+from mvs_index.sources.jawikipedia import (
+    JapaneseWikipediaProvider,
+    article_for_title,
+    parse_article,
+)
+from mvs_index.sources.madb import (
+    BASE,
+    FIELDS,
+    MadbDatasetReader,
+    MadbSparqlReader,
+    MediaArtsDatabaseProvider,
+    literal,
+)
 
 
 async def test_dataset_redirect_cannot_leave_allowed_hosts():
@@ -76,3 +91,167 @@ def test_invalid_dataset_and_mediawiki_rate_limit():
     with pytest.raises(HttpRateLimitError):
         media_wiki_error("jawikipedia", {"error": {"code": "maxlag"}})
     assert literal('a"b\\c\n') == '"a\\"b\\\\c\\n"'
+
+
+class Links:
+    def __init__(self, links=None):
+        self.links = links or {}
+
+    async def load(self, titles, now):
+        return self.links
+
+
+def madb_client(handler):
+    return SourceHttpClient(
+        "madb",
+        {"api.github.com", "github.com", "mediaarts-db.artmuseums.go.jp"},
+        interval_seconds=0,
+        transport=httpx.MockTransport(handler),
+    )
+
+
+def sparql_response(records):
+    reverse = {value: key for key, value in FIELDS.items()}
+    bindings = []
+    for record in records:
+        for key, value in record.items():
+            if key == "@id":
+                continue
+            if key == "@type":
+                value = BASE + "data/class#" + value.split(":")[1]
+            bindings.append(
+                {
+                    "s": {"value": record["@id"]},
+                    "p": {"value": reverse[key]},
+                    "o": {"value": value},
+                }
+            )
+    return httpx.Response(200, json={"results": {"bindings": bindings}})
+
+
+async def test_video_query_failure_keeps_primary_sparql_results():
+    def handle(request):
+        query = parse_qs(request.content.decode())["query"][0]
+        if "class:AnimationVideoPackageSeries" in query:
+            return httpx.Response(500)
+        return sparql_response(
+            [
+                {
+                    "@id": BASE + "id/C1",
+                    "@type": "class:AnimationTVRegularSeries",
+                    "rdfs:label": "テレビ作品",
+                }
+            ]
+        )
+
+    class Datasets:
+        version = None
+
+        async def load(self, now):
+            return {}
+
+    provider = MediaArtsDatabaseProvider(
+        MadbSparqlReader(madb_client(handle)),
+        Datasets(),
+        Links(),
+    )
+    titles = [
+        TrackedTitle(1, "1", "1", "テレビ作品", "テレビ作品", format="TV"),
+        TrackedTitle(2, "2", "2", "ビデオ作品", "ビデオ作品", format="OVA"),
+    ]
+    result = await provider.fetch(titles, FetchContext(datetime.now(UTC)))
+    assert result[1].japanese.status == "matched"
+    assert result[1].japanese.records[0].external_id == "C1"
+    assert not result[1].partial
+    assert result[2].partial
+
+
+@pytest.mark.parametrize("status", [403, 429])
+async def test_github_limit_uses_sparql_and_pauses_dataset_requests(status):
+    now = datetime.now(UTC).replace(microsecond=0)
+    calls = []
+
+    def handle(request):
+        calls.append(request.url.host)
+        if request.url.host == "api.github.com":
+            return httpx.Response(
+                status,
+                headers={
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": str(int((now + timedelta(hours=2)).timestamp())),
+                },
+            )
+        return sparql_response(
+            [
+                {
+                    "@id": BASE + "id/C1",
+                    "@type": "class:AnimationTVRegularSeries",
+                    "rdfs:label": "作品",
+                }
+            ]
+        )
+
+    client = madb_client(handle)
+    provider = MediaArtsDatabaseProvider(
+        MadbSparqlReader(client),
+        MadbDatasetReader(client),
+        Links({1: JapaneseLinks(madb_ids=("C1",))}),
+    )
+    title = TrackedTitle(1, "1", "1", "作品", "作品", format="TV")
+    for moment in (now, now + timedelta(hours=1)):
+        result = await provider.fetch([title], FetchContext(moment))
+        assert result[1].japanese.status == "matched"
+        assert result[1].partial
+    assert calls.count("api.github.com") == 1
+    assert calls.count("mediaarts-db.artmuseums.go.jp") == 2
+
+    await provider.fetch([title], FetchContext(now + timedelta(hours=2, seconds=1)))
+    assert calls.count("api.github.com") == 2
+
+
+@pytest.mark.parametrize(
+    ("template", "linked", "expected"),
+    [
+        ("Movie", False, "unmatched"),
+        ("TVAnime", False, "matched"),
+        ("Movie", True, "matched"),
+    ],
+)
+async def test_wikipedia_rechecks_format_after_full_article_fetch(template, linked, expected):
+    def handle(request):
+        form = parse_qs(request.content.decode())
+        content = ""
+        if "rvsection" not in form:
+            content = f"{{{{Infobox animanga/{template}\n| 監督 = 監督名\n}}}}"
+        return httpx.Response(
+            200,
+            json={
+                "query": {
+                    "pages": [
+                        {
+                            "pageid": 5,
+                            "ns": 0,
+                            "title": "作品",
+                            "extract": "『作品』は日本のアニメ。",
+                            "pageprops": {"wikibase_item": "Q1"},
+                            "revisions": [{"revid": 6, "slots": {"main": {"content": content}}}],
+                        }
+                    ]
+                }
+            },
+        )
+
+    client = SourceHttpClient(
+        "jawikipedia",
+        {"ja.wikipedia.org"},
+        interval_seconds=0,
+        transport=httpx.MockTransport(handle),
+    )
+    links = {1: JapaneseLinks(wikidata_id="Q1", wikipedia_title="作品")} if linked else {}
+    provider = JapaneseWikipediaProvider(client, Links(links))
+    title = TrackedTitle(1, "1", "1", "作品", "作品", format="TV")
+    result = await provider.fetch([title], FetchContext(datetime.now(UTC)))
+    match = result[1].japanese
+    assert match.status == expected
+    if expected == "unmatched":
+        assert match.reason == "different_format_or_year"

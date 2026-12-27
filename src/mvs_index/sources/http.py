@@ -21,6 +21,12 @@ USER_AGENT = "MVS-Index/0.1 (+https://github.com/MASARIwot/MVS-Index)"
 Params = Mapping[str, str | int] | Sequence[tuple[str, str | int]]
 
 
+def _rate_reset(response: httpx.Response) -> str | None:
+    if response.headers.get("X-RateLimit-Remaining") == "0":
+        return response.headers.get("X-RateLimit-Reset")
+    return None
+
+
 class _Redirect(Exception):
     def __init__(self, location: str) -> None:
         super().__init__("redirect")
@@ -163,10 +169,12 @@ class SourceHttpClient:
                     if status == 404 and allow_404:
                         return None
                     if status == 429:
-                        raise HttpRateLimitError(
+                        limited = HttpRateLimitError(
                             f"{self.provider}: HTTP 429",
                             response.headers.get("Retry-After"),
                         )
+                        limited.rate_reset = _rate_reset(response)
+                        raise limited
                     if not 200 <= status < 300:
                         error = ProviderError(f"{self.provider}: HTTP {status}")
                         error.status_code = status
@@ -175,6 +183,9 @@ class SourceHttpClient:
                                 f"{self.provider}: HTTP 503",
                                 response.headers.get("Retry-After"),
                             )
+                        if status == 403:
+                            error.retry_after = response.headers.get("Retry-After")
+                            error.rate_reset = _rate_reset(response)
                         raise error
                     chunks: list[bytes] = []
                     size = 0
