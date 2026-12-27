@@ -8,8 +8,9 @@ from mvs_index.collection.ports import AniListMedia, JsonPoster
 from mvs_index.collection.posters import cover_url_from_image
 
 ANILIST_URL = "https://graphql.anilist.co"
-# One AniList page is enough for a daily snapshot. Do not page a large catalog.
+# Charts contain only the current top titles. Saved titles are fetched separately.
 CHART_PAGE_SIZE = 10
+ID_BATCH_SIZE = 50
 TRENDING_SORT = "TRENDING_DESC"
 POPULARITY_SORT = "POPULARITY_DESC"
 ALLOWED_SORTS = frozenset({TRENDING_SORT, POPULARITY_SORT})
@@ -133,13 +134,16 @@ class AniListChartProvider:
 
     async def media_by_ids(self, media_ids: list[int]) -> list[AniListMedia]:
         unique_ids = list(dict.fromkeys(media_id for media_id in media_ids if media_id > 0))
-        if not unique_ids:
-            return []
-        payload = await self._poster.post_json(
-            self._url,
-            {
-                "query": IDS_QUERY,
-                "variables": {"ids": unique_ids, "perPage": min(len(unique_ids), 50)},
-            },
-        )
-        return media_from_payload(payload)
+        media: dict[int, AniListMedia] = {}
+        for offset in range(0, len(unique_ids), ID_BATCH_SIZE):
+            batch = unique_ids[offset : offset + ID_BATCH_SIZE]
+            payload = await self._poster.post_json(
+                self._url,
+                {
+                    "query": IDS_QUERY,
+                    "variables": {"ids": batch, "perPage": len(batch)},
+                },
+            )
+            for item in media_from_payload(payload):
+                media[item.media_id] = item
+        return list(media.values())

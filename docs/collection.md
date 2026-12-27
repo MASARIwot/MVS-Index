@@ -37,7 +37,11 @@ Ticker Yahoo headlines stay in `news_items`. Anime headlines stay in `anime_news
 
 ## AniList
 
-Each day the worker stores current AniList `trending` and `popularity` for a small current chart page, plus anime titles already saved with an AniList id. It asks for today's `Media` fields only. It does not request AniList `trends` history and does not write snapshot dates before the collection day.
+Twice per UTC day, the worker stores current AniList `trending` and `popularity` for the top 10 trending and top 10 popular titles, plus every anime title already saved with an AniList id. Saved titles that are not on those charts are fetched in batches of at most 50. The public AniList API requires no account or token. The worker asks for today's `Media` fields only. It does not request AniList `trends` history and does not write snapshot dates before the collection day.
+
+The first worker cycle after 00:00 UTC and the first after 12:00 UTC start a collection. The schedule is stored in `service_status`, so it survives worker restarts. A collection is marked complete only when both chart requests and every saved-title batch succeed. If a request fails, successful results are stored and previously stored data remains available. Other failures are retried after five minutes, or in the next collection window if that starts sooner.
+
+When any AniList collector receives HTTP 429, all AniList collectors, including poster downloads, pause until `Retry-After` has elapsed. If that header is missing or invalid, they wait one minute. The cooldown is stored in `service_status`. The worker continues with other sources and resumes AniList collection on a later cycle. Logs identify the collector and HTTP status without recording response bodies or credentials. Poster downloads are optional and do not prevent a snapshot collection from completing; missing posters are requested again during a later collection.
 
 AniList titles are stored so snapshots have a title row. The worker does not link those titles to tickers.
 

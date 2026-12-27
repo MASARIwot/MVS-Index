@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.calendar.store import CalendarStore
+from mvs_index.collection.anilist_rate_limit import AniListCooldown
 from mvs_index.collection.clock import Clock
 from mvs_index.collection.errors import ProviderError
 from mvs_index.collection.ports import CalendarDateProvider
@@ -32,15 +33,19 @@ class CalendarCollector:
         clock: Clock,
         store: CalendarStore | None = None,
         interval_seconds: int = DEFAULT_INTERVAL_SECONDS,
+        cooldown: AniListCooldown | None = None,
     ) -> None:
         self._provider = provider
         self._clock = clock
         self._store = store or CalendarStore()
         self._interval_seconds = interval_seconds
+        self._cooldown = cooldown
 
     async def collect(self, session: AsyncSession) -> str:
         now = self._clock.now()
         if await self._recent_success(session, now):
+            return "calendar:skipped"
+        if self._cooldown is not None and await self._cooldown.active():
             return "calendar:skipped"
         today = now.date()
         try:
