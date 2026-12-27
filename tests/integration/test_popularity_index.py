@@ -3,8 +3,13 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, or_, select, text
+from tests.integration.test_anilist_schedule import MutableClock
+from tests.unit.fakes import FakeAniListProvider, anilist_media
 
+from mvs_index.collection.anilist import POPULARITY_SORT, TRENDING_SORT
+from mvs_index.collection.errors import ProviderError
+from mvs_index.collection.mentions import AniListCollector
 from mvs_index.db.engine import get_session_factory
 from mvs_index.db.models import (
     AnimeNewsItem,
@@ -37,7 +42,14 @@ async def popularity_db(api_client):
                 Title,
             ):
                 await session.execute(delete(model))
-            await session.execute(delete(ServiceStatus).where(ServiceStatus.name == "anilist"))
+            await session.execute(
+                delete(ServiceStatus).where(
+                    or_(
+                        ServiceStatus.name.in_(("anilist", "anilist_collection_day")),
+                        ServiceStatus.name.startswith("anilist_partial:", autoescape=True),
+                    )
+                )
+            )
             await session.execute(
                 delete(AnimeNewsItem).where(AnimeNewsItem.url.like("https://popularity.test/%"))
             )
@@ -217,3 +229,52 @@ async def test_popularity_endpoint_rejects_invalid_queries(
 ) -> None:
     response = await api_client.get("/api/v1/popularity", params=params)
     assert response.status_code == 422
+
+
+async def test_partial_collection_keeps_snapshot_day_across_midnight(
+    api_client, popularity_db
+) -> None:
+    today = datetime.now(UTC).date()
+    first_day = today - timedelta(days=2)
+    next_day = today - timedelta(days=1)
+    clock = MutableClock(
+        datetime.combine(first_day, datetime.min.time(), tzinfo=UTC)
+        + timedelta(hours=23, minutes=59)
+    )
+    media = anilist_media(101, "Stored Anime One", 1, 100)
+
+    class MidnightProvider(FakeAniListProvider):
+        async def chart(self, sort: str):
+            if sort == POPULARITY_SORT:
+                clock.value += timedelta(minutes=2)
+                raise ProviderError("anilist failed")
+            return await super().chart(sort)
+
+    charts = {TRENDING_SORT: [media], POPULARITY_SORT: [media]}
+    async with popularity_db() as session:
+        await AniListCollector(MidnightProvider(charts), clock).collect(session)
+
+    clock.value = datetime.combine(next_day, datetime.min.time(), tzinfo=UTC) + timedelta(hours=1)
+    async with popularity_db() as session:
+        await AniListCollector(FakeAniListProvider(charts), clock).collect(session)
+
+    first = (
+        await api_client.get("/api/v1/popularity", params={"day": first_day.isoformat()})
+    ).json()
+    second = (await api_client.get("/api/v1/popularity")).json()
+    assert first["selected"]["partial"] is True
+    assert second["selected"]["day"] == next_day.isoformat()
+    assert second["selected"]["partial"] is False
+
+    clock.value += timedelta(hours=12)
+    async with popularity_db() as session:
+        await AniListCollector(MidnightProvider(charts), clock).collect(session)
+    failed = (await api_client.get("/api/v1/popularity")).json()
+    assert failed["selected"]["partial"] is True
+
+    clock.value += timedelta(minutes=10)
+    async with popularity_db() as session:
+        await AniListCollector(FakeAniListProvider(charts), clock).collect(session)
+    recovered = (await api_client.get("/api/v1/popularity")).json()
+    assert recovered["selected"]["partial"] is False
+    assert recovered["history"][0]["partial"] is True

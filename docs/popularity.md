@@ -8,7 +8,7 @@ For each UTC day, the index sums `anilist_popularity` across anime titles that h
 
 Each day is compared with the previous stored day that has data for the same filters. The change consists of the change among titles present on both days, the popularity of entering titles (including returning titles), and the negative popularity of leaving titles.
 
-The current UTC day is provisional. A day is marked partial when the worker's stored AniList collection status records a failed or incomplete collection for that day. The worker stores only its latest collection status.
+The current UTC day is provisional. A day is marked partial when the latest AniList collection for that snapshot day failed or was incomplete. The worker retains these daily markers in `service_status` and clears a day's marker after a successful collection for that day. Earlier collection failures that were already overwritten cannot be reconstructed.
 
 All filters, breakdowns, episode counts, and scores use current title metadata, including for historical days. Genre and studio groups overlap. Upcoming episode airings and matched anime news are current context for all stored anime matching the filters.
 

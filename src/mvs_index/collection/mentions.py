@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -26,9 +27,16 @@ SOURCE_TRENDING = "anilist_trending"
 SOURCE_POPULARITY = "anilist_popularity"
 SOURCE_STEAM = "steam"
 ANILIST_STATUS_NAME = "anilist"
+ANILIST_DAY_STATUS_NAME = "anilist_collection_day"
+ANILIST_PARTIAL_PREFIX = "anilist_partial:"
 ANILIST_RETRY_SECONDS = 300
 
 logger = logging.getLogger(__name__)
+
+
+def collection_failed(detail: str | None) -> bool:
+    match = re.fullmatch(r"anilist:\d+:failed:(\d+)(?::rate_limited)?", detail or "")
+    return bool(match and int(match.group(1)) > 0)
 
 
 def _collection_window(moment: datetime) -> tuple[date, int]:
@@ -131,6 +139,7 @@ class AniListCollector:
         detail = f"anilist:{stored}:failed:{failed}"
         recorded_at = now if failed == 0 else utc(self._clock.now())
         saved_detail = f"{detail}:rate_limited" if rate_limited else detail
+        await self._remember_day(session, status, today, recorded_at, saved_detail, failed > 0)
         if status is None:
             session.add(
                 ServiceStatus(
@@ -144,6 +153,56 @@ class AniListCollector:
             status.detail = saved_detail
         await session.commit()
         return detail
+
+    async def _remember_day(
+        self,
+        session: AsyncSession,
+        previous: ServiceStatus | None,
+        today: date,
+        recorded_at: datetime,
+        saved_detail: str,
+        failed: bool,
+    ) -> None:
+        """Retain partial days by snapshot date without changing retry scheduling."""
+        marker = await session.get(ServiceStatus, ANILIST_DAY_STATUS_NAME)
+        if previous is not None:
+            previous_time = utc(previous.last_seen_at)
+            tracked = (
+                marker is not None
+                and utc(marker.last_seen_at) == previous_time
+                and (marker.detail or "").partition("|")[2] == (previous.detail or "")
+            )
+            if not tracked and collection_failed(previous.detail):
+                await self._set_partial_day(session, previous_time.date(), previous_time, True)
+                await session.flush()
+
+        await self._set_partial_day(session, today, recorded_at, failed)
+        marker_detail = f"{today.isoformat()}|{saved_detail}"
+        if marker is None:
+            session.add(
+                ServiceStatus(
+                    name=ANILIST_DAY_STATUS_NAME,
+                    last_seen_at=recorded_at,
+                    detail=marker_detail,
+                )
+            )
+        else:
+            marker.last_seen_at = recorded_at
+            marker.detail = marker_detail
+
+    @staticmethod
+    async def _set_partial_day(
+        session: AsyncSession, day: date, recorded_at: datetime, partial: bool
+    ) -> None:
+        name = f"{ANILIST_PARTIAL_PREFIX}{day.isoformat()}"
+        row = await session.get(ServiceStatus, name)
+        if partial:
+            if row is None:
+                session.add(ServiceStatus(name=name, last_seen_at=recorded_at, detail="partial"))
+            else:
+                row.last_seen_at = recorded_at
+        elif row is not None:
+            await session.delete(row)
 
     @staticmethod
     def _waiting(status: ServiceStatus, now: datetime) -> bool:

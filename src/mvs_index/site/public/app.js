@@ -3730,7 +3730,11 @@ const popularityPage = !BASE && window.MvsPopularity
     })
   : null;
 
+let renderSequence = 0;
+
 async function render() {
+  renderSequence += 1;
+  const currentRender = renderSequence;
   const route = parseRoute(location.pathname);
   if (episodeSchedulePage) {
     episodeSchedulePage.stop();
@@ -3754,6 +3758,9 @@ async function render() {
       await renderRanking(view);
     } else if (route.name === "popularity") {
       await popularityPage.render(view);
+      if (currentRender !== renderSequence) {
+        return;
+      }
     } else if (route.name === "prices") {
       await renderPrices(view);
     } else if (route.name === "company") {
