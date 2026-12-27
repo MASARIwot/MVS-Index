@@ -238,6 +238,74 @@
       sections.push(section);
     }
 
+    for (const source of list(data.japanese)) {
+      if (!source || source.status !== "matched") {
+        continue;
+      }
+      const section = element("section", "card supplemental-source supplemental-japanese");
+      section.dataset.source = source.source;
+      const heading =
+        source.source === "jawikipedia"
+          ? "Японська Вікіпедія"
+          : "Media Arts Database";
+      section.append(element("h2", "", heading));
+      const facts = element("dl", "title-details-facts");
+
+      for (const [field, label] of [
+        ["titles", "Японські назви"],
+        ["creators", "Автори та творці"],
+        ["publishers", "Видавці"],
+      ]) {
+        const values = list(source[field]).filter(
+          (value) => typeof value === "string" && value.trim(),
+        );
+        if (!values.length) {
+          continue;
+        }
+        const items = element("ul", "title-details-list");
+        items.lang = "ja";
+        for (const value of values) {
+          items.append(element("li", "", value));
+        }
+        fact(facts, label, items);
+      }
+      if (typeof source.description === "string" && source.description.trim()) {
+        const description = element("span", "", source.description);
+        description.lang = "ja";
+        fact(facts, "Опис", description);
+      }
+      section.append(facts);
+
+      const attribution = element("p", "supplemental-attribution");
+      attribution.append(document.createTextNode("Джерело: "));
+      const sourceName =
+        source.source === "madb"
+          ? "Media Arts Database, National Center for Art Research"
+          : "Автори японської Вікіпедії";
+      attribution.append(externalLink(source.url, sourceName));
+      if (source.license_url && source.license) {
+        attribution.append(
+          document.createTextNode(" · "),
+          externalLink(
+            source.license_url,
+            source.source === "madb" ? "Умови використання" : source.license,
+          ),
+        );
+      }
+      const revision = source.original && source.original.revision_url;
+      if (revision) {
+        attribution.append(
+          document.createTextNode(" · "),
+          externalLink(revision, "Збережена версія статті"),
+        );
+      }
+      attribution.append(
+        document.createTextNode(" · Дані відібрано та впорядковано MVS-Index."),
+      );
+      section.append(attribution);
+      sections.push(section);
+    }
+
     const episodes = list(data.episodes);
     if (episodes.length) {
       const section = element("section", "card supplemental-episodes");

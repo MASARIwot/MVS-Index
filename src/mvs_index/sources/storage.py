@@ -23,6 +23,7 @@ from mvs_index.db.source_models import (
 from mvs_index.sources.base import SourceProvider, SourceResult
 from mvs_index.sources.domain import Identifier, TrackedTitle, utc
 from mvs_index.sources.identifiers import IdentifierRepository, canonical_anilist
+from mvs_index.sources.japanese_storage import PARTIAL_RETRY, JapaneseSourceStorage
 from mvs_index.sources.tmdb import tmdb_target
 
 
@@ -172,8 +173,15 @@ class SourceStorage:
             if provider.stores_posters and result.poster is not None:
                 obsolete.extend(await self._save_poster(session, provider, title, result, now))
 
+            japanese_found = False
+            if provider.stores_japanese:
+                japanese_found = await JapaneseSourceStorage().save(
+                    session, provider.name, title, result, now
+                )
+
             found = bool(
-                result.metadata is not None
+                japanese_found
+                or result.metadata is not None
                 or result.poster is not None
                 or result.episodes
                 or (
@@ -181,11 +189,12 @@ class SourceStorage:
                     and any(item.status != "missing" for item in result.mappings.values())
                 )
             )
+            refresh = min(next_refresh, now + PARTIAL_RETRY) if result.partial else next_refresh
             await self.schedule(
                 session,
                 provider,
                 tracked,
-                next_refresh,
+                refresh,
                 "stored" if found else "missing",
             )
         await session.flush()

@@ -13,6 +13,8 @@ AniList remains the primary source. The worker collects additional data for anim
 | [TVmaze](https://www.tvmaze.com/api) | Fallback metadata, published episode times, and missing posters | Every 2 days | None |
 | [AnimeSchedule.net](https://animeschedule.net/api/v3/documentation) | Timed episodes, fallback metadata, and its own popularity | Metadata weekly; episodes daily | `ANIMESCHEDULE_API_KEY` |
 | [TMDB](https://developer.themoviedb.org/) | Missing posters | Every 30 days | `TMDB_API_KEY` |
+| [Media Arts Database](https://mediaarts-db.artmuseums.go.jp/) | Japanese titles, creators, publishers, and descriptions | Weekly | None |
+| [Japanese Wikipedia](https://ja.wikipedia.org/) | Japanese titles, creators, publishers, and short article descriptions | Weekly | None |
 
 `TMDB_API_KEY` accepts a TMDB v3 API key or a v4 read access token. Each optional source is disabled when its key is empty. Add keys to the server's `.env`, which Docker Compose passes to both `api` and `worker`, and recreate those services during a normal deployment. Set `SUPPLEMENTAL_SOURCES_ENABLED=false` to stop all supplemental collection.
 
@@ -32,6 +34,14 @@ Posters use AniList first, then TMDB, then TVmaze. An AniList poster collected l
 
 Supplemental company names are displayed as credits only. Administrators continue to control all company, studio, and ticker mappings.
 
+## Japanese reference data
+
+Migration `0018_japanese_anime_sources` adds `japanese_source_records`. The Media Arts Database collector combines the official SPARQL endpoint with the official downloadable datasets for TV series, TV specials, and animated films. SPARQL also supplies video-package series for OVAs and some other titles. Japanese Wikipedia content comes from the MediaWiki API.
+
+These collectors first use Wikidata cross-references. Without a cross-reference, they accept only a unique exact title that agrees with the known format and, for Media Arts Database, the known year. Unmatched and ambiguous records are stored for review and are listed by `/api/v1/admin/sources`. Only matched records appear in `supplemental.japanese` of `/api/v1/titles/{id}` and on the title page. This data is displayed separately and does not replace AniList values.
+
+Media Arts Database requests wait at least 3 seconds between responses. Japanese Wikipedia requests wait at least 1.5 seconds. Both send the application's identifying User-Agent and persist cooldowns after rate-limit responses.
+
 ## Failures and caching
 
 Each provider has its own sequential rate limit and persistent cooldown. A failed request preserves previously stored data, subject to the provider's cache lifetime. Other providers continue collecting.
@@ -47,6 +57,9 @@ AnimeSchedule.net metadata and popularity expire after 14 days, and its episodes
 - TMDB: pages showing TMDB posters display the TMDB logo and the notice "This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."
 - Shoboi Calendar: episodes link to the corresponding Shoboi Calendar entry.
 - TVmaze: displayed data links to TVmaze and its CC BY-SA license.
+
+- Media Arts Database: credit the National Center for Art Research's Media Arts Database, link to the original record, and indicate that MVS-Index selected and arranged the data. See its [terms](https://mediaarts-db.artmuseums.go.jp/user_terms).
+- Japanese Wikipedia: link to the article and its stored revision, credit its contributors, and retain the [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) license. Images are not collected.
 
 ## Sources not added
 

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mvs_index.db.source_models import SourceStatus
 from mvs_index.sources.domain import SOURCE_NAMES, utc
 from mvs_index.sources.identifiers import IdentifierRepository
+from mvs_index.sources.japanese_storage import JapaneseSourceStorage
 
 
 def register_source_routes(
@@ -43,6 +44,8 @@ def register_source_routes(
             "tmdb",
             "shoboi",
             "tvmaze",
+            "madb",
+            "jawikipedia",
         ):
             base = "animeschedule" if name == "animeschedule_episodes" else name
             enabled = base not in ("animeschedule", "tmdb") or base in enabled_sources
@@ -67,8 +70,9 @@ def register_source_routes(
             )
         titles = await IdentifierRepository().load(session, datetime.now(UTC), enabled_sources)
         unresolved = []
+        japanese = await JapaneseSourceStorage().unresolved(session, titles)
         for title in titles:
-            missing = []
+            missing: list[dict[str, Any]] = []
             tmdb = {
                 provider: title.identifiers.get(provider) for provider in ("tmdb_tv", "tmdb_movie")
             }
@@ -92,6 +96,7 @@ def register_source_routes(
                             "candidates": list(identifier.candidates) if identifier else [],
                         }
                     )
+            missing.extend(japanese.get(title.id, []))
             if missing:
                 unresolved.append(
                     {

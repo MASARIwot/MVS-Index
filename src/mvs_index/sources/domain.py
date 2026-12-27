@@ -25,6 +25,8 @@ SOURCE_NAMES = {
     "tmdb": "TMDB",
     "shoboi": "Shoboi Calendar",
     "tvmaze": "TVmaze",
+    "madb": "Media Arts Database",
+    "jawikipedia": "日本語版ウィキペディア",
 }
 
 
@@ -188,6 +190,9 @@ class TrackedTitle:
     name_uk: str
     poster_path: str | None = None
     identifiers: dict[str, Identifier] = field(default_factory=dict)
+    format: str | None = None
+    year: int | None = None
+    aliases: tuple[str, ...] = ()
 
     def identifier(self, provider: str) -> str | None:
         found = self.identifiers.get(provider)

@@ -19,6 +19,7 @@ from mvs_index.db.source_models import SourceCollection, SourcePoster, SourceSta
 from mvs_index.sources.base import FetchContext, SourceProvider
 from mvs_index.sources.domain import TrackedTitle, utc
 from mvs_index.sources.identifiers import IdentifierRepository
+from mvs_index.sources.japanese_storage import load_matching_context
 from mvs_index.sources.mapping import FribbProvider
 from mvs_index.sources.storage import SourceStorage
 
@@ -142,6 +143,8 @@ class SupplementalRunner:
                     )
                 ).scalars()
             }
+            if provider.stores_japanese:
+                titles = await load_matching_context(session, titles)
             due: list[TrackedTitle] = []
             for title in titles:
                 if not provider.applicable(title):
