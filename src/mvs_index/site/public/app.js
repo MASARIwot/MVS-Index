@@ -1942,11 +1942,7 @@ async function renderToday(view, currentRender = renderSequence) {
       bannerHeadlines.length,
       bannerHeadlines.length + TITLE_NEWS_PREVIEW,
     );
-    newsCard.append(
-      preview.length
-        ? animeNewsSources(preview)
-        : animeNewsSources(storedHeadlines, animeNews && animeNews.sources),
-    );
+    newsCard.append(animeNewsSources(preview.length ? preview : bannerHeadlines));
     if (storedHeadlines.length === 0) {
       newsCard.append(el("p", "empty-line", "Збережених аніме-новин ще немає."));
     } else if (preview.length === 0) {

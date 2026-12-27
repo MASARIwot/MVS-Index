@@ -148,6 +148,7 @@ class _Signature:
     seasons: frozenset[str]
     installments: tuple[frozenset[str], ...]
     subject: frozenset[str] = frozenset()
+    announcement: str | None = None
 
 
 _SUBJECT_END = re.compile(
@@ -196,6 +197,13 @@ def _signature(headline: str) -> _Signature:
         frozenset(re.findall(r"\b" + label + r"\s+(\w+)", text))
         for label in ("episode", "part", "volume", "chapter")
     )
+    announcement = None
+    if re.search(r"\b(?:gets|getting|announced|announces)\b", text):
+        if re.search(r"\b(?:film|movie)\b", text):
+            announcement = "film"
+        elif re.search(r"\banime\b", text):
+            announcement = "anime"
+
     return _Signature(
         words=words,
         tokens=frozenset(words),
@@ -203,6 +211,7 @@ def _signature(headline: str) -> _Signature:
         seasons=frozenset(seasons),
         installments=installments,
         subject=subject,
+        announcement=announcement,
     )
 
 
@@ -227,9 +236,11 @@ def _similar(a: _Signature, b: _Signature) -> bool:
     a_event = a.tokens - subject - {"season"}
     b_event = b.tokens - subject - {"season"}
     shared_event = a_event & b_event
-    if not shared_event:
-        return False
-    if len(shared_event) / min(len(a_event), len(b_event)) < 0.4:
+    if not a_event and not b_event:
+        # Both headlines simply announce an adaptation of the same work.
+        if a.announcement is None or a.announcement != b.announcement:
+            return False
+    elif not shared_event or len(shared_event) / min(len(a_event), len(b_event)) < 0.4:
         return False
     season_words = a.seasons | b.seasons | {"temporada"}
     a_details = a_event - season_words

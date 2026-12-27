@@ -192,6 +192,16 @@ def test_summary_permissions_depend_on_source_and_article() -> None:
             False,
         ),
         (
+            "Blue Box Gets TV Anime",
+            "Blue Box Anime Announced",
+            True,
+        ),
+        (
+            "Blue Box Gets Anime",
+            "Blue Box Gets Film",
+            False,
+        ),
+        (
             "Blue Box Season 3 Anime Trailer",
             "Blue Box Season 3 Anime Opens Exhibition",
             False,
