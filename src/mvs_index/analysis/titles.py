@@ -11,6 +11,7 @@ from mvs_index.analysis.mentions import visible_poster_url
 from mvs_index.analysis.title_details import TitleDetailsReader
 from mvs_index.calendar.payloads import calendar_event_payload
 from mvs_index.calendar.store import CalendarStore
+from mvs_index.collection.anime_news_sources import anime_news_metadata
 from mvs_index.collection.posters import PosterLibrary
 from mvs_index.companies.anilist_mappings import AniListMappingStore
 from mvs_index.db.models import AnimeNewsItem, MentionSnapshot, Ticker, Title, TitleTicker
@@ -85,6 +86,7 @@ async def title_page_payload(
             "source": item.source,
             "published_at": item.published_at.isoformat(),
             "image_url": item.image_url,
+            **anime_news_metadata(item.source, item.url),
         }
         for item in (
             await session.execute(

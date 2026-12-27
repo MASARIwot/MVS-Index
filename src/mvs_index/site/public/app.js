@@ -774,10 +774,79 @@ function appendHeadline(list, item, { linkTicker = true, sentiment = "raw", time
   list.append(li);
 }
 
+function newsExternalLink(href, text) {
+  if (!isHttpUrl(href)) {
+    return el("span", "", text);
+  }
+  const anchor = el("a", "", text);
+  anchor.href = href;
+  anchor.rel = "noopener noreferrer";
+  anchor.target = "_blank";
+  return anchor;
+}
+
+function appendNewsAttribution(container, source) {
+  const name = source.name || source.source || "Anime News Network";
+  container.append(newsExternalLink(source.url, name));
+  if (source.license) {
+    container.append(document.createTextNode(" ("));
+    container.append(newsExternalLink(source.license_url, source.license));
+    container.append(document.createTextNode(")"));
+  }
+}
+
+function animeNewsAttribution(item) {
+  const node = el("span", "news-attribution");
+  const attribution = item.attribution || {
+    name: item.source || "Anime News Network",
+    url: item.url,
+  };
+  appendNewsAttribution(node, {
+    ...attribution,
+    url: attribution.url || item.url,
+  });
+  return node;
+}
+
+function animeNewsSources(items, sources) {
+  const node = el("p", "muted news-sources");
+  let entries = Array.isArray(sources) ? sources : [];
+  if (!entries.length) {
+    const seen = new Set();
+    entries = [];
+    for (const item of items || []) {
+      const source = item.source || "Anime News Network";
+      if (!seen.has(source)) {
+        seen.add(source);
+        entries.push(item.attribution || { name: source, url: item.url });
+      }
+    }
+  }
+  if (!entries.length) {
+    node.textContent = "Anime News Network";
+    return node;
+  }
+  node.append(document.createTextNode("Джерела: "));
+  entries.forEach((source, index) => {
+    if (index > 0) {
+      node.append(document.createTextNode(", "));
+    }
+    appendNewsAttribution(node, source);
+  });
+  return node;
+}
+
 function appendAnimeHeadline(list, item) {
   const li = el("li");
-  li.append(headlineNode(item));
-  li.append(el("div", "row-meta", formatOsloClock(item.published_at)));
+  const headline = headlineNode(item);
+  if (item.attribution && item.attribution.language) {
+    headline.lang = item.attribution.language;
+  }
+  li.append(headline);
+  const meta = el("div", "row-meta");
+  meta.append(animeNewsAttribution(item));
+  meta.append(document.createTextNode(` · ${formatOsloClock(item.published_at)}`));
+  li.append(meta);
   list.append(li);
 }
 
@@ -1382,14 +1451,6 @@ function renderNewsBanner(items, posters) {
   let index = 0;
   const pauseReasons = new Set();
 
-  function bannerMeta(item) {
-    const dayKey = osloDayKey(item.published_at);
-    const when = dayKey
-      ? `${formatUkrainianDay(dayKey, { withYear: true })}, ${formatOsloClock(item.published_at)}`
-      : "";
-    return [when, item.source].filter(Boolean).join(" · ");
-  }
-
   function show(nextIndex) {
     index = (nextIndex + slides.length) % slides.length;
     const item = slides[index];
@@ -1408,7 +1469,15 @@ function renderNewsBanner(items, posters) {
     }
     headline.replaceChildren();
     headline.append(headlineNode(item));
-    meta.textContent = bannerMeta(item);
+    const dayKey = osloDayKey(item.published_at);
+    const when = dayKey
+      ? `${formatUkrainianDay(dayKey, { withYear: true })}, ${formatOsloClock(item.published_at)}`
+      : "";
+    meta.replaceChildren();
+    if (when) {
+      meta.append(document.createTextNode(`${when} · `));
+    }
+    meta.append(animeNewsAttribution(item));
     counter.textContent = `${index + 1} / ${slides.length}`;
     banner.dataset.slide = String(index);
     banner.dataset.imageKind = picture.kind;
@@ -1873,7 +1942,7 @@ async function renderToday(view, currentRender = renderSequence) {
       bannerHeadlines.length,
       bannerHeadlines.length + TITLE_NEWS_PREVIEW,
     );
-    newsCard.append(el("p", "muted", "Anime News Network"));
+    newsCard.append(animeNewsSources(preview));
     if (storedHeadlines.length === 0) {
       newsCard.append(el("p", "empty-line", "Збережених аніме-новин ще немає."));
     } else if (preview.length === 0) {
@@ -2489,7 +2558,7 @@ function renderNewsBlocks(
     el(
       "p",
       "muted",
-      "Новини MelodicVoice публікує цей сайт. Аніме-новини Anime News Network і біржові заголовки зібрані окремо.",
+      "Новини MelodicVoice публікує цей сайт. Аніме-новини з кількох видань і біржові заголовки зібрані окремо.",
     ),
   );
   if (state.newsTab === "mentions" || state.newsTab === "trends") {
@@ -2541,7 +2610,7 @@ function renderNewsBlocks(
   if (animeNewsUnavailable) {
     panels.anime.append(el("p", "empty-line", "Не вдалося отримати аніме-новини."));
   } else {
-    panels.anime.append(el("p", "muted", "Anime News Network"));
+    panels.anime.append(animeNewsSources(animeNews.items || [], animeNews.sources));
     panels.anime.append(renderGroupedNews(animeNews.items || [], { kind: "anime" }));
   }
 
@@ -3193,10 +3262,18 @@ function titleFeedRow(item) {
     }
     return li;
   }
-  li.append(headlineNode(item.headline));
-  const source = item.headline.source || "Anime News Network";
+  const headline = headlineNode(item.headline);
+  if (item.headline.attribution && item.headline.attribution.language) {
+    headline.lang = item.headline.attribution.language;
+  }
+  li.append(headline);
   const when = item.headline.published_at ? formatOsloTime(item.headline.published_at) : "";
-  li.append(el("div", "row-meta", when ? `${source} · ${when}` : source));
+  const meta = el("div", "row-meta");
+  meta.append(animeNewsAttribution(item.headline));
+  if (when) {
+    meta.append(document.createTextNode(` · ${when}`));
+  }
+  li.append(meta);
   return li;
 }
 

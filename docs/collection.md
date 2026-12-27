@@ -27,11 +27,11 @@ Collection stores the headlines Yahoo currently lists. It does not backfill olde
 
 ## Anime news
 
-Anime headlines come from the public Anime News Network RSS feed. No API key is required. Each stored item keeps the headline, link, source, and time. The same link is stored once.
+Anime headlines come from Anime News Network, Yomimono, Anime Newswire, and Cosmonauta Geek. No API key is required. Each stored item keeps the original headline, link, source, and time. See [anime news sources](anime-news-sources.md) for publisher terms, deduplication, and summarization permissions.
 
-The RSS feed does not include images. When an item is new or still has no image, the worker reads that article page and stores the published `og:image` URL when ANN provides one. A missing or unsafe image is left empty.
+The ANN RSS feed does not include images. When an ANN item is new or still has no image, the worker reads that article page and stores the published `og:image` URL when ANN provides one. A missing or unsafe image is left empty.
 
-Collection stores the items the feed currently lists. It does not backfill older news. If the feed cannot be fetched, the worker stores nothing for that run.
+Collection stores the items the feeds currently list. It does not backfill older news. If one feed fails, the worker continues collecting the other feeds.
 
 Ticker Yahoo headlines stay in `news_items`. Anime headlines stay in `anime_news_items`. MelodicVoice stories stay in `melodic_voice_stories` and are written by admin, not collected. The public title page reads anime headlines from `GET /api/v1/anime-news`. Yahoo ticker headlines stay on `GET /api/v1/news`. Published MelodicVoice stories are read from `GET /api/v1/melodicvoice`.
 

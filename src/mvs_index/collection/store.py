@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mvs_index.collection.anime_news_dedup import NewsDeduplicator, canonical_news_url
 from mvs_index.collection.ports import AnimeNewsHeadline, DailyBar, NewsHeadline, PublishedFxRate
 from mvs_index.db.models import (
     AnimeNewsItem,
@@ -94,28 +96,50 @@ async def stored_anime_news_images(session: AsyncSession) -> dict[str, str]:
     return {url: image_url for url, image_url in rows if image_url}
 
 
-async def upsert_anime_news_item(session: AsyncSession, item: AnimeNewsHeadline) -> bool:
-    """Insert one anime headline. The same link is stored once. A later image can fill in."""
-    statement = (
-        insert(AnimeNewsItem)
-        .values(
-            url=item.url,
-            headline=item.headline,
-            source=item.source,
-            published_at=item.published_at,
-            image_url=item.image_url,
+ANIME_NEWS_LOCK = 68421017
+
+
+async def store_unique_anime_news(session: AsyncSession, items: Sequence[AnimeNewsHeadline]) -> int:
+    """Store new articles, preserving the first publisher's original headline and link."""
+    if not items:
+        return 0
+    await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": ANIME_NEWS_LOCK})
+    rows = (await session.execute(select(AnimeNewsItem).order_by(AnimeNewsItem.id))).scalars().all()
+    deduplicator = NewsDeduplicator(rows)
+    by_url: dict[str, AnimeNewsItem] = {}
+    for row in rows:
+        by_url.setdefault(canonical_news_url(row.url), row)
+
+    stored = 0
+    for item in items:
+        key = canonical_news_url(item.url)
+        existing = by_url.get(key)
+        if existing is not None:
+            if item.image_url and not existing.image_url and existing.source == item.source:
+                existing.image_url = item.image_url
+            continue
+        if deduplicator.contains(item):
+            continue
+        statement = (
+            insert(AnimeNewsItem)
+            .values(
+                url=item.url,
+                headline=item.headline,
+                source=item.source,
+                published_at=item.published_at,
+                image_url=item.image_url,
+            )
+            .on_conflict_do_nothing(constraint="anime_news_items_url_key")
+            .returning(AnimeNewsItem.id)
         )
-        .on_conflict_do_nothing(constraint="anime_news_items_url_key")
-        .returning(AnimeNewsItem.id)
-    )
-    result = await session.execute(statement)
-    inserted = result.scalar_one_or_none() is not None
-    if inserted or not item.image_url:
-        return inserted
-    existing = await session.scalar(select(AnimeNewsItem).where(AnimeNewsItem.url == item.url))
-    if existing is not None and not existing.image_url:
-        existing.image_url = item.image_url
-    return False
+        inserted = (await session.execute(statement)).scalar_one_or_none()
+        deduplicator.add(item)
+        if inserted is not None:
+            stored += 1
+            row = await session.get(AnimeNewsItem, inserted)
+            if row is not None:
+                by_url[key] = row
+    return stored
 
 
 async def last_price_date(session: AsyncSession, ticker_id: int) -> date | None:

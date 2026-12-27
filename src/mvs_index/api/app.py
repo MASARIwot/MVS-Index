@@ -48,6 +48,7 @@ from mvs_index.api.melodicvoice import register_melodicvoice_routes
 from mvs_index.api.popularity import register_popularity_routes
 from mvs_index.api.sources import register_source_routes
 from mvs_index.api.titles import register_title_routes
+from mvs_index.collection.anime_news_sources import ANIME_NEWS_SOURCES
 from mvs_index.collection.posters import fallback_poster
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
 from mvs_index.db.models import AdminAuditLog, ServiceStatus, Ticker
@@ -237,6 +238,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "as_of": datetime.now(UTC).isoformat(),
             "items": await latest_anime_news_payloads(session),
+            "sources": [
+                {
+                    **source.attribution(),
+                    "terms_url": source.terms_url,
+                    "summary_permission": source.summary_permission.value,
+                    "summary_conditions": source.summary_conditions,
+                }
+                for source in ANIME_NEWS_SOURCES
+            ],
         }
 
     @app.get("/api/v1/mentions")
