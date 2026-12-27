@@ -796,12 +796,10 @@ h3 {
 
 .title-news,
 .title-trends,
-.title-forecast,
 .home-news {
   padding: 0.75rem 0.9rem 0.8rem;
 }
-.title-trends .stack > li,
-.title-forecast .stack > li {
+.title-trends .stack > li {
   padding: 0.28rem 0;
 }
 .title-news,
@@ -938,7 +936,6 @@ h3 {
 .title-board .board-right {
   display: none;
 }
-.title-forecast .muted,
 .title-trends .muted,
 .title-posters .muted {
   margin-bottom: 0.55rem;
@@ -1303,9 +1300,6 @@ a.release-card:focus-visible .release-title {
   }
   .title-board .title-trends {
     order: 2;
-  }
-  .title-board .title-forecast {
-    order: 3;
   }
   .news-layout {
     display: flex;

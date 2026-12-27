@@ -94,10 +94,11 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "decodeHtml" in script
     assert 'headline.lang = "en"' in script
     assert "Останні заголовки вже показані в банері." in script
-    assert "Прогноз трендів" in script
+    interest = (PUBLIC / "interest-changes.js").read_text()
+    assert "Зміни інтересу до аніме" in interest
+    assert "Прогноз трендів" not in script
+    assert "прогноз" not in interest.lower()
     assert "не сигнал купувати" in script
-    assert "прогноз аніме-тренду скласти не можна" in script
-    assert "titleHistoryCanPredict" in script
     assert "rangeCrossesYears" in script
     assert "year: includeYear" in script
     assert "sentiment_score" in script
