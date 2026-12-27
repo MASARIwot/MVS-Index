@@ -590,3 +590,51 @@ async def test_anilist_episodes_and_calendar_take_priority(h, settings):
     ]
     assert len(premieres) == 1
     assert "source_url" not in premieres[0]
+
+
+async def test_ukrainian_fallback_and_rejected_tvmaze_data(h, settings):
+    title_id = await h.add(100)
+    await h.runner(enabled=set()).run()
+    payload, _, _ = await read_title(settings, h, title_id, enabled=False)
+    assert payload["name_uk"] == "Українська назва"
+    assert payload["supplemental"]["provenance"]["name_uk"]["source"] == "wikidata"
+    poster = payload["poster_url"]
+    assert poster.startswith("/posters/tvmaze-")
+
+    original = h.handle
+
+    def multi_season(request):
+        response = original(request)
+        if request.url.host == "api.tvmaze.com" and response.status_code == 200:
+            body = response.json()
+            body["_embedded"]["seasons"].append({"number": 2})
+            return httpx.Response(200, json=body)
+        return response
+
+    h.handle = multi_season
+    h.clock.value += timedelta(days=3)
+    h.failures["api.tvmaze.com"] = (500, {})
+    outcomes = await h.runner(enabled=set()).run()
+    assert outcomes["tvmaze"] == "failed"
+    assert any(row.source == "tvmaze" for row in await h.rows(TitleSourceRecord))
+
+    h.failures.clear()
+    h.clock.value += timedelta(hours=2)
+    outcomes = await h.runner(enabled=set()).run()
+    assert outcomes["tvmaze"].startswith("collected:")
+    assert not any(row.source == "tvmaze" for row in await h.rows(TitleSourceRecord))
+    assert not any(row.source == "tvmaze" for row in await h.rows(SourceEpisode))
+    assert not await h.rows(SourcePoster)
+    assert not (h.root / poster.rsplit("/", 1)[1]).exists()
+
+    async with h.factory() as session:
+        title = await session.get(Title, title_id)
+        assert title.name_uk == "Same name"
+        assert title.poster_path is None
+        title.name_uk = "Назва адміністратора"
+        await session.commit()
+
+    payload, _, _ = await read_title(settings, h, title_id, enabled=False)
+    assert payload["name_uk"] == "Назва адміністратора"
+    assert payload["supplemental"]["provenance"]["name_uk"]["source"] == "local"
+    assert payload["poster_url"] is None

@@ -238,7 +238,9 @@ class TVmazeProvider(SourceProvider):
                 and external_tvdb == title.identifier("tvdb")
             )
             if len(seasons) > 1 and not whole_series:
-                result[title.id] = SourceResult(episodes=[], episode_mapping=show_id)
+                result[title.id] = SourceResult(
+                    episodes=[], episode_mapping=show_id, clear_previous=True
+                )
                 continue
 
             url = source_url("tvmaze", show_id) or ""

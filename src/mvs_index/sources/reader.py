@@ -181,9 +181,19 @@ class SupplementalReader:
 
         for field, stored_name in (("name_en", title.name_en), ("name_uk", title.name_uk)):
             fallback_field = "title" if field == "name_en" else "title_uk"
-            if stored_name and stored_name.strip():
-                # AniList collectors copy the English name into name_uk.
-                # A distinct Ukrainian name was entered locally.
+            # AniList collectors copy the English name into name_uk.
+            # A distinct Ukrainian name was entered locally.
+            copied_english = (
+                field == "name_uk"
+                and anilist is not None
+                and (stored_name or "").strip() == (title.name_en or "").strip()
+            )
+            ukrainian = first("title_uk") if copied_english else None
+            if ukrainian is not None and ukrainian[0] != stored_name:
+                value, record = ukrainian
+                payload[field] = value
+                provenance[field] = attribution(record.source, record.url, record.collected_at)
+            elif stored_name and stored_name.strip():
                 translated = (
                     field == "name_uk" and stored_name.strip() != (title.name_en or "").strip()
                 )

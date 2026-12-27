@@ -24,6 +24,8 @@ class SourceResult:
     episodes: list[Episode] | None = None
     episode_mapping: str | None = None
     poster: PosterData | None = None
+    # The provider successfully responded that this title can no longer use its data.
+    clear_previous: bool = False
 
 
 @dataclass

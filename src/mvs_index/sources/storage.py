@@ -83,6 +83,8 @@ class SourceStorage:
             if title is None or title.kind != "anime" or title.external_id != tracked.anchor:
                 continue
             result = results.get(tracked.id, SourceResult())
+            if result.clear_previous:
+                obsolete.extend(await self._clear_provider_data(session, provider.name, title))
             if provider.stores_mappings and result.mappings is not None:
                 await session.execute(
                     delete(TitleExternalId).where(
@@ -188,6 +190,31 @@ class SourceStorage:
             )
         await session.flush()
         return obsolete
+
+    async def _clear_provider_data(
+        self, session: AsyncSession, source: str, title: Title
+    ) -> list[str]:
+        for model in (TitleSourceRecord, SourcePopularity):
+            await session.execute(
+                delete(model).where(model.title_id == title.id, model.source == source)
+            )
+        poster = await session.get(SourcePoster, title.id)
+        if poster is None or poster.source != source:
+            return []
+        path = poster.path
+        if title.poster_path == path:
+            anilist = canonical_anilist(title.external_id)
+            title.poster_path = self._posters.existing_public_path(anilist) if anilist else None
+        await session.delete(poster)
+        await session.flush()
+        # Allow TMDB to fill the missing poster on a later cycle.
+        await session.execute(
+            delete(SourceCollection).where(
+                SourceCollection.title_id == title.id,
+                SourceCollection.collector == "tmdb",
+            )
+        )
+        return [path]
 
     async def schedule(
         self,
