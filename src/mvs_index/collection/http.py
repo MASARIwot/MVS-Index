@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from mvs_index.collection.errors import ProviderError, sanitize_text
+from mvs_index.collection.errors import HttpRateLimitError, ProviderError, sanitize_text
 from mvs_index.collection.posters import MAX_POSTER_BYTES, safe_anilist_cover_url
 
 DEFAULT_TIMEOUT_SECONDS = 20.0
@@ -25,6 +25,18 @@ class _HttpxLogFilter(logging.Filter):
 logging.getLogger("httpx").addFilter(_HttpxLogFilter())
 
 
+def _request_error(url: str, exc: httpx.HTTPError) -> ProviderError:
+    message = f"request failed for {url}"
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        if status == 429:
+            return HttpRateLimitError(message, exc.response.headers.get("Retry-After"))
+        error = ProviderError(message)
+        error.status_code = status
+        return error
+    return ProviderError(message)
+
+
 class HttpxTextFetcher:
     """Small HTTP client for dated CSV and JSON sources."""
 
@@ -41,7 +53,7 @@ class HttpxTextFetcher:
                 response = await client.get(url)
                 response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise ProviderError(f"request failed for {url}") from exc
+            raise _request_error(url, exc) from exc
         return response.text
 
     async def get_bytes(self, url: str) -> bytes:
@@ -56,7 +68,7 @@ class HttpxTextFetcher:
                 response = await client.get(url)
                 response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise ProviderError(f"request failed for {url}") from exc
+            raise _request_error(url, exc) from exc
         final_host = (urlparse(str(response.url)).hostname or "").lower()
         if final_host != "anilist.co" and not final_host.endswith(".anilist.co"):
             raise ProviderError("poster download left AniList")
@@ -78,5 +90,5 @@ class HttpxTextFetcher:
                 response = await client.post(url, json=payload)
                 response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise ProviderError(f"request failed for {url}") from exc
+            raise _request_error(url, exc) from exc
         return response.text

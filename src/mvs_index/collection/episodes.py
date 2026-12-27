@@ -14,6 +14,7 @@ from mvs_index.calendar.episodes import (
     PublishedEpisode,
     as_utc,
 )
+from mvs_index.collection.anilist_rate_limit import AniListCooldown
 from mvs_index.collection.clock import Clock
 from mvs_index.collection.errors import ProviderError
 from mvs_index.collection.posters import PosterCollector
@@ -43,16 +44,20 @@ class EpisodeCollector:
         interval_seconds: int = DEFAULT_INTERVAL_SECONDS,
         *,
         posters: PosterCollector | None = None,
+        cooldown: AniListCooldown | None = None,
     ) -> None:
         self._provider = provider
         self._clock = clock
         self._store = store or EpisodeStore()
         self._interval_seconds = interval_seconds
         self._posters = posters
+        self._cooldown = cooldown
 
     async def collect(self, session: AsyncSession) -> str:
         now = self._clock.now()
         if await self._waiting(session, now):
+            return "episode_airings:skipped"
+        if self._cooldown is not None and await self._cooldown.active():
             return "episode_airings:skipped"
         try:
             episodes = await self._provider.upcoming(now)

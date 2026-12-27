@@ -30,6 +30,20 @@ class ProviderError(RuntimeError):
 
     logged: bool = False
     safe_description: str | None = None
+    status_code: int | None = None
+
+
+class HttpRateLimitError(ProviderError):
+    """A provider responded with HTTP 429."""
+
+    def __init__(self, message: str, retry_after: str | None) -> None:
+        super().__init__(message)
+        self.status_code = 429
+        self.retry_after = retry_after
+
+
+class AniListCooldownError(ProviderError):
+    """AniList requests are paused because of a rate limit."""
 
 
 def sanitize_text(text: str, secrets: Iterable[str] = ()) -> str:
