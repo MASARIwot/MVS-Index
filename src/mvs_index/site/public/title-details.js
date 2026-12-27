@@ -76,6 +76,7 @@
     document,
     titlePath,
     studioPath = (id) => `/studios/${id}`,
+    split = false,
   ) {
     if (!details || typeof details !== "object") {
       return null;
@@ -132,7 +133,26 @@
       return node;
     }
 
+    const usedSources = new Map();
+    function recordSource(field) {
+      const info = provenance[field];
+      if (!info || !info.source) {
+        return;
+      }
+      const key = JSON.stringify([info.source, info.url || ""]);
+      if (!usedSources.has(key)) {
+        usedSources.set(key, field);
+      }
+    }
+
     function appendCredit(parent, field) {
+      if (split) {
+        recordSource(field);
+        const info = provenance[field];
+        if (!info || info.source === "anilist") {
+          return;
+        }
+      }
       const node = credit(field);
       if (node) {
         parent.append(node);
@@ -148,22 +168,27 @@
     }
 
     const genres = list(details.genres).map(text).filter(Boolean);
+    const genreNodes = [];
     if (genres.length) {
       const genreList = element("ul", "title-details-genres");
       genreList.setAttribute("aria-label", "Жанри");
       for (const genre of genres) {
         genreList.append(element("li", "", GENRES.get(genre) || genre));
       }
+      const start = section.children.length;
       section.append(genreList);
       appendCredit(section, "genres");
+      genreNodes.push(...Array.from(section.children).slice(start));
     }
 
     const facts = element("dl", "title-details-facts");
+    const dates = element("dl", "title-details-facts title-details-dates");
     function addFact(label, content, field = "") {
       if (content === null || content === undefined || content === "") {
         return;
       }
       const row = element("div", "title-details-fact");
+      row.dataset.field = field;
       const value = element("dd", "");
       if (typeof content === "object") {
         value.append(content);
@@ -172,7 +197,11 @@
       }
       appendCredit(value, field);
       row.append(element("dt", "", label), value);
-      facts.append(row);
+      if (split && (field === "start_date" || field === "end_date")) {
+        dates.append(row);
+      } else {
+        facts.append(row);
+      }
     }
 
     if (
@@ -258,6 +287,19 @@
     const season = SEASONS.get(details.season) || "";
     const year = positiveId(details.season_year) ? String(details.season_year) : "";
     addFact("Сезон", [season, year].filter(Boolean).join(" "), season ? "season" : "season_year");
+    if (split && season && year) {
+      const seasonSource = provenance.season;
+      const yearSource = provenance.season_year;
+      if (
+        yearSource &&
+        (!seasonSource ||
+          seasonSource.source !== yearSource.source ||
+          seasonSource.url !== yearSource.url)
+      ) {
+        const seasonRow = facts.children[facts.children.length - 1];
+        appendCredit(seasonRow.children[1], "season_year");
+      }
+    }
     addFact("Статус", STATUSES.get(details.status), "status");
     if (positiveId(details.episodes)) {
       addFact("Кількість епізодів", details.episodes, "episodes");
@@ -268,7 +310,15 @@
       section.append(facts);
     }
 
-    if (otherStudios.length) {
+    if (otherStudios.length && split) {
+      const others = element("details", "title-details-others title-details-disclosure");
+      others.append(
+        element("summary", "", `Інші виробничі компанії (${otherStudios.length})`),
+      );
+      appendCredit(others, "other_studios");
+      others.append(studioList(otherStudios, "title-details-list title-details-companies"));
+      section.append(others);
+    } else if (otherStudios.length) {
       const others = element("div", "title-details-others");
       others.append(element("h3", "", "Інші виробничі компанії"));
       appendCredit(others, "other_studios");
@@ -323,13 +373,72 @@
     }
     if (relations.children.length) {
       section.append(relations);
+      if (split) {
+        recordSource("relations");
+      }
     }
 
     if (!section.children.length) {
       return null;
     }
+    if (split) {
+      const summary = element("div", "title-summary-details");
+      const overview = element("section", "card title-page-details");
+      const order = [
+        "format", "season", "season_year", "status", "studios",
+        "episodes", "average_score", "alternative_score",
+      ];
+      const sorted = [...facts.children].sort(
+        (left, right) => order.indexOf(left.dataset.field) - order.indexOf(right.dataset.field),
+      );
+      facts.textContent = "";
+      facts.append(...sorted);
+
+      summary.append(...genreNodes);
+      if (facts.children.length) {
+        summary.append(facts);
+      }
+
+      const moved = new Set(summary.children);
+      const remaining = Array.from(section.children).filter((child) => !moved.has(child));
+      const companies = remaining.find((child) =>
+        child.className.split(" ").includes("title-details-others"),
+      );
+      overview.append(
+        ...remaining.filter((child) => child !== relations && child !== companies),
+      );
+      if (dates.children.length) {
+        overview.append(dates);
+      }
+      if (relations.children.length) {
+        overview.append(relations);
+      }
+      if (companies) {
+        overview.append(companies);
+      }
+      if (overview.children.length) {
+        overview.prepend(element("h2", "", "Про тайтл"));
+      }
+      const sources = [...usedSources.values()].map((field) => {
+        const info = provenance[field];
+        return {
+          source: info.source,
+          name: text(info.name) || text(info.source),
+          url: info.url,
+        };
+      });
+      return {
+        summary: summary.children.length ? summary : null,
+        overview: overview.children.length ? overview : null,
+        sources,
+      };
+    }
     section.prepend(element("h2", "", "Про тайтл"));
     return section;
+  }
+
+  function renderTitleDetailParts(details, document, titlePath, studioPath) {
+    return renderTitleDetails(details, document, titlePath, studioPath, true);
   }
 
   const ROLES = new Map([
@@ -376,7 +485,7 @@
     return GENRES.get(genre) || genre;
   }
 
-  const api = { renderTitleDetails, roleLabel, genreLabel };
+  const api = { renderTitleDetails, renderTitleDetailParts, roleLabel, genreLabel };
   root.MvsTitleDetails = api;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;

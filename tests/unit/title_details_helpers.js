@@ -31,7 +31,14 @@ class Element {
   }
 }
 
-const document = { createElement: (tag) => new Element(tag) };
+const document = {
+  createElement: (tag) => new Element(tag),
+  createTextNode: (value) => {
+    const node = new Element("#text");
+    node.textContent = value;
+    return node;
+  },
+};
 const render = (details) =>
   renderTitleDetails(details, document, (id) => `/titles/${id}`);
 
@@ -137,4 +144,34 @@ assert.equal(
   0,
 );
 
+
+const { renderTitleDetailParts } = require("../../src/mvs_index/site/public/title-details.js");
+const split = renderTitleDetailParts(
+  {
+    description: "Description",
+    genres: ["Drama"],
+    format: "TV",
+    episodes: 12,
+    start_date: "2020-01-02",
+    other_studios: [{ anilist_id: 20, name: "KADOKAWA" }],
+    relations: [{ type: "SEQUEL", name: "Next season" }],
+    provenance: {
+      description: { source: "anilist", name: "AniList", url: "https://anilist.co/anime/1" },
+      genres: { source: "wikidata", name: "Wikidata", url: "https://www.wikidata.org/wiki/Q1" },
+      episodes: { source: "wikidata", name: "Wikidata", url: "https://www.wikidata.org/wiki/Q1" },
+    },
+  },
+  document,
+  (id) => `/titles/${id}`,
+);
+assert.ok(split.summary.textContent.includes("Телесеріал"));
+assert.ok(split.summary.textContent.includes("Драма"));
+assert.ok(!split.summary.textContent.includes("Description"));
+for (const expected of ["Description", "02.01.2020", "KADOKAWA", "Next season"]) {
+  assert.ok(split.overview.textContent.includes(expected), expected);
+}
+assert.equal(find(split.overview, (node) => node.tag === "details").length, 1);
+assert.deepEqual(split.sources.map((source) => source.source), ["anilist", "wikidata"]);
+assert.equal(find(split.summary, (node) => node.className === "source-credit").length, 2);
+assert.equal(renderTitleDetailParts(null, document, () => "/"), null);
 console.log("title details helpers ok");

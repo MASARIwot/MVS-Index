@@ -441,6 +441,162 @@
     return sections;
   }
 
+  function collapseSource(section) {
+    const heading = section.querySelector(":scope > h2");
+    const title = heading ? heading.textContent : "";
+    if (heading) {
+      heading.remove();
+    }
+    section.classList.remove("card");
+    section.classList.add("title-source-row");
+
+    const existing = section.querySelector(":scope > details.supplemental-details");
+    if (existing && !section.classList.contains("supplemental-identifiers")) {
+      existing.open = false;
+      existing.querySelector(":scope > summary").textContent = title;
+      return section;
+    }
+
+    const disclosure = element("details", "supplemental-details");
+    disclosure.append(element("summary", "", title));
+    const attribution = section.classList.contains("supplemental-japanese")
+      ? section.querySelector(":scope > .supplemental-attribution")
+      : null;
+    for (const child of [...section.children]) {
+      if (child !== attribution) {
+        disclosure.append(child);
+      }
+    }
+    section.append(disclosure);
+    if (attribution) {
+      section.append(attribution);
+    }
+    return section;
+  }
+
+  function renderTitleGroups(payload) {
+    const groups = { popularity: null, episodes: null, sources: null };
+    const rows = [];
+    for (const section of renderTitle(payload)) {
+      if (section.classList.contains("supplemental-popularity")) {
+        groups.popularity = section;
+        section.classList.remove("card");
+        section.classList.add("title-chart-supplement");
+        const heading = section.querySelector(":scope > h2");
+        if (heading) {
+          heading.replaceWith(element("h3", "", heading.textContent));
+        }
+      } else if (section.classList.contains("supplemental-episodes")) {
+        groups.episodes = section;
+        section.classList.remove("card");
+        section.classList.add("title-feed-supplement");
+        const heading = section.querySelector(":scope > h2");
+        if (heading) {
+          heading.replaceWith(element("h3", "", heading.textContent));
+        }
+      } else {
+        rows.push(collapseSource(section));
+      }
+    }
+
+    const data = payload && payload.supplemental;
+    if (data && !list(data.identifiers).length) {
+      const entries = Object.entries(data.provenance || {}).filter(([field, info]) =>
+        PROVENANCE.has(field) && info,
+      );
+      if (entries.length) {
+        const section = element("section", "supplemental-identifiers title-source-row");
+        const disclosure = element("details", "supplemental-details");
+        disclosure.append(element("summary", "", "Джерело кожного показаного поля"));
+        const facts = element("dl", "title-details-facts");
+        for (const [field, info] of entries) {
+          fact(facts, PROVENANCE.get(field), externalLink(info.url, info.name || info.source));
+        }
+        disclosure.append(facts);
+        section.append(disclosure);
+        rows.push(section);
+      }
+    }
+
+    if (rows.length) {
+      const container = element("section", "card title-page-sources");
+      const disclosure = element("details", "title-sources-disclosure");
+      disclosure.append(
+        element("summary", "", "Додаткова інформація та джерела"),
+        ...rows,
+      );
+      container.append(disclosure);
+      groups.sources = container;
+    }
+    return groups;
+  }
+
+  function japaneseOverview(payload) {
+    const data = (payload && payload.supplemental) || {};
+    const japanese = list(data.japanese).filter(
+      (source) => source && source.status === "matched",
+    );
+    const strings = (values) =>
+      list(values).filter((value) => typeof value === "string" && value.trim());
+    const nativeNames = list(data.sources)
+      .map((source) => source && source.fields && source.fields.title_native)
+      .filter((value) => typeof value === "string" && value.trim());
+    const candidates = [
+      ...nativeNames,
+      ...japanese.flatMap((source) => strings(source.titles)),
+    ];
+    const originalName =
+      candidates.find((value) => /[\u3040-\u30ff\u3400-\u9fff]/.test(value)) ||
+      candidates[0] ||
+      "";
+
+    // Prefer the original-work creator, keeping the complete credit lists in the source card.
+    let selected = null;
+    let creators = [];
+    for (const source of japanese) {
+      const original = strings(source.creators).filter((value) =>
+        /^\[(原作|原作者|作者)\]/.test(value),
+      );
+      if (original.length) {
+        selected = source;
+        creators = original;
+        break;
+      }
+    }
+    if (!selected) {
+      selected = japanese.find((source) => strings(source.creators).length) || null;
+      creators = selected ? strings(selected.creators).slice(0, 3) : [];
+    }
+
+    const lines = [];
+    const sources = [];
+    function addSource(source) {
+      if (!sources.some((item) => item.url === source.url)) {
+        sources.push({
+          source: source.source,
+          name: source.source === "jawikipedia" ? "Японська Вікіпедія" : "Media Arts Database",
+          url: source.url,
+          license: source.license,
+          licenseUrl: source.license_url,
+        });
+      }
+    }
+    if (selected) {
+      lines.push({ label: "Автори та творці", values: creators, lang: "ja" });
+      addSource(selected);
+    }
+    const publisherSource = japanese.find((source) => strings(source.publishers).length);
+    if (publisherSource) {
+      lines.push({
+        label: "Видавці",
+        values: strings(publisherSource.publishers),
+        lang: "ja",
+      });
+      addSource(publisherSource);
+    }
+    return { originalName, lines, sources };
+  }
+
   const FALLBACK_POSTER =
     /^\/posters\/(tmdb|tvmaze)-([1-9][0-9]*)-(tv|movie|show)-([1-9][0-9]*)-([1-9][0-9]*)\.(jpg|jpeg|png|webp)$/;
 
@@ -569,5 +725,11 @@
     observePosters();
   }
 
-  root.MvsSupplemental = { renderTitle, credit, externalLink };
+  root.MvsSupplemental = {
+    renderTitle,
+    renderTitleGroups,
+    japaneseOverview,
+    credit,
+    externalLink,
+  };
 })(typeof globalThis !== "undefined" ? globalThis : this);

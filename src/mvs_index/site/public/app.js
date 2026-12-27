@@ -3207,7 +3207,14 @@ function titlePageApi() {
   return window.MvsTitlePage;
 }
 
-function paintTitleChart(chartCard, payload) {
+function paintTitleChart(chartCard, payload, popularity = chartCard.querySelector(".title-chart-supplement")) {
+  paintTitleChartContent(chartCard, payload);
+  if (popularity) {
+    chartCard.append(popularity);
+  }
+}
+
+function paintTitleChartContent(chartCard, payload) {
   const api = titlePageApi();
   const history = payload.history || [];
   destroyChart();
@@ -3231,7 +3238,11 @@ function paintTitleChart(chartCard, payload) {
   if (!points.length) {
     return;
   }
-  chartCard.append(el("p", "muted", api.titleSnapshotCaption(metric)));
+  const notes = el("details", "title-details-disclosure title-chart-notes");
+  notes.append(
+    el("summary", "", "Про збережені дані"),
+    el("p", "muted", api.titleSnapshotCaption(metric)),
+  );
   if (points.length === 1) {
     const only = points[0];
     chartCard.append(
@@ -3240,12 +3251,13 @@ function paintTitleChart(chartCard, payload) {
         "title-metric",
         `${formatUkrainianDay(only.snapshot_date, { withYear: true })} · ${api.metricLabel(metric)} · ${formatTitleCount(only.value)}`,
       ),
+      notes,
     );
     return;
   }
   const scaleNote = api.titleScaleNote(metric);
   if (scaleNote) {
-    chartCard.append(el("p", "muted title-scale-note", scaleNote));
+    notes.append(el("p", "muted title-scale-note", scaleNote));
   }
   const host = el("div", "chart title-history-chart");
   chartCard.append(host);
@@ -3267,12 +3279,13 @@ function paintTitleChart(chartCard, payload) {
   } else {
     window.requestAnimationFrame(drawLine);
   }
-  chartCard.append(
+  notes.append(
     el("p", "muted", "Лінія показує лише збережені дні. Пропущені дні не домальовуються."),
   );
+  chartCard.append(notes);
 }
 
-function titleFeedRow(item) {
+function titleFeedRow(item, grouped = false) {
   const api = titlePageApi();
   const li = el("li", `title-feed-item title-feed-${item.kind}`);
   if (item.kind === "change") {
@@ -3280,7 +3293,7 @@ function titleFeedRow(item) {
       el(
         "div",
         "",
-        `${formatUkrainianDay(item.date, { withYear: true })} · ${api.metricLabel(item.metric)} · ${formatTitleCount(item.from)} → ${formatTitleCount(item.to)}`,
+        `${grouped ? "" : `${formatUkrainianDay(item.date, { withYear: true })} · `}${api.metricLabel(item.metric)} · ${formatTitleCount(item.from)} → ${formatTitleCount(item.to)}`,
       ),
     );
     return li;
@@ -3290,7 +3303,7 @@ function titleFeedRow(item) {
       el(
         "div",
         "",
-        `${formatUkrainianDay(item.date, { withYear: true })} · ${api.metricLabel(item.metric)} · поява знімка · ${formatTitleCount(item.value)}`,
+        `${grouped ? "" : `${formatUkrainianDay(item.date, { withYear: true })} · `}${api.metricLabel(item.metric)} · поява знімка · ${formatTitleCount(item.value)}`,
       ),
     );
     return li;
@@ -3327,23 +3340,84 @@ function titleFeedRow(item) {
   return li;
 }
 
-function renderTitleFeed(payload) {
+function renderTitleFeed(payload, episodes = null) {
   const api = titlePageApi();
   const feedCard = card("Події");
   feedCard.classList.add("title-page-feed");
   const items = api ? api.titleFeedItems(payload) : [];
-  if (!items.length) {
+  if (!items.length && !episodes) {
     const emptyCopy = api
       ? api.titleEmptyFeedCopy()
       : "Збережених подій для цього тайтла ще немає.";
     feedCard.append(el("p", "empty-line", emptyCopy));
     return feedCard;
   }
-  const list = el("ul", "stack title-feed");
-  for (const item of items) {
-    list.append(titleFeedRow(item));
+
+  function feedList(entries, grouped = false) {
+    const list = el("ul", "stack title-feed");
+    for (const item of entries) {
+      list.append(titleFeedRow(item, grouped));
+    }
+    return list;
   }
-  feedCard.append(list);
+
+  function addSection(title, entries, limit) {
+    if (!entries.length) {
+      return;
+    }
+    const section = el("section", "title-feed-section");
+    section.append(el("h3", "", title), feedList(entries.slice(0, limit)));
+    if (entries.length > limit) {
+      const more = el("details", "title-details-disclosure");
+      more.append(
+        el("summary", "", `Показати ще (${entries.length - limit})`),
+        feedList(entries.slice(limit)),
+      );
+      section.append(more);
+    }
+    feedCard.append(section);
+  }
+
+  addSection("Новини", items.filter((item) => item.kind === "headline"), 3);
+  addSection("Календар", items.filter((item) => item.kind === "calendar"), 3);
+  if (episodes) {
+    feedCard.append(episodes);
+  }
+
+  const days = new Map();
+  for (const item of items) {
+    if (item.kind === "change" || item.kind === "appearance") {
+      if (!days.has(item.date)) {
+        days.set(item.date, []);
+      }
+      days.get(item.date).push(item);
+    }
+  }
+  if (days.size) {
+    const section = el("section", "title-feed-section");
+    section.append(el("h3", "", "Зміни показників"));
+    const groups = [...days].map(([day, entries]) => {
+      const group = el("div", "title-feed-day");
+      group.append(
+        el("div", "title-feed-date", formatUkrainianDay(day, { withYear: true })),
+        feedList(entries, true),
+      );
+      return group;
+    });
+    const preview = 2;
+    section.append(...groups.slice(0, preview));
+    if (groups.length > preview) {
+      const remaining = groups.slice(preview);
+      const count = remaining.reduce(
+        (total, group) => total + group.querySelectorAll(".title-feed-item").length,
+        0,
+      );
+      const more = el("details", "title-details-disclosure");
+      more.append(el("summary", "", `Показати ще (${count})`), ...remaining);
+      section.append(more);
+    }
+    feedCard.append(section);
+  }
   return feedCard;
 }
 
@@ -3367,7 +3441,9 @@ async function renderTitlePage(view, titleId) {
   const hero = card();
   hero.classList.add("title-page-hero");
   hero.append(link(sitePath("/"), "на тайтли", "back-link"));
-  hero.append(el("h1", "", name));
+  const heading = el("div", "title-hero-heading");
+  const title = el("h1", "", name);
+  heading.append(title);
   if (window.MvsSupplemental && payload.supplemental) {
     const provenance = payload.supplemental.provenance || {};
     const displayedField =
@@ -3375,16 +3451,24 @@ async function renderTitlePage(view, titleId) {
     for (const field of new Set([displayedField, "name_en"])) {
       const info = provenance[field];
       if (info && info.source !== "anilist" && info.source !== "local") {
-        hero.append(window.MvsSupplemental.credit(info));
+        heading.append(window.MvsSupplemental.credit(info));
       }
     }
   }
   if (payload.name_en && payload.name_uk && payload.name_en !== payload.name_uk) {
     const english = el("p", "muted", payload.name_en);
     english.lang = "en";
-    hero.append(english);
+    heading.append(english);
   } else {
-    hero.querySelector("h1").lang = "en";
+    title.lang = "en";
+  }
+
+  const supplemental = window.MvsSupplemental;
+  const japanese = supplemental ? supplemental.japaneseOverview(payload) : null;
+  if (japanese && japanese.originalName && japanese.originalName !== name) {
+    const original = el("p", "muted title-original-name", japanese.originalName);
+    original.lang = "ja";
+    heading.append(original);
   }
 
   const poster = el("div", "title-page-poster");
@@ -3399,39 +3483,57 @@ async function renderTitlePage(view, titleId) {
   } else {
     poster.append(posterPlaceholder(name));
   }
-  hero.append(poster);
-  hero.append(
+
+  const parts = window.MvsTitleDetails
+    ? window.MvsTitleDetails.renderTitleDetailParts(
+        payload.details,
+        document,
+        titlePath,
+        (studioId) => sitePath(`/studios/${studioId}`),
+      )
+    : null;
+  const summary = el("div", "title-hero-summary");
+  if (parts && parts.summary) {
+    summary.append(parts.summary);
+  }
+  const metrics = el("div", "title-hero-metrics");
+  const values = el("div", "title-hero-metric-values");
+  const hasValue = (value) => value !== null && value !== undefined && value !== "";
+  values.append(
     titleMetricLine(
       "Популярність",
       payload.popularity,
-      payload.snapshot_date,
+      null,
       "Збереженої популярності ще немає.",
     ),
+    titleMetricLine("У тренді", payload.trending, null, "Збереженого тренду ще немає."),
   );
-  hero.append(
-    titleMetricLine("У тренді", payload.trending, payload.snapshot_date, "Збереженого тренду ще немає."),
-  );
-  layout.left.append(hero);
-
-  if (window.MvsTitleDetails) {
-    const detailsCard = window.MvsTitleDetails.renderTitleDetails(
-      payload.details,
-      document,
-      titlePath,
-      (studioId) => sitePath(`/studios/${studioId}`),
+  metrics.append(values);
+  if (
+    payload.snapshot_date &&
+    (hasValue(payload.popularity) || hasValue(payload.trending))
+  ) {
+    metrics.append(
+      el("div", "muted title-hero-date", formatUkrainianDay(payload.snapshot_date, { withYear: true })),
     );
-    if (detailsCard) {
-      layout.center.append(detailsCard);
-    }
   }
-  if (window.MvsSupplemental) {
-    layout.center.append(...window.MvsSupplemental.renderTitle(payload));
+  summary.append(metrics);
+  hero.append(poster, heading, summary);
+  layout.center.append(hero);
+
+  const overview = renderTitleOverview(parts, japanese);
+  if (overview) {
+    layout.center.append(overview);
   }
+
+  const groups = supplemental
+    ? supplemental.renderTitleGroups(payload)
+    : { popularity: null, episodes: null, sources: null };
 
   const chartCard = card("Збережена історія");
   chartCard.classList.add("title-page-chart");
   layout.center.append(chartCard);
-  layout.center.append(renderTitleFeed(payload));
+  layout.center.append(renderTitleFeed(payload, groups.episodes));
 
   const api = titlePageApi();
   if (api && api.titleShowsCompany(payload)) {
@@ -3445,9 +3547,77 @@ async function renderTitlePage(view, titleId) {
     companyCard.append(list);
     layout.center.append(companyCard);
   }
+  if (groups.sources) {
+    layout.center.append(groups.sources);
+  }
 
   view.append(layout.wrap);
-  paintTitleChart(chartCard, payload);
+  paintTitleChart(chartCard, payload, groups.popularity);
+}
+
+function renderTitleOverview(parts, japanese) {
+  let overview = parts && parts.overview;
+  const japaneseLines = japanese ? japanese.lines : [];
+  const sources = [...((parts && parts.sources) || []), ...((japanese && japanese.sources) || [])];
+  if (!overview && !japaneseLines.length && !sources.length) {
+    return null;
+  }
+  if (!overview) {
+    overview = card("Про тайтл");
+    overview.classList.add("title-page-details");
+  }
+  if (japaneseLines.length) {
+    const creators = el("dl", "title-overview-creators");
+    for (const line of japaneseLines) {
+      const row = el("div");
+      const value = el("dd", "", line.values.join("、"));
+      value.lang = line.lang;
+      row.append(el("dt", "", line.label), value);
+      creators.append(row);
+    }
+    const description = overview.querySelector(":scope > .title-details-description");
+    if (description) {
+      const next = description.nextElementSibling;
+      const anchor = next && next.classList.contains("source-credit") ? next : description;
+      anchor.after(creators);
+    } else {
+      overview.querySelector("h2").after(creators);
+    }
+  }
+  if (sources.length) {
+    const footer = el("p", "source-credit title-overview-sources");
+    footer.append(document.createTextNode(sources.length === 1 ? "Джерело: " : "Джерела: "));
+    sources.forEach((source, index) => {
+      if (index) {
+        footer.append(document.createTextNode(", "));
+      }
+      let node = el("span", "", source.name);
+      try {
+        const url = new URL(source.url);
+        if (url.protocol === "https:") {
+          node = el("a", "", source.name);
+          node.href = url.href;
+          node.target = "_blank";
+          node.rel = "noopener noreferrer";
+        }
+      } catch (_error) {
+        // Keep the source name when its link is unavailable.
+      }
+      footer.append(node);
+      if (source.license && source.licenseUrl) {
+        footer.append(
+          document.createTextNode(" ("),
+          window.MvsSupplemental.externalLink(
+            source.licenseUrl,
+            source.source === "madb" ? "Умови використання" : source.license,
+          ),
+          document.createTextNode(")"),
+        );
+      }
+    });
+    overview.append(footer);
+  }
+  return overview;
 }
 
 async function renderStudioPage(view, studioId) {
