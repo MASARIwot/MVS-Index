@@ -1514,31 +1514,6 @@ function titleTrendItems(trends, limit = TREND_PREVIEW) {
   }));
 }
 
-function titleHistoryCanPredict(trends) {
-  return (trends.items || []).some(
-    (item) =>
-      item.subject_kind === "title" &&
-      item.history_status !== "short" &&
-      item.mention_change !== null &&
-      item.mention_change !== undefined &&
-      item.mention_change !== "",
-  );
-}
-
-function predictedTitleTrends(trends) {
-  return (trends.items || [])
-    .filter(
-      (item) =>
-        item.subject_kind === "title" &&
-        item.title &&
-        item.history_status !== "short" &&
-        item.mention_change !== null &&
-        item.mention_change !== undefined &&
-        item.mention_change !== "",
-    )
-    .slice(0, TREND_PREVIEW);
-}
-
 function titleTrendMeta(item) {
   const parts = [];
   if (item.history_status === "short") {
@@ -1930,36 +1905,22 @@ async function renderToday(view) {
   trendsCard.append(link(sitePath("/ranking"), "Рейтинг"));
   layout.center.append(trendsCard);
 
-  const forecastCard = card("Прогноз трендів");
-  forecastCard.classList.add("title-forecast");
-  forecastCard.append(el("p", "muted", "Демо, це не сигнал купувати."));
-  if (!titleHistoryCanPredict(trends)) {
-    forecastCard.append(
-      el(
-        "p",
-        "empty-line",
-        "Історія згадок тайтлів ще коротка: є лише один знімок AniList. З цієї історії прогноз аніме-тренду скласти не можна.",
-      ),
-    );
-  } else {
-    const list = el("ul", "stack");
-    for (const item of predictedTitleTrends(trends)) {
-      const li = el("li");
-      li.append(el("div", "", item.title));
-      li.append(
-        el(
-          "div",
-          "row-meta",
-          `${mentionLabel(item.source)} · згадки ${formatChange(item.mention_change)} · ${formatSessionDate(item.as_of_date)}`,
-        ),
-      );
-      list.append(li);
-    }
-    forecastCard.append(list);
-  }
-  layout.center.append(forecastCard);
-
   view.append(layout.wrap);
+  if (interestChanges) interestChanges.destroy();
+  interestChanges = new window.MvsInterest.InterestChangesView({
+    history: mentionHistory,
+    titlePath,
+    reload: async () => {
+      cache.delete("/api/v1/mentions/history");
+      const history = await readJson("/api/v1/mentions/history");
+      if (history && Array.isArray(history.items) && chartHost.isConnected) {
+        mentionHistory = history;
+        paintHomeChart();
+      }
+      return history;
+    },
+  });
+  view.append(interestChanges.root);
 }
 
 function renderIndexSummary(indexPayload, indexHistory) {
@@ -3731,6 +3692,7 @@ const popularityPage = !BASE && window.MvsPopularity
   : null;
 
 let renderSequence = 0;
+let interestChanges = null;
 
 async function render() {
   renderSequence += 1;
@@ -3741,6 +3703,10 @@ async function render() {
   }
   if (popularityPage) {
     popularityPage.stop();
+  }
+  if (interestChanges) {
+    interestChanges.destroy();
+    interestChanges = null;
   }
   state.routeName = route.name;
   markNav(route.nav);
