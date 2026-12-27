@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import re
+import time
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -11,6 +14,10 @@ PUBLIC_PREFIX = "/posters/"
 MAX_POSTER_BYTES = 2_000_000
 _EXTERNAL_ID = re.compile(r"^[1-9][0-9]*$")
 _FILENAME = re.compile(r"^[1-9][0-9]*\.(jpg|jpeg|png|webp)$")
+_FALLBACK = re.compile(
+    r"^(tmdb|tvmaze)-([1-9][0-9]*)-(tv|movie|show)-([1-9][0-9]*)-([1-9][0-9]*)"
+    r"\.(jpg|jpeg|png|webp)$"
+)
 _JPEG = b"\xff\xd8\xff"
 _PNG = b"\x89PNG\r\n\x1a\n"
 _MEDIA_TYPES = {
@@ -57,11 +64,46 @@ def image_extension(data: bytes) -> str | None:
     return None
 
 
+@dataclass(frozen=True)
+class FallbackPoster:
+    source: str
+    title_id: int
+    kind: str
+    external_id: str
+    expires_at: int
+
+    @property
+    def url(self) -> str:
+        if self.source == "tmdb":
+            return f"https://www.themoviedb.org/{self.kind}/{self.external_id}"
+        return f"https://www.tvmaze.com/shows/{self.external_id}"
+
+
+def fallback_poster(path: str | None) -> FallbackPoster | None:
+    if not path:
+        return None
+    filename = path.removeprefix(PUBLIC_PREFIX)
+    match = _FALLBACK.fullmatch(filename)
+    if match is None:
+        return None
+    source, title_id, kind, external_id, expires, _ = match.groups()
+    if (source == "tmdb" and kind not in ("tv", "movie")) or (
+        source == "tvmaze" and kind != "show"
+    ):
+        return None
+    return FallbackPoster(source, int(title_id), kind, external_id, int(expires))
+
+
 class PosterLibrary:
     """Poster files on disk. The public path is the link stored in the database."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(
+        self,
+        root: Path,
+        fallback_sources: frozenset[str] = frozenset({"tvmaze"}),
+    ) -> None:
         self._root = root
+        self._fallback_sources = fallback_sources
 
     @property
     def root(self) -> Path:
@@ -72,7 +114,13 @@ class PosterLibrary:
 
     def file_for_name(self, filename: str) -> Path | None:
         if not _FILENAME.fullmatch(filename):
-            return None
+            fallback = fallback_poster(filename) if not filename.startswith("/") else None
+            if (
+                fallback is None
+                or fallback.source not in self._fallback_sources
+                or fallback.expires_at <= time.time()
+            ):
+                return None
         path = (self._root / filename).resolve()
         if path.parent != self._root.resolve():
             return None
@@ -126,6 +174,50 @@ class PosterLibrary:
         temporary.replace(target)
         return f"{PUBLIC_PREFIX}{filename}"
 
+    def save_fallback(
+        self,
+        *,
+        source: str,
+        title_id: int,
+        kind: str,
+        external_id: str,
+        expires_at: datetime,
+        data: bytes,
+    ) -> str | None:
+        extension = image_extension(data)
+        if extension is None or not data or len(data) > MAX_POSTER_BYTES:
+            return None
+        filename = (
+            f"{source}-{title_id}-{kind}-{external_id}-{int(expires_at.timestamp())}.{extension}"
+        )
+        target = self.file_for_name(filename)
+        if target is None:
+            return None
+        self.ensure_root()
+        temporary = target.with_name(f"{filename}.tmp")
+        temporary.write_bytes(data)
+        temporary.replace(target)
+        return f"{PUBLIC_PREFIX}{filename}"
+
+    def delete_fallback(self, poster_path: str | None) -> None:
+        if not poster_path or not poster_path.startswith(PUBLIC_PREFIX):
+            return
+        filename = poster_path[len(PUBLIC_PREFIX) :]
+        if fallback_poster(filename) is None:
+            return
+        path = (self._root / filename).resolve()
+        if path.parent == self._root.resolve():
+            path.unlink(missing_ok=True)
+
+    def fallback_files(self) -> list[str]:
+        if not self._root.is_dir():
+            return []
+        return [
+            f"{PUBLIC_PREFIX}{path.name}"
+            for path in self._root.iterdir()
+            if path.is_file() and fallback_poster(path.name) is not None
+        ]
+
 
 class PosterCollector:
     """Downloads a real AniList cover once and keeps the file on disk."""
@@ -136,7 +228,11 @@ class PosterCollector:
 
     def existing(self, external_id: str, stored_path: str | None = None) -> str | None:
         """Prefer the poster recorded for the title, then a stored file for its AniList id."""
-        stored = self._library.visible_url(stored_path)
+        stored = (
+            None
+            if fallback_poster(stored_path) is not None
+            else self._library.visible_url(stored_path)
+        )
         if stored is not None:
             return stored
         return self._library.existing_public_path(external_id)

@@ -3,7 +3,7 @@
   const POPULARITY = "anilist_popularity";
   const TRENDING = "anilist_trending";
   const COMPARE_LIMIT = 5;
-  const STORED_POSTER_PATH = /^\/posters\/[1-9][0-9]*\.(jpg|jpeg|png|webp)$/;
+  const STORED_POSTER_PATH = /^\/posters\/(?:[1-9][0-9]*|(?:tmdb|tvmaze)-[1-9][0-9]*-(?:tv|movie|show)-[1-9][0-9]*-[1-9][0-9]*)\.(jpg|jpeg|png|webp)$/;
 
   function metricSource(metric) {
     return metric === "trending" ? TRENDING : POPULARITY;

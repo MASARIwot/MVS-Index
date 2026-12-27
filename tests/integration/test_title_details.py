@@ -200,6 +200,9 @@ async def test_collects_only_stored_titles_and_serves_stored_details(h, api_clie
     response = await api_client.get(f"/api/v1/titles/{current}")
     assert response.status_code == 200
     payload = response.json()
+    provenance = payload["details"].pop("provenance")
+    assert set(provenance) >= set(payload["details"])
+    assert all(item["source"] == "anilist" for item in provenance.values())
     assert payload["details"] == {
         "description": "A traveler finds a new home. The journey begins.",
         "average_score": 84,
@@ -323,9 +326,9 @@ async def test_failed_or_missing_refresh_preserves_stored_details(h, api_client,
     else:
         h.clock.value += timedelta(minutes=1)
     assert await h.run() == "anilist_details:1:failed:0"
-    assert (await api_client.get(f"/api/v1/titles/{title_id}")).json()["details"] == {
-        "genres": ["Comedy"]
-    }
+    details = (await api_client.get(f"/api/v1/titles/{title_id}")).json()["details"]
+    assert details.pop("provenance")["genres"]["source"] == "anilist"
+    assert details == {"genres": ["Comedy"]}
 
 
 async def test_initial_failure_does_not_show_empty_details(h, api_client) -> None:
@@ -379,6 +382,6 @@ async def test_changed_title_identifier_does_not_show_previous_metadata(h, api_c
     h.clock.value += timedelta(minutes=15)
     h.overrides[200] = {"id": 200, "description": "New title"}
     await h.run()
-    assert (await api_client.get(f"/api/v1/titles/{title_id}")).json()["details"] == {
-        "description": "New title"
-    }
+    details = (await api_client.get(f"/api/v1/titles/{title_id}")).json()["details"]
+    assert details.pop("provenance")["description"]["url"] == "https://anilist.co/anime/200"
+    assert details == {"description": "New title"}

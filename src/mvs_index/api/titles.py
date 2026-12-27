@@ -18,13 +18,16 @@ def register_title_routes(
     *,
     db_session: Callable[..., Any],
     posters: PosterLibrary,
+    enabled_sources: frozenset[str] = frozenset(),
 ) -> None:
     @app.get("/api/v1/titles/{title_id}")
     async def get_title(
         title_id: int,
         session: AsyncSession = Depends(db_session),
     ) -> dict[str, object]:
-        payload = await title_page_payload(session, title_id, posters=posters)
+        payload = await title_page_payload(
+            session, title_id, posters=posters, enabled_sources=enabled_sources
+        )
         if payload is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Title not found")
         payload["as_of"] = datetime.now(UTC).isoformat()

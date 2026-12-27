@@ -14,6 +14,7 @@ from mvs_index.calendar.store import CalendarStore
 from mvs_index.collection.posters import PosterLibrary
 from mvs_index.companies.anilist_mappings import AniListMappingStore
 from mvs_index.db.models import AnimeNewsItem, MentionSnapshot, Ticker, Title, TitleTicker
+from mvs_index.sources.reader import SupplementalReader
 
 HEADLINE_TITLE_MIN = 8
 ANILIST_POPULARITY = "anilist_popularity"
@@ -41,6 +42,7 @@ async def title_page_payload(
     session: AsyncSession,
     title_id: int,
     posters: PosterLibrary | None = None,
+    enabled_sources: frozenset[str] = frozenset(),
 ) -> dict[str, object] | None:
     title = await session.get(Title, title_id)
     if title is None:
@@ -72,6 +74,9 @@ async def title_page_payload(
     events = [
         event for event in await CalendarStore().list_events(session) if event.title_id == title.id
     ]
+    supplemental = SupplementalReader(enabled_sources)
+    if title.kind == "anime":
+        events = await supplemental.calendar_events(session, events, title_id=title.id)
     names = title_names_for_headline(title.name_en, title.name_uk)
     headlines = [
         {
@@ -149,4 +154,5 @@ async def title_page_payload(
     details = await TitleDetailsReader().read(session, title)
     if details:
         payload["details"] = details
+    await supplemental.enrich_title(session, title, payload, posters)
     return payload

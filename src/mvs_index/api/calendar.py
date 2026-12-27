@@ -17,6 +17,7 @@ from mvs_index.calendar.store import CalendarStore, StoredCalendarEvent
 from mvs_index.calendar.week import parse_date_window
 from mvs_index.collection.posters import PosterLibrary
 from mvs_index.db.models import AdminAuditLog
+from mvs_index.sources.reader import SupplementalReader
 
 
 class CalendarEventBody(BaseModel):
@@ -36,8 +37,10 @@ def register_calendar_routes(
     require_session: Callable[[Request], None],
     require_csrf: Callable[[Request], None],
     posters: PosterLibrary,
+    enabled_sources: frozenset[str] = frozenset(),
 ) -> None:
     store = CalendarStore()
+    supplemental = SupplementalReader(enabled_sources)
 
     def event_payload(event: StoredCalendarEvent) -> dict[str, object]:
         return calendar_event_payload(
@@ -74,6 +77,9 @@ def register_calendar_routes(
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
         events = await store.list_events(session, start=window_start, end=window_end)
+        events = await supplemental.calendar_events(
+            session, events, start=window_start, end=window_end
+        )
         payload: dict[str, object] = {
             "as_of": datetime.now(UTC).isoformat(),
             "items": [event_payload(event) for event in events],

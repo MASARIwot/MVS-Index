@@ -1,0 +1,66 @@
+"""Contracts implemented by supplemental data providers."""
+
+from __future__ import annotations
+
+import json
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+from mvs_index.sources.domain import WEEK, Episode, Identifier, Metadata, TrackedTitle
+
+
+@dataclass(frozen=True)
+class PosterData:
+    external_id: str
+    url: str
+    data: bytes
+
+
+@dataclass
+class SourceResult:
+    mappings: dict[str, Identifier] | None = None
+    metadata: Metadata | None = None
+    episodes: list[Episode] | None = None
+    episode_mapping: str | None = None
+    poster: PosterData | None = None
+
+
+@dataclass
+class FetchContext:
+    now: datetime
+    extra: dict[str, object] = field(default_factory=dict)
+
+
+class SourceProvider(ABC):
+    """A provider fetches one batch and never writes to the database itself."""
+
+    name: str
+    batch_size: int = 20
+    refresh_interval: timedelta = WEEK
+    cache_lifetime: timedelta | None = None
+    # Which stored identifier this provider uses. None means the local AniList anchor.
+    identifier: str | None = None
+    stores_metadata: bool = False
+    stores_episodes: bool = False
+    stores_posters: bool = False
+    stores_mappings: bool = False
+
+    def mapping_key(self, title: TrackedTitle) -> str:
+        if self.identifier is None:
+            target: object = title.anilist_id
+        else:
+            found = title.identifiers.get(self.identifier)
+            target = [found.status, found.value, found.extra] if found is not None else None
+        return json.dumps([title.anchor, target], sort_keys=True, default=str)
+
+    def applicable(self, title: TrackedTitle) -> bool:
+        if self.identifier is None:
+            return title.anilist_id is not None
+        return title.identifier(self.identifier) is not None
+
+    @abstractmethod
+    async def fetch(
+        self, titles: list[TrackedTitle], context: FetchContext
+    ) -> dict[int, SourceResult]:
+        """Return results keyed by local title ID. Raise when the provider fails."""

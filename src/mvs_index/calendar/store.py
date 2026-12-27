@@ -25,6 +25,9 @@ class StoredCalendarEvent:
     ticker_id: int | None
     symbol: str | None
     poster_path: str | None = None
+    source: str | None = None
+    source_name: str | None = None
+    source_url: str | None = None
 
 
 class CalendarStore:

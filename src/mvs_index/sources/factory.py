@@ -1,0 +1,111 @@
+"""Wire supplemental providers, each with its own rate-limited HTTP client."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from mvs_index.collection.clock import Clock
+from mvs_index.collection.posters import PosterLibrary
+from mvs_index.settings import Settings
+from mvs_index.sources.animeschedule import AnimeScheduleEpisodesProvider, AnimeScheduleProvider
+from mvs_index.sources.ann import AnnEncyclopediaProvider
+from mvs_index.sources.base import SourceProvider
+from mvs_index.sources.broadcasts import ShoboiProvider, TVmazeProvider
+from mvs_index.sources.http import SourceHttpClient
+from mvs_index.sources.mapping import FribbProvider, WikidataProvider
+from mvs_index.sources.runner import SupplementalRunner
+from mvs_index.sources.tmdb import TmdbPosterProvider
+
+
+def poster_library(settings: Settings) -> PosterLibrary:
+    sources = {"tvmaze"}
+    if "tmdb" in settings.enabled_optional_sources:
+        sources.add("tmdb")
+    return PosterLibrary(Path(settings.poster_dir), frozenset(sources))
+
+
+def supplemental_providers(settings: Settings, posters: PosterLibrary) -> list[SourceProvider]:
+    providers: list[SourceProvider] = [
+        FribbProvider(
+            SourceHttpClient(
+                "fribb",
+                {"raw.githubusercontent.com"},
+                interval_seconds=2,
+                timeout_seconds=60,
+            )
+        ),
+        WikidataProvider(
+            SourceHttpClient(
+                "wikidata",
+                {"query.wikidata.org", "www.wikidata.org"},
+                interval_seconds=1,
+                timeout_seconds=60,
+            )
+        ),
+        AnnEncyclopediaProvider(
+            SourceHttpClient(
+                "ann",
+                {"cdn.animenewsnetwork.com"},
+                interval_seconds=1.1,
+                timeout_seconds=60,
+            )
+        ),
+    ]
+    enabled = settings.enabled_optional_sources
+    if "animeschedule" in enabled:
+        schedule_http = SourceHttpClient(
+            "animeschedule",
+            {"animeschedule.net"},
+            interval_seconds=1,
+            api_host="animeschedule.net",
+            headers={"Authorization": f"Bearer {settings.animeschedule_api_key.strip()}"},
+        )
+        providers.extend(
+            [
+                AnimeScheduleProvider(schedule_http),
+                AnimeScheduleEpisodesProvider(schedule_http),
+            ]
+        )
+    if "tmdb" in enabled:
+        key = settings.tmdb_api_key.strip()
+        bearer = key.startswith("eyJ") or key.count(".") == 2
+        tmdb_http = SourceHttpClient(
+            "tmdb",
+            {"api.themoviedb.org", "image.tmdb.org"},
+            interval_seconds=0.5,
+            api_host="api.themoviedb.org",
+            headers={"Authorization": f"Bearer {key}"} if bearer else {},
+            auth_params={} if bearer else {"api_key": key},
+        )
+        providers.append(TmdbPosterProvider(tmdb_http, posters))
+    providers.extend(
+        [
+            ShoboiProvider(SourceHttpClient("shoboi", {"cal.syoboi.jp"}, interval_seconds=2)),
+            TVmazeProvider(
+                SourceHttpClient(
+                    "tvmaze",
+                    {"api.tvmaze.com", "static.tvmaze.com"},
+                    interval_seconds=0.6,
+                ),
+                posters,
+            ),
+        ]
+    )
+    return providers
+
+
+def supplemental_runner(
+    settings: Settings,
+    sessions: async_sessionmaker[AsyncSession],
+    clock: Clock | None = None,
+) -> SupplementalRunner:
+    posters = poster_library(settings)
+    return SupplementalRunner(
+        sessions,
+        supplemental_providers(settings, posters),
+        posters,
+        enabled=settings.enabled_optional_sources,
+        clock=clock,
+    )

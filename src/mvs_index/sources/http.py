@@ -1,0 +1,162 @@
+"""Independent sequential rate limiting for each supplemental provider."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+
+# Importing the existing HTTP module installs its query-string log redaction.
+from mvs_index.collection import http as _existing_http  # noqa: F401
+from mvs_index.collection.clock import Clock, SystemClock
+from mvs_index.collection.errors import HttpRateLimitError, ProviderError
+
+USER_AGENT = "MVS-Index/0.1 (+https://github.com/MASARIwot/MVS-Index)"
+
+Params = Mapping[str, str | int] | Sequence[tuple[str, str | int]]
+
+
+class SourceHttpClient:
+    """One provider's transport. Credentials are sent only to that provider's API host."""
+
+    def __init__(
+        self,
+        provider: str,
+        allowed_hosts: set[str],
+        *,
+        interval_seconds: float = 1.0,
+        api_host: str | None = None,
+        headers: Mapping[str, str] | None = None,
+        auth_params: Mapping[str, str] | None = None,
+        timeout_seconds: float = 30.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        monotonic: Callable[[], float] = time.monotonic,
+        clock: Clock | None = None,
+    ) -> None:
+        self.provider = provider
+        self._allowed_hosts = frozenset(allowed_hosts)
+        self._interval = interval_seconds
+        self._api_host = api_host
+        self._headers = dict(headers or {})
+        self._auth_params = dict(auth_params or {})
+        self._timeout = timeout_seconds
+        self._transport = transport
+        self._sleep = sleep
+        self._monotonic = monotonic
+        self._clock = clock or SystemClock()
+        self._last_finished: float | None = None
+        self._lock: asyncio.Lock | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    def _current_lock(self) -> asyncio.Lock:
+        loop = asyncio.get_running_loop()
+        if self._lock is None or self._loop is not loop:
+            self._lock = asyncio.Lock()
+            self._loop = loop
+        return self._lock
+
+    async def request(
+        self,
+        url: str,
+        *,
+        params: Params | None = None,
+        form: Mapping[str, str] | None = None,
+        accept: str | None = None,
+        max_bytes: int = 20_000_000,
+        allow_404: bool = False,
+    ) -> bytes | None:
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        if (
+            parsed.scheme != "https"
+            or host not in self._allowed_hosts
+            or parsed.username
+            or parsed.password
+            or parsed.port not in (None, 443)
+        ):
+            raise ProviderError(f"{self.provider}: request host is not allowed")
+
+        headers = {"User-Agent": USER_AGENT}
+        if accept:
+            headers["Accept"] = accept
+        query: list[tuple[str, str | int]]
+        if params is None:
+            query = []
+        elif isinstance(params, Mapping):
+            query = list(params.items())
+        else:
+            query = list(params)
+        if host == self._api_host:
+            headers.update(self._headers)
+            query.extend(self._auth_params.items())
+
+        async with self._current_lock():
+            if self._last_finished is not None:
+                remaining = self._interval - (self._monotonic() - self._last_finished)
+                if remaining > 0:
+                    await self._sleep(remaining)
+            try:
+                async with (
+                    httpx.AsyncClient(
+                        timeout=self._timeout,
+                        follow_redirects=False,
+                        transport=self._transport,
+                    ) as client,
+                    client.stream(
+                        "POST" if form is not None else "GET",
+                        url,
+                        params=query or None,
+                        data=dict(form) if form is not None else None,
+                        headers=headers,
+                    ) as response,
+                ):
+                    status = response.status_code
+                    if status == 404 and allow_404:
+                        return None
+                    if status == 429:
+                        raise HttpRateLimitError(
+                            f"{self.provider}: HTTP 429",
+                            response.headers.get("Retry-After"),
+                        )
+                    if not 200 <= status < 300:
+                        error = ProviderError(f"{self.provider}: HTTP {status}")
+                        error.status_code = status
+                        if status == 503 and response.headers.get("Retry-After"):
+                            raise HttpRateLimitError(
+                                f"{self.provider}: HTTP 503",
+                                response.headers.get("Retry-After"),
+                            )
+                        raise error
+                    chunks: list[bytes] = []
+                    size = 0
+                    async for chunk in response.aiter_bytes():
+                        size += len(chunk)
+                        if size > max_bytes:
+                            raise ProviderError(f"{self.provider}: response is too large")
+                        chunks.append(chunk)
+                    return b"".join(chunks)
+            except (httpx.HTTPError, httpx.InvalidURL):
+                raise ProviderError(f"{self.provider}: request failed") from None
+            finally:
+                self._last_finished = self._monotonic()
+
+    async def get(self, url: str, **kwargs: Any) -> bytes:
+        data = await self.request(url, **kwargs)
+        if data is None:
+            raise ProviderError(f"{self.provider}: empty response")
+        return data
+
+    async def json(self, url: str, **kwargs: Any) -> Any:
+        data = await self.request(url, **kwargs)
+        if data is None:
+            return None
+        try:
+            return json.loads(data)
+        except (ValueError, UnicodeDecodeError):
+            raise ProviderError(f"{self.provider}: invalid JSON") from None

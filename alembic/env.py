@@ -3,6 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from mvs_index.db import source_models  # noqa: F401
 from mvs_index.db.models import Base
 from mvs_index.db.urls import as_sync_url
 from mvs_index.settings import get_settings

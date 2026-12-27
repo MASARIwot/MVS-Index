@@ -27,7 +27,7 @@ const BANNER_SLIDE_COUNT = 6;
 const BANNER_INTERVAL_MS = 6000;
 const TREND_PREVIEW = 5;
 const TITLE_TREND_PREVIEW = 10;
-const STORED_POSTER_PATH = /^\/posters\/[1-9][0-9]*\.(jpg|jpeg|png|webp)$/;
+const STORED_POSTER_PATH = /^\/posters\/(?:[1-9][0-9]*|(?:tmdb|tvmaze)-[1-9][0-9]*-(?:tv|movie|show)-[1-9][0-9]*-[1-9][0-9]*)\.(jpg|jpeg|png|webp)$/;
 
 const cache = new Map();
 const state = {
@@ -2462,13 +2462,15 @@ async function renderCompany(view, symbol) {
   } else {
     const list = el("ul", "stack");
     for (const item of events) {
-      list.append(
-        el(
-          "li",
-          "",
-          `${m.date(item.event_date)} · ${calendarKindLabelUk(item)} · ${item.title_uk || item.title_en}`,
-        ),
+      const eventItem = el(
+        "li",
+        "",
+        `${m.date(item.event_date)} · ${calendarKindLabelUk(item)} · ${item.title_uk || item.title_en}`,
       );
+      if (item.source_url && window.MvsSupplemental) {
+        eventItem.append(window.MvsSupplemental.credit(item));
+      }
+      list.append(eventItem);
     }
     calendarCard.append(list);
   }
@@ -2756,11 +2758,26 @@ function renderReleaseCard(item, { showDate = true, eagerPoster = false } = {}) 
   return cardNode;
 }
 
+function appendReleaseCredit(container, release, item) {
+  if (!item.source_url || !window.MvsSupplemental) {
+    return;
+  }
+  const credit = window.MvsSupplemental.credit(item);
+  // A release card can itself be a link, so place attribution outside that link.
+  if (release.tagName === "A") {
+    container.append(credit);
+  } else {
+    (release.querySelector(".release-card-body") || release).append(credit);
+  }
+}
+
 function renderReleaseList(items, className, { showDate = true, eagerPoster = false } = {}) {
   const list = el("ul", className);
   for (const item of items) {
     const li = el("li");
-    li.append(renderReleaseCard(item, { showDate, eagerPoster }));
+    const release = renderReleaseCard(item, { showDate, eagerPoster });
+    li.append(release);
+    appendReleaseCredit(li, release, item);
     list.append(li);
   }
   return list;
@@ -2823,6 +2840,9 @@ function renderCalendarWeekCard(item) {
   body.append(kindBadge, heading);
   if (item.symbol) {
     body.append(link(companyPath(item.symbol), item.symbol, "calendar-week-company"));
+  }
+  if (item.source_url && window.MvsSupplemental) {
+    body.append(window.MvsSupplemental.credit(item));
   }
   cardNode.append(body);
   return cardNode;
@@ -2937,7 +2957,9 @@ function renderFeed(items) {
   }
   for (const item of items) {
     const li = el("li", "feed-release");
-    li.append(renderReleaseCard(item));
+    const release = renderReleaseCard(item);
+    li.append(release);
+    appendReleaseCredit(li, release, item);
     list.append(li);
     for (const company of item.companies || []) {
       const companyLi = el("li");
@@ -3174,6 +3196,9 @@ function titleFeedRow(item) {
         `${formatReleaseDate(item.event.event_date)} · ${calendarKindLabelUk(item.event)}`,
       ),
     );
+    if (item.event.source_url && window.MvsSupplemental) {
+      li.append(window.MvsSupplemental.credit(item.event));
+    }
     return li;
   }
   li.append(headlineNode(item.headline));
@@ -3224,6 +3249,17 @@ async function renderTitlePage(view, titleId) {
   hero.classList.add("title-page-hero");
   hero.append(link(sitePath("/"), "на тайтли", "back-link"));
   hero.append(el("h1", "", name));
+  if (window.MvsSupplemental && payload.supplemental) {
+    const provenance = payload.supplemental.provenance || {};
+    const displayedField =
+      String(payload.name_uk || "").trim() ? "name_uk" : "name_en";
+    for (const field of new Set([displayedField, "name_en"])) {
+      const info = provenance[field];
+      if (info && info.source !== "anilist" && info.source !== "local") {
+        hero.append(window.MvsSupplemental.credit(info));
+      }
+    }
+  }
   if (payload.name_en && payload.name_uk && payload.name_en !== payload.name_uk) {
     const english = el("p", "muted", payload.name_en);
     english.lang = "en";
@@ -3268,6 +3304,9 @@ async function renderTitlePage(view, titleId) {
     if (detailsCard) {
       layout.center.append(detailsCard);
     }
+  }
+  if (window.MvsSupplemental) {
+    layout.center.append(...window.MvsSupplemental.renderTitle(payload));
   }
 
   const chartCard = card("Збережена історія");

@@ -170,7 +170,7 @@
         element(
           "p",
           "episode-schedule-intro",
-          "Найближчі сім днів. Час виходу епізодів за даними AniList, часовий пояс Осло (Europe/Oslo).",
+          "Найближчі сім днів. Основне джерело часу виходу епізодів — AniList; інші джерела вказано біля епізодів. Часовий пояс Осло (Europe/Oslo).",
         ),
       );
       const updated = element("p", "episode-schedule-updated");
@@ -223,6 +223,12 @@
           heading.textContent = title;
         }
         body.append(heading, element("p", "episode-airing-number", `Епізод ${item.episode}`));
+        if (item.source && item.source !== "anilist" && window.MvsSupplemental) {
+          if (item.channel) {
+            body.append(element("p", "episode-airing-channel", item.channel));
+          }
+          body.append(window.MvsSupplemental.credit(item));
+        }
 
         const counter = element("span", "episode-countdown", countdown(item.airing_at, now()));
         body.append(counter);

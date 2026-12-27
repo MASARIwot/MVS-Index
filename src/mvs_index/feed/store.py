@@ -14,6 +14,7 @@ from mvs_index.calendar.week import date_is_past, site_today
 from mvs_index.db.models import DailyPrice, NewsItem, Ticker, TitleTicker
 from mvs_index.feed.day import headline_matches_event_day, price_matches_event_day
 from mvs_index.feed.mapping import MappedCompany, mapped_companies
+from mvs_index.sources.reader import SupplementalReader
 
 
 @dataclass(frozen=True)
@@ -52,8 +53,13 @@ class FeedItem:
 class FeedStore:
     """Joins stored calendar events to stored company rows. Does not invent events or prices."""
 
-    def __init__(self, calendar: CalendarStore | None = None) -> None:
+    def __init__(
+        self,
+        calendar: CalendarStore | None = None,
+        supplemental: SupplementalReader | None = None,
+    ) -> None:
         self._calendar = calendar or CalendarStore()
+        self._supplemental = supplemental
 
     async def list_items(
         self,
@@ -62,11 +68,10 @@ class FeedStore:
         today: date | None = None,
     ) -> list[FeedItem]:
         cutoff = today or site_today()
-        events = [
-            event
-            for event in await self._calendar.list_events(session)
-            if date_is_past(event.event_date, cutoff)
-        ]
+        stored = await self._calendar.list_events(session)
+        if self._supplemental is not None:
+            stored = await self._supplemental.calendar_events(session, stored)
+        events = [event for event in stored if date_is_past(event.event_date, cutoff)]
         if not events:
             return []
 

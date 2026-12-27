@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse
@@ -46,11 +45,13 @@ from mvs_index.api.favorites import register_favorite_routes
 from mvs_index.api.feed import register_feed_routes
 from mvs_index.api.melodicvoice import register_melodicvoice_routes
 from mvs_index.api.popularity import register_popularity_routes
+from mvs_index.api.sources import register_source_routes
 from mvs_index.api.titles import register_title_routes
-from mvs_index.collection.posters import PosterLibrary
+from mvs_index.collection.posters import fallback_poster
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
 from mvs_index.db.models import AdminAuditLog, ServiceStatus, Ticker
 from mvs_index.settings import Settings, get_settings
+from mvs_index.sources.factory import poster_library
 
 
 class LoginBody(BaseModel):
@@ -73,7 +74,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = resolved
     app.state.signer = signer
     app.state.limiter = limiter
-    posters = PosterLibrary(Path(resolved.poster_dir))
+    posters = poster_library(resolved)
+    enabled_sources = resolved.enabled_optional_sources
 
     async def db_session() -> AsyncIterator[AsyncSession]:
         factory = get_session_factory()
@@ -219,10 +221,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         media_type = posters.media_type_for(filename)
         if path is None or media_type is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+        cache_control = "public, max-age=86400"
+        if fallback_poster(filename) is not None:
+            # Revalidate fallback images so disabling a provider takes effect immediately.
+            cache_control = "no-store"
         return FileResponse(
             path,
             media_type=media_type,
-            headers={"Cache-Control": "public, max-age=86400"},
+            headers={"Cache-Control": cache_control},
         )
 
     @app.get("/api/v1/anime-news")
@@ -285,8 +291,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         require_session=require_session,
         require_csrf=require_csrf,
         posters=posters,
+        enabled_sources=enabled_sources,
     )
-    register_episode_routes(app, db_session=db_session, posters=posters)
+    register_episode_routes(
+        app, db_session=db_session, posters=posters, enabled_sources=enabled_sources
+    )
+    register_source_routes(
+        app,
+        db_session=db_session,
+        require_admin_gateway=require_admin_gateway,
+        require_session=require_session,
+        enabled_sources=enabled_sources,
+    )
     register_company_routes(
         app,
         db_session=db_session,
@@ -303,8 +319,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         posters=posters,
     )
     register_favorite_routes(app, db_session=db_session)
-    register_feed_routes(app, db_session=db_session, posters=posters)
-    register_title_routes(app, db_session=db_session, posters=posters)
+    register_feed_routes(
+        app, db_session=db_session, posters=posters, enabled_sources=enabled_sources
+    )
+    register_title_routes(
+        app, db_session=db_session, posters=posters, enabled_sources=enabled_sources
+    )
     register_popularity_routes(app, db_session=db_session)
     register_melodicvoice_routes(
         app,

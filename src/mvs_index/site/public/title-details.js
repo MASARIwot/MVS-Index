@@ -47,6 +47,20 @@
     return typeof value === "string" ? value.trim() : "";
   }
 
+  function formatPublishedDate(value) {
+    const raw = text(value);
+    if (/^\d{4}$/.test(raw)) {
+      return raw;
+    }
+    if (/^\d{4}-\d{2}$/.test(raw)) {
+      return `${raw.slice(5, 7)}.${raw.slice(0, 4)}`;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      return `${raw.slice(8, 10)}.${raw.slice(5, 7)}.${raw.slice(0, 4)}`;
+    }
+    return "";
+  }
+
   function positiveId(value) {
     return Number.isInteger(value) && value > 0;
   }
@@ -79,11 +93,58 @@
     }
 
     const section = element("section", "card title-page-details");
+    const provenance =
+      details.provenance && typeof details.provenance === "object" ? details.provenance : {};
+
+    const mixedSources = Object.entries(provenance).some(
+      ([field, info]) =>
+        ["description", "genres", "studios", "other_studios", "format", "status", "episodes",
+          "start_date", "end_date", "alternative_score"].includes(field) &&
+        info && info.source && info.source !== "anilist",
+    );
+
+    function credit(field) {
+      const info = provenance[field];
+      if (!info || !info.source || (info.source === "anilist" && !mixedSources)) {
+        return null;
+      }
+      const node = element("span", "source-credit");
+      node.append(document.createTextNode("Джерело: "));
+      const name = text(info.name) || text(info.source);
+      let url = "";
+      try {
+        const parsed = new URL(info.url);
+        if (parsed.protocol === "https:") {
+          url = parsed.href;
+        }
+      } catch (_error) {
+        url = "";
+      }
+      if (url) {
+        const anchor = element("a", "", name);
+        anchor.href = url;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        node.append(anchor);
+      } else {
+        node.append(document.createTextNode(name));
+      }
+      return node;
+    }
+
+    function appendCredit(parent, field) {
+      const node = credit(field);
+      if (node) {
+        parent.append(node);
+      }
+    }
+
     const description = text(details.description);
     if (description) {
       const paragraph = element("p", "title-details-description", description);
       paragraph.lang = "en";
       section.append(paragraph);
+      appendCredit(section, "description");
     }
 
     const genres = list(details.genres).map(text).filter(Boolean);
@@ -94,10 +155,11 @@
         genreList.append(element("li", "", GENRES.get(genre) || genre));
       }
       section.append(genreList);
+      appendCredit(section, "genres");
     }
 
     const facts = element("dl", "title-details-facts");
-    function addFact(label, content) {
+    function addFact(label, content, field = "") {
       if (content === null || content === undefined || content === "") {
         return;
       }
@@ -108,6 +170,7 @@
       } else {
         value.textContent = String(content);
       }
+      appendCredit(value, field);
       row.append(element("dt", "", label), value);
       facts.append(row);
     }
@@ -118,20 +181,26 @@
       details.average_score >= 0 &&
       details.average_score <= 100
     ) {
-      addFact("Середня оцінка", `${details.average_score} / 100`);
+      addFact("Середня оцінка", `${details.average_score} / 100`, "average_score");
     }
 
     const seenStudios = new Set();
-    function uniqueStudios(values) {
+    function uniqueStudios(values, field) {
       const result = [];
+      const origin = provenance[field];
+      const supplemental = Boolean(origin && origin.source && origin.source !== "anilist");
       for (const studio of list(values)) {
-        if (
-          studio &&
-          positiveId(studio.anilist_id) &&
-          text(studio.name) &&
-          !seenStudios.has(studio.anilist_id)
-        ) {
-          seenStudios.add(studio.anilist_id);
+        if (!studio || !text(studio.name)) {
+          continue;
+        }
+        if (!positiveId(studio.anilist_id) && !supplemental) {
+          continue;
+        }
+        const key = positiveId(studio.anilist_id)
+          ? studio.anilist_id
+          : `external:${text(studio.name)}:${text(studio.role)}`;
+        if (!seenStudios.has(key)) {
+          seenStudios.add(key);
           result.push(studio);
         }
       }
@@ -142,6 +211,18 @@
       const result = element("ul", className);
       for (const studio of studios) {
         const item = element("li", "");
+        if (!positiveId(studio.anilist_id)) {
+          const role = text(studio.role);
+          item.append(
+            element(
+              "span",
+              "title-details-studio",
+              role ? `${text(studio.name)} — ${roleLabel(role)}` : text(studio.name),
+            ),
+          );
+          result.append(item);
+          continue;
+        }
         item.dataset.anilistStudioId = String(studio.anilist_id);
         const anchor = element("a", "title-details-studio", text(studio.name));
         anchor.href = studioPath(studio.anilist_id);
@@ -153,20 +234,36 @@
       return result;
     }
 
-    const studios = uniqueStudios(details.studios);
-    const otherStudios = uniqueStudios(details.other_studios);
-    if (studios.length) {
-      addFact(studios.length === 1 ? "Студія" : "Студії", studioList(studios));
+    const alternative = details.alternative_score;
+    if (
+      alternative &&
+      typeof alternative.value === "number" &&
+      Number.isFinite(alternative.value) &&
+      typeof alternative.scale === "number"
+    ) {
+      addFact(
+        "Оцінка",
+        `${alternative.value.toLocaleString("uk-UA")} / ${alternative.scale}`,
+        "alternative_score",
+      );
     }
 
-    addFact("Формат", FORMATS.get(details.format));
+    const studios = uniqueStudios(details.studios, "studios");
+    const otherStudios = uniqueStudios(details.other_studios, "other_studios");
+    if (studios.length) {
+      addFact(studios.length === 1 ? "Студія" : "Студії", studioList(studios), "studios");
+    }
+
+    addFact("Формат", FORMATS.get(details.format), "format");
     const season = SEASONS.get(details.season) || "";
     const year = positiveId(details.season_year) ? String(details.season_year) : "";
-    addFact("Сезон", [season, year].filter(Boolean).join(" "));
-    addFact("Статус", STATUSES.get(details.status));
+    addFact("Сезон", [season, year].filter(Boolean).join(" "), season ? "season" : "season_year");
+    addFact("Статус", STATUSES.get(details.status), "status");
     if (positiveId(details.episodes)) {
-      addFact("Кількість епізодів", details.episodes);
+      addFact("Кількість епізодів", details.episodes, "episodes");
     }
+    addFact("Початок", formatPublishedDate(details.start_date), "start_date");
+    addFact("Завершення", formatPublishedDate(details.end_date), "end_date");
     if (facts.children.length) {
       section.append(facts);
     }
@@ -174,6 +271,7 @@
     if (otherStudios.length) {
       const others = element("div", "title-details-others");
       others.append(element("h3", "", "Інші виробничі компанії"));
+      appendCredit(others, "other_studios");
       others.append(
         studioList(
           otherStudios.slice(0, OTHER_STUDIOS_PREVIEW),
@@ -234,7 +332,51 @@
     return section;
   }
 
-  const api = { renderTitleDetails };
+  const ROLES = new Map([
+    ["production", "Виробництво"],
+    ["animation production", "Виробництво анімації"],
+    ["animation studio", "Анімаційна студія"],
+    ["production company", "Виробнича компанія"],
+    ["producer", "Продюсер"],
+    ["producers", "Продюсери"],
+    ["co-production", "Спільне виробництво"],
+    ["music production", "Виробництво музики"],
+    ["sound production", "Виробництво звуку"],
+    ["original creator", "Автор оригіналу"],
+    ["original work", "Оригінальний твір"],
+    ["original story", "Оригінальна історія"],
+    ["broadcast", "Телемовлення"],
+    ["broadcaster", "Мовник"],
+    ["distribution", "Дистрибуція"],
+    ["distributor", "Дистриб'ютор"],
+    ["planning", "Планування"],
+    ["publication", "Видавництво"],
+    ["publisher", "Видавець"],
+    ["sponsor", "Спонсор"],
+    ["background art", "Фонове мистецтво"],
+    ["music", "Музика"],
+    ["in-between animation", "Проміжна анімація"],
+    ["key animation", "Ключова анімація"],
+    ["photography", "Зйомка"],
+    ["editing", "Монтаж"],
+    ["special effects", "Спецефекти"],
+    ["production cooperation", "Співпраця у виробництві"],
+    ["production assistance", "Допомога у виробництві"],
+    ["cg production", "Виробництво комп'ютерної графіки"],
+    ["3d cg", "3D-графіка"],
+    ["licensing", "Ліцензування"],
+    ["streaming", "Потокове мовлення"],
+  ]);
+
+  function roleLabel(role) {
+    return ROLES.get(text(role).toLowerCase()) || text(role);
+  }
+
+  function genreLabel(genre) {
+    return GENRES.get(genre) || genre;
+  }
+
+  const api = { renderTitleDetails, roleLabel, genreLabel };
   root.MvsTitleDetails = api;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
