@@ -14,6 +14,7 @@ from mvs_index.calendar.week import site_today
 from mvs_index.collection.posters import PosterLibrary
 from mvs_index.feed.payloads import feed_item_payload
 from mvs_index.feed.store import FeedStore
+from mvs_index.sources.reader import SupplementalReader
 
 
 def register_feed_routes(
@@ -21,8 +22,9 @@ def register_feed_routes(
     *,
     db_session: Callable[..., Any],
     posters: PosterLibrary,
+    enabled_sources: frozenset[str] = frozenset(),
 ) -> None:
-    store = FeedStore()
+    store = FeedStore(supplemental=SupplementalReader(enabled_sources))
 
     @app.get("/api/v1/feed")
     async def list_feed(session: AsyncSession = Depends(db_session)) -> dict[str, object]:

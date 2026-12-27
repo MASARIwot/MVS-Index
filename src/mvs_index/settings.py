@@ -33,6 +33,20 @@ class Settings(BaseSettings):
     price_backfill_days: int = Field(default=730, alias="PRICE_BACKFILL_DAYS")
     stooq_api_key: str = Field(default="", alias="STOOQ_API_KEY")
     poster_dir: str = Field(default="data/posters", alias="POSTER_DIR")
+    animeschedule_api_key: str = Field(default="", alias="ANIMESCHEDULE_API_KEY", repr=False)
+    tmdb_api_key: str = Field(default="", alias="TMDB_API_KEY", repr=False)
+    supplemental_sources_enabled: bool = Field(
+        default=True, alias="SUPPLEMENTAL_SOURCES_ENABLED"
+    )
+
+    @property
+    def enabled_optional_sources(self) -> frozenset[str]:
+        enabled: set[str] = set()
+        if self.animeschedule_api_key.strip():
+            enabled.add("animeschedule")
+        if self.tmdb_api_key.strip():
+            enabled.add("tmdb")
+        return frozenset(enabled)
 
     @model_validator(mode="after")
     def load_hash_from_file(self) -> "Settings":

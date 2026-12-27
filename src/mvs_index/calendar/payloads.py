@@ -10,7 +10,7 @@ def calendar_event_payload(
     event: StoredCalendarEvent,
     poster_url: str | None = None,
 ) -> dict[str, object]:
-    return {
+    payload: dict[str, object] = {
         "id": event.id,
         "event_date": event.event_date.isoformat(),
         "kind": event.kind,
@@ -23,3 +23,10 @@ def calendar_event_payload(
         "symbol": event.symbol,
         "poster_url": poster_url,
     }
+    if event.source_url:
+        payload.update(
+            source=event.source,
+            source_name=event.source_name,
+            source_url=event.source_url,
+        )
+    return payload

@@ -199,6 +199,9 @@ async def test_public_api_reads_only_upcoming_stored_episodes(episode_db, api_cl
     assert datetime.fromisoformat(items[0]["airing_at"]) == now + timedelta(hours=3)
     assert set(items[0]) == {
         "id",
+        "source",
+        "source_name",
+        "source_url",
         "anilist_id",
         "media_id",
         "title_id",

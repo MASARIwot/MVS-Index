@@ -12,6 +12,7 @@ from mvs_index.collection.seed import seed_collection_defaults
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
 from mvs_index.db.models import ServiceStatus
 from mvs_index.settings import Settings, get_settings
+from mvs_index.sources.factory import supplemental_runner
 
 logger = logging.getLogger("mvs_index.worker")
 
@@ -42,17 +43,42 @@ async def run_once(
         await session.commit()
 
 
+async def supplemental_loop(settings: Settings) -> None:
+    """Collect supplemental anime data independently of the primary worker cycle."""
+    try:
+        runner = supplemental_runner(settings, get_session_factory())
+    except Exception as exc:
+        logger.warning("supplemental collection could not start: %s", type(exc).__name__)
+        return
+    while True:
+        try:
+            await runner.run()
+        except Exception as exc:
+            logger.warning("supplemental worker cycle failed: %s", type(exc).__name__)
+        await asyncio.sleep(max(30, settings.worker_interval_seconds))
+
+
 async def loop() -> None:
     settings = get_settings()
     init_engine(settings)
+    supplemental: asyncio.Task[None] | None = None
     try:
+        if settings.supplemental_sources_enabled:
+            supplemental = asyncio.create_task(supplemental_loop(settings))
         while True:
             try:
                 await run_once(settings)
             except Exception:
                 logger.exception("worker cycle failed")
+            if settings.supplemental_sources_enabled and (
+                supplemental is None or supplemental.done()
+            ):
+                supplemental = asyncio.create_task(supplemental_loop(settings))
             await asyncio.sleep(settings.worker_interval_seconds)
     finally:
+        if supplemental is not None:
+            supplemental.cancel()
+            await asyncio.gather(supplemental, return_exceptions=True)
         await dispose_engine()
 
 

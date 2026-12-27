@@ -284,6 +284,9 @@ async function refreshSession() {
   companyPanel.hidden = !signedIn;
   messageEl.textContent = signedIn ? "Signed in." : "";
   await window.MvsAniListMappings.setSignedIn(signedIn);
+  if (window.MvsAdminSources) {
+    window.MvsAdminSources.setSignedIn(signedIn);
+  }
   if (signedIn) {
     await loadCalendar();
     await loadStories();
