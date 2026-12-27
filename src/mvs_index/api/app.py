@@ -28,6 +28,7 @@ from mvs_index.analysis.read_payloads import (
     index_read_payload,
     price_read_payload,
 )
+from mvs_index.api.anilist_studios import register_anilist_studio_routes
 from mvs_index.api.auth import (
     CSRF_COOKIE,
     SESSION_COOKIE,
@@ -291,6 +292,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         require_admin_gateway=require_admin_gateway,
         require_session=require_session,
         require_csrf=require_csrf,
+    )
+    register_anilist_studio_routes(
+        app,
+        db_session=db_session,
+        require_admin_gateway=require_admin_gateway,
+        require_session=require_session,
+        require_csrf=require_csrf,
+        posters=posters,
     )
     register_favorite_routes(app, db_session=db_session)
     register_feed_routes(app, db_session=db_session, posters=posters)

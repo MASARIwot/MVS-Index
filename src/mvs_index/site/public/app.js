@@ -467,6 +467,14 @@ function parseRoute(pathname) {
       titleId: Number(title[1]),
     };
   }
+  const studio = clean.match(new RegExp(`^${BASE}/studios/([1-9][0-9]*)$`));
+  if (studio) {
+    return {
+      name: "studio",
+      nav: "today",
+      studioId: Number(studio[1]),
+    };
+  }
   const story = BASE
     ? clean.match(new RegExp(`^${BASE}/melodicvoice/([1-9][0-9]*)$`))
     : clean.match(/^\/melodicvoice\/([1-9][0-9]*)$/);
@@ -2412,7 +2420,16 @@ async function renderCompany(view, symbol) {
     titlesCard.append(el("p", "empty-line", "Прив’язаних тайтлів і студій ще немає."));
   } else {
     if (titles.length) {
-      titlesCard.append(el("p", "", `Тайтли: ${titles.map((item) => item.name_en).join(", ")}`));
+      titlesCard.append(el("h3", "", "Тайтли"));
+      const titleList = el("ul", "stack company-title-list");
+      for (const item of titles) {
+        const li = el("li", "");
+        const name = titleDisplayName(item);
+        const id = storedTitleId(item.id);
+        li.append(id ? link(titlePath(id), name) : el("span", "", name));
+        titleList.append(li);
+      }
+      titlesCard.append(titleList);
     }
     if (studios.length) {
       titlesCard.append(el("p", "", `Студії: ${studios.map((item) => item.name_en).join(", ")}`));
@@ -3186,6 +3203,7 @@ function renderTitleFeed(payload) {
 async function renderTitlePage(view, titleId) {
   const status = await readJson("/api/v1/status").catch(() => null);
   setUpdated(status);
+  cache.delete(`/api/v1/titles/${titleId}`);
   const payload = await readJson(`/api/v1/titles/${titleId}`, { allow404: true });
   if (!payload) {
     const missing = card();
@@ -3242,6 +3260,7 @@ async function renderTitlePage(view, titleId) {
       payload.details,
       document,
       titlePath,
+      (studioId) => sitePath(`/studios/${studioId}`),
     );
     if (detailsCard) {
       layout.center.append(detailsCard);
@@ -3268,6 +3287,30 @@ async function renderTitlePage(view, titleId) {
 
   view.append(layout.wrap);
   paintTitleChart(chartCard, payload);
+}
+
+async function renderStudioPage(view, studioId) {
+  if (!window.MvsStudioPage) {
+    await renderMissing(view);
+    return;
+  }
+  const path = `/api/v1/studios/${studioId}`;
+  cache.delete(path);
+  const [status, studio] = await Promise.all([
+    readJson("/api/v1/status").catch(() => null),
+    studioId <= 2147483647 ? readJson(path, { allow404: true }) : Promise.resolve(null),
+  ]);
+  setUpdated(status);
+  const page = new window.MvsStudioPage.StudioPage({
+    element: el,
+    link,
+    card,
+    titlePath,
+    titleName: titleDisplayName,
+    posterPath: isStoredPosterPath,
+    homePath: sitePath("/"),
+  });
+  view.append(page.render(studio));
 }
 
 const RANKING_COLORS = ["#222262", "#8a4b08", "#1b7a3d", "#9b2c6f", "#0f5f7a"];
@@ -3691,6 +3734,8 @@ async function render() {
       await renderCompany(view, route.symbol);
     } else if (route.name === "title") {
       await renderTitlePage(view, route.titleId);
+    } else if (route.name === "studio") {
+      await renderStudioPage(view, route.studioId);
     } else if (route.name === "news") {
       applyNewsTabFromLocation();
       await renderNews(view);

@@ -99,6 +99,7 @@ class TitleDetailsStore:
                 "average_score": None,
                 "genres": [],
                 "studios": [],
+                "other_studios": [],
                 "relations": [],
                 "format": None,
                 "season": None,
@@ -115,6 +116,10 @@ class TitleDetailsStore:
                     genres=list(item.genres),
                     studios=[
                         {"anilist_id": studio_id, "name": name} for studio_id, name in item.studios
+                    ],
+                    other_studios=[
+                        {"anilist_id": studio_id, "name": name}
+                        for studio_id, name in item.other_studios
                     ],
                     relations=[
                         {"type": kind, "anilist_id": related_id, "name": name}

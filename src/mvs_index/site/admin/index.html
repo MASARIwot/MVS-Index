@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MVS-Index admin</title>
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/anilist-mappings.css" />
   </head>
   <body>
     <main>
@@ -82,9 +83,35 @@
         <p id="story-message"></p>
         <ul id="story-list"></ul>
       </section>
+      <section id="anilist-mapping-panel" hidden>
+        <h2>AniList company mapping suggestions</h2>
+        <p>Suggestions are based on names of studios and production companies stored from AniList. AniList does not provide tickers or ownership information. Review each suggestion, including subsidiaries such as Aniplex, before confirming it.</p>
+        <p>Confirming a mapping shows all stored titles associated with that AniList studio ID on the selected company. You can remove the mapping here at any time.</p>
+        <p id="anilist-mapping-message" role="status" aria-live="polite"></p>
+        <h3>Suggestions</h3>
+        <ul id="anilist-suggestion-list" class="anilist-mapping-list"></ul>
+        <form id="anilist-manual-form">
+          <h3>Map another AniList studio or company</h3>
+          <label>
+            AniList studio or production company
+            <select id="anilist-manual-studio" required>
+              <option value="">Select an AniList studio</option>
+            </select>
+          </label>
+          <label>
+            Ticker
+            <select id="anilist-manual-symbol" required>
+              <option value="">Select a ticker</option>
+            </select>
+          </label>
+          <button type="submit">Confirm mapping</button>
+        </form>
+        <h3>Confirmed AniList mappings</h3>
+        <ul id="anilist-confirmed-list" class="anilist-mapping-list"></ul>
+      </section>
       <section id="company-panel" hidden>
         <h2>Company cards</h2>
-        <p>Admin maps stored titles and studios to a ticker. An unmapped ticker stays empty.</p>
+        <p>Admin maps stored titles and studios to a ticker. A ticker without confirmed mappings stays empty.</p>
         <form id="title-form">
           <h3>Add title</h3>
           <label>
@@ -157,6 +184,7 @@
         <ul id="studio-link-list"></ul>
       </section>
     </main>
+    <script src="/anilist-mappings.js"></script>
     <script src="/admin.js"></script>
   </body>
 </html>

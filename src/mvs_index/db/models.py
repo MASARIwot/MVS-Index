@@ -420,6 +420,9 @@ class TitleDetails(Base):
     average_score: Mapped[int | None] = mapped_column(Integer)
     genres: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     studios: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
+    other_studios: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
     relations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
     format: Mapped[str | None] = mapped_column(String(16))
     season: Mapped[str | None] = mapped_column(String(16))
@@ -429,4 +432,24 @@ class TitleDetails(Base):
     collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     next_refresh_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
+    )
+
+
+class AniListStudioTicker(Base):
+    """An admin-confirmed link from an AniList studio ID to a tracked ticker."""
+
+    __tablename__ = "anilist_studio_tickers"
+    __table_args__ = (
+        UniqueConstraint("anilist_studio_id", "ticker_id"),
+        CheckConstraint("anilist_studio_id > 0", name="anilist_studio_tickers_studio_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    anilist_studio_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    studio_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    ticker_id: Mapped[int] = mapped_column(
+        ForeignKey("tickers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    confirmed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )

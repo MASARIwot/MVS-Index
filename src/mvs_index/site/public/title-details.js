@@ -55,7 +55,14 @@
     return Array.isArray(value) ? value : [];
   }
 
-  function renderTitleDetails(details, document, titlePath) {
+  const OTHER_STUDIOS_PREVIEW = 4;
+
+  function renderTitleDetails(
+    details,
+    document,
+    titlePath,
+    studioPath = (id) => `/studios/${id}`,
+  ) {
     if (!details || typeof details !== "object") {
       return null;
     }
@@ -114,17 +121,42 @@
       addFact("Середня оцінка", `${details.average_score} / 100`);
     }
 
-    const studios = list(details.studios).filter(
-      (studio) => studio && positiveId(studio.anilist_id) && text(studio.name),
-    );
-    if (studios.length) {
-      const studioList = element("ul", "title-details-list");
-      for (const studio of studios) {
-        const item = element("li", "", text(studio.name));
-        item.dataset.anilistStudioId = String(studio.anilist_id);
-        studioList.append(item);
+    const seenStudios = new Set();
+    function uniqueStudios(values) {
+      const result = [];
+      for (const studio of list(values)) {
+        if (
+          studio &&
+          positiveId(studio.anilist_id) &&
+          text(studio.name) &&
+          !seenStudios.has(studio.anilist_id)
+        ) {
+          seenStudios.add(studio.anilist_id);
+          result.push(studio);
+        }
       }
-      addFact(studios.length === 1 ? "Студія" : "Студії", studioList);
+      return result;
+    }
+
+    function studioList(studios, className = "title-details-list") {
+      const result = element("ul", className);
+      for (const studio of studios) {
+        const item = element("li", "");
+        item.dataset.anilistStudioId = String(studio.anilist_id);
+        const anchor = element("a", "title-details-studio", text(studio.name));
+        anchor.href = studioPath(studio.anilist_id);
+        anchor.dataset.link = "";
+        anchor.title = `Тайтли на сайті: ${text(studio.name)}`;
+        item.append(anchor);
+        result.append(item);
+      }
+      return result;
+    }
+
+    const studios = uniqueStudios(details.studios);
+    const otherStudios = uniqueStudios(details.other_studios);
+    if (studios.length) {
+      addFact(studios.length === 1 ? "Студія" : "Студії", studioList(studios));
     }
 
     addFact("Формат", FORMATS.get(details.format));
@@ -137,6 +169,27 @@
     }
     if (facts.children.length) {
       section.append(facts);
+    }
+
+    if (otherStudios.length) {
+      const others = element("div", "title-details-others");
+      others.append(element("h3", "", "Інші виробничі компанії"));
+      others.append(
+        studioList(
+          otherStudios.slice(0, OTHER_STUDIOS_PREVIEW),
+          "title-details-list title-details-companies",
+        ),
+      );
+      if (otherStudios.length > OTHER_STUDIOS_PREVIEW) {
+        const remaining = otherStudios.slice(OTHER_STUDIOS_PREVIEW);
+        const more = element("details", "title-details-more");
+        more.append(
+          element("summary", "", `Показати ще (${remaining.length})`),
+          studioList(remaining, "title-details-list title-details-companies"),
+        );
+        others.append(more);
+      }
+      section.append(others);
     }
 
     const relations = element("dl", "title-details-relations");

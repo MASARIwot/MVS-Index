@@ -12,6 +12,7 @@ from mvs_index.analysis.title_details import TitleDetailsReader
 from mvs_index.calendar.payloads import calendar_event_payload
 from mvs_index.calendar.store import CalendarStore
 from mvs_index.collection.posters import PosterLibrary
+from mvs_index.companies.anilist_mappings import AniListMappingStore
 from mvs_index.db.models import AnimeNewsItem, MentionSnapshot, Ticker, Title, TitleTicker
 
 HEADLINE_TITLE_MIN = 8
@@ -101,6 +102,23 @@ async def title_page_payload(
         )
     ).all()
 
+    company_items = [
+        {"symbol": symbol, "name_en": name_en, "name_uk": name_uk}
+        for symbol, name_en, name_uk in companies
+    ]
+    known_symbols = {symbol for symbol, _, _ in companies}
+    for mapping in await AniListMappingStore().companies_for_title(session, title):
+        if mapping.symbol not in known_symbols:
+            company_items.append(
+                {
+                    "symbol": mapping.symbol,
+                    "name_en": mapping.company_name,
+                    "name_uk": mapping.company_name_uk,
+                }
+            )
+            known_symbols.add(mapping.symbol)
+    company_items.sort(key=lambda item: item["symbol"])
+
     payload: dict[str, object] = {
         "id": title.id,
         "kind": title.kind,
@@ -126,10 +144,7 @@ async def title_page_payload(
             for event in events
         ],
         "headlines": headlines,
-        "companies": [
-            {"symbol": symbol, "name_en": name_en, "name_uk": name_uk}
-            for symbol, name_en, name_uk in companies
-        ],
+        "companies": company_items,
     }
     details = await TitleDetailsReader().read(session, title)
     if details:
