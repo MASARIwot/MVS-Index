@@ -36,7 +36,7 @@ Supplemental company names are displayed as credits only. Administrators continu
 
 ## Japanese reference data
 
-Migration `0018_japanese_anime_sources` adds `japanese_source_records`. The Media Arts Database collector combines the official SPARQL endpoint with the official downloadable datasets for TV series, TV specials, and animated films. SPARQL also supplies video-package series for OVAs and some other titles. Japanese Wikipedia content comes from the MediaWiki API.
+Migration `0019_japanese_anime_sources` adds `japanese_source_records`. The Media Arts Database collector combines the official SPARQL endpoint with the official downloadable datasets for TV series, TV specials, and animated films. SPARQL also supplies video-package series for OVAs and some other titles. Japanese Wikipedia content comes from the MediaWiki API.
 
 These collectors first use Wikidata cross-references. Without a cross-reference, they accept only a unique exact title that agrees with the known format and, for Media Arts Database, the known year. Unmatched and ambiguous records are stored for review and are listed by `/api/v1/admin/sources`. Only matched records appear in `supplemental.japanese` of `/api/v1/titles/{id}` and on the title page. This data is displayed separately and does not replace AniList values.
 

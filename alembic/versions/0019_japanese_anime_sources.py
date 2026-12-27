@@ -1,7 +1,7 @@
 """Store Media Arts Database and Japanese Wikipedia records.
 
-Revision ID: 0018_japanese_anime_sources
-Revises: 0017_additional_anime_sources
+Revision ID: 0019_japanese_anime_sources
+Revises: 0018_bilingual_news_summaries
 Create Date: 2026-12-27
 """
 
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
-revision: str = "0018_japanese_anime_sources"
-down_revision: str | None = "0017_additional_anime_sources"
+revision: str = "0019_japanese_anime_sources"
+down_revision: str | None = "0018_bilingual_news_summaries"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
