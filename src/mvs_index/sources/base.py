@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from mvs_index.sources.domain import WEEK, Episode, Identifier, Metadata, TrackedTitle
+from mvs_index.sources.japanese_domain import JapaneseMatch
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,8 @@ class SourceResult:
     poster: PosterData | None = None
     # The provider successfully responded that this title can no longer use its data.
     clear_previous: bool = False
+    japanese: JapaneseMatch | None = None
+    partial: bool = False
 
 
 @dataclass
@@ -47,6 +50,7 @@ class SourceProvider(ABC):
     stores_episodes: bool = False
     stores_posters: bool = False
     stores_mappings: bool = False
+    stores_japanese: bool = False
 
     def mapping_key(self, title: TrackedTitle) -> str:
         if self.identifier is None:

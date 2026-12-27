@@ -48,6 +48,8 @@
         tmdb_movie: "TMDB (фільм)",
         shoboi: "Shoboi Calendar",
         tvmaze: "TVmaze",
+        madb: "Media Arts Database",
+        jawikipedia: "Японська Вікіпедія",
       };
       for (const title of data.unresolved) {
         const entries = title.identifiers.map((item) => {
@@ -58,7 +60,25 @@
           }
           return `${name}: немає відповідності`;
         });
-        unresolved.append(node("li", `${title.name} — ${entries.join("; ")}`));
+        const row = node("li", `${title.name} — ${entries.join("; ")}`);
+        for (const item of title.identifiers) {
+          for (const record of item.records || []) {
+            try {
+              const url = new URL(record.url);
+              if (url.protocol !== "https:") {
+                continue;
+              }
+              const link = node("a", `${names[item.provider] || item.provider}: ${record.title}`);
+              link.href = url.href;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+              row.append(document.createTextNode(" · "), link);
+            } catch (_error) {
+              // The candidate identifier remains visible without a link.
+            }
+          }
+        }
+        unresolved.append(row);
       }
       if (!data.unresolved.length) {
         unresolved.append(node("li", "Невизначених відповідностей немає."));

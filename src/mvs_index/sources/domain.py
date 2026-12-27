@@ -6,6 +6,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import quote
 from xml.etree import ElementTree
@@ -25,7 +26,27 @@ SOURCE_NAMES = {
     "tmdb": "TMDB",
     "shoboi": "Shoboi Calendar",
     "tvmaze": "TVmaze",
+    "madb": "Media Arts Database",
+    "jawikipedia": "日本語版ウィキペディア",
 }
+
+
+def retry_after(value: str | None, now: datetime) -> timedelta | None:
+    if not value:
+        return None
+    try:
+        seconds = float(value)
+        if seconds >= 0:
+            return timedelta(seconds=min(seconds, 7 * 86400))
+    except (ValueError, OverflowError):
+        pass
+    try:
+        parsed = parsedate_to_datetime(value)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return max(timedelta(0), parsed - now)
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def utc(value: datetime) -> datetime:
@@ -188,6 +209,9 @@ class TrackedTitle:
     name_uk: str
     poster_path: str | None = None
     identifiers: dict[str, Identifier] = field(default_factory=dict)
+    format: str | None = None
+    year: int | None = None
+    aliases: tuple[str, ...] = ()
 
     def identifier(self, provider: str) -> str | None:
         found = self.identifiers.get(provider)

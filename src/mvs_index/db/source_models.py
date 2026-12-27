@@ -4,7 +4,18 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -117,3 +128,42 @@ class SourceStatus(Base):
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(120))
+
+
+class JapaneseSourceRecord(Base):
+    """Japanese source data found for a local title, including items awaiting review."""
+
+    __tablename__ = "japanese_source_records"
+    __table_args__ = (
+        CheckConstraint(
+            "source IN ('madb', 'jawikipedia')",
+            name="japanese_source_records_source",
+        ),
+        CheckConstraint(
+            "(status = 'matched' AND title_id IS NOT NULL AND title_id = lookup_title_id"
+            " AND external_id IS NOT NULL AND url IS NOT NULL)"
+            " OR (status IN ('unmatched', 'ambiguous') AND title_id IS NULL)",
+            name="japanese_source_records_mapping",
+        ),
+        Index("ix_japanese_source_records_source_external", "source", "external_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    lookup_title_id: Mapped[int] = mapped_column(
+        ForeignKey("titles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title_id: Mapped[int | None] = mapped_column(
+        ForeignKey("titles.id", ondelete="CASCADE"), index=True
+    )
+    anchor: Mapped[str | None] = mapped_column(String(64))
+    external_id: Mapped[str | None] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(64))
+    url: Mapped[str | None] = mapped_column(Text)
+    titles: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    creators: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    publishers: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    description: Mapped[str | None] = mapped_column(Text)
+    original: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

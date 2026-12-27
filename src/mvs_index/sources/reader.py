@@ -23,6 +23,7 @@ from mvs_index.sources.domain import (
     utc,
 )
 from mvs_index.sources.identifiers import IdentifierRepository, canonical_anilist
+from mvs_index.sources.japanese_storage import JapaneseSourceStorage
 
 METADATA_PRIORITY = ("ann", "wikidata", "animeschedule", "tvmaze")
 EPISODE_PRIORITY = ("animeschedule", "shoboi", "tvmaze")
@@ -289,6 +290,7 @@ class SupplementalReader:
             if item["title_id"] == title.id
         ]
         payload["supplemental"] = {
+            "japanese": await JapaneseSourceStorage().for_title(session, title),
             "identifiers": identifiers,
             "sources": sources,
             "popularity": list(popularity.values()),

@@ -14,6 +14,9 @@ from mvs_index.sources.ann import AnnEncyclopediaProvider
 from mvs_index.sources.base import SourceProvider
 from mvs_index.sources.broadcasts import ShoboiProvider, TVmazeProvider
 from mvs_index.sources.http import SourceHttpClient
+from mvs_index.sources.japanese_links import WikidataJapaneseLinks
+from mvs_index.sources.jawikipedia import JapaneseWikipediaProvider
+from mvs_index.sources.madb import MadbDatasetReader, MadbSparqlReader, MediaArtsDatabaseProvider
 from mvs_index.sources.mapping import FribbProvider, WikidataProvider
 from mvs_index.sources.runner import SupplementalRunner
 from mvs_index.sources.tmdb import TmdbPosterProvider
@@ -27,6 +30,13 @@ def poster_library(settings: Settings) -> PosterLibrary:
 
 
 def supplemental_providers(settings: Settings, posters: PosterLibrary) -> list[SourceProvider]:
+    wikidata_http = SourceHttpClient(
+        "wikidata",
+        {"query.wikidata.org", "www.wikidata.org"},
+        interval_seconds=1,
+        timeout_seconds=60,
+    )
+    japanese_links = WikidataJapaneseLinks(wikidata_http)
     providers: list[SourceProvider] = [
         FribbProvider(
             SourceHttpClient(
@@ -36,14 +46,7 @@ def supplemental_providers(settings: Settings, posters: PosterLibrary) -> list[S
                 timeout_seconds=60,
             )
         ),
-        WikidataProvider(
-            SourceHttpClient(
-                "wikidata",
-                {"query.wikidata.org", "www.wikidata.org"},
-                interval_seconds=1,
-                timeout_seconds=60,
-            )
-        ),
+        WikidataProvider(wikidata_http),
         AnnEncyclopediaProvider(
             SourceHttpClient(
                 "ann",
@@ -90,6 +93,36 @@ def supplemental_providers(settings: Settings, posters: PosterLibrary) -> list[S
                     interval_seconds=0.6,
                 ),
                 posters,
+            ),
+        ]
+    )
+    madb_http = SourceHttpClient(
+        "madb",
+        {
+            "mediaarts-db.artmuseums.go.jp",
+            "api.github.com",
+            "github.com",
+            "release-assets.githubusercontent.com",
+            "objects.githubusercontent.com",
+        },
+        interval_seconds=3,
+        timeout_seconds=70,
+    )
+    providers.extend(
+        [
+            MediaArtsDatabaseProvider(
+                MadbSparqlReader(madb_http),
+                MadbDatasetReader(madb_http),
+                japanese_links,
+            ),
+            JapaneseWikipediaProvider(
+                SourceHttpClient(
+                    "jawikipedia",
+                    {"ja.wikipedia.org"},
+                    interval_seconds=1.5,
+                    timeout_seconds=60,
+                ),
+                japanese_links,
             ),
         ]
     )

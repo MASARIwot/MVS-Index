@@ -5,8 +5,7 @@ from __future__ import annotations
 import logging
 import random
 import time
-from datetime import UTC, datetime, timedelta
-from email.utils import parsedate_to_datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -17,30 +16,13 @@ from mvs_index.collection.posters import PosterLibrary, fallback_poster
 from mvs_index.db.models import Title
 from mvs_index.db.source_models import SourceCollection, SourcePoster, SourceStatus
 from mvs_index.sources.base import FetchContext, SourceProvider
-from mvs_index.sources.domain import TrackedTitle, utc
+from mvs_index.sources.domain import TrackedTitle, retry_after, utc
 from mvs_index.sources.identifiers import IdentifierRepository
+from mvs_index.sources.japanese_storage import load_matching_context
 from mvs_index.sources.mapping import FribbProvider
 from mvs_index.sources.storage import SourceStorage
 
 logger = logging.getLogger(__name__)
-
-
-def retry_after(value: str | None, now: datetime) -> timedelta | None:
-    if not value:
-        return None
-    try:
-        seconds = float(value)
-        if seconds >= 0:
-            return timedelta(seconds=min(seconds, 7 * 86400))
-    except (ValueError, OverflowError):
-        pass
-    try:
-        parsed = parsedate_to_datetime(value)
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=UTC)
-        return max(timedelta(0), parsed - now)
-    except (TypeError, ValueError, OverflowError):
-        return None
 
 
 class SupplementalRunner:
@@ -142,6 +124,8 @@ class SupplementalRunner:
                     )
                 ).scalars()
             }
+            if provider.stores_japanese:
+                titles = await load_matching_context(session, titles)
             due: list[TrackedTitle] = []
             for title in titles:
                 if not provider.applicable(title):

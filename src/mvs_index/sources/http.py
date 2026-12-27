@@ -7,7 +7,7 @@ import json
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
@@ -19,6 +19,18 @@ from mvs_index.collection.errors import HttpRateLimitError, ProviderError
 USER_AGENT = "MVS-Index/0.1 (+https://github.com/MASARIwot/MVS-Index)"
 
 Params = Mapping[str, str | int] | Sequence[tuple[str, str | int]]
+
+
+def _rate_reset(response: httpx.Response) -> str | None:
+    if response.headers.get("X-RateLimit-Remaining") == "0":
+        return response.headers.get("X-RateLimit-Reset")
+    return None
+
+
+class _Redirect(Exception):
+    def __init__(self, location: str) -> None:
+        super().__init__("redirect")
+        self.location = location
 
 
 class SourceHttpClient:
@@ -70,6 +82,36 @@ class SourceHttpClient:
         accept: str | None = None,
         max_bytes: int = 20_000_000,
         allow_404: bool = False,
+        follow_redirects: bool = False,
+    ) -> bytes | None:
+        for attempt in range(4):
+            try:
+                return await self._request(
+                    url,
+                    params=params,
+                    form=form,
+                    accept=accept,
+                    max_bytes=max_bytes,
+                    allow_404=allow_404,
+                    follow_redirects=follow_redirects,
+                )
+            except _Redirect as redirect:
+                if attempt == 3:
+                    raise ProviderError(f"{self.provider}: too many redirects") from None
+                url = urljoin(url, redirect.location)
+                params = None
+        raise ProviderError(f"{self.provider}: too many redirects")
+
+    async def _request(
+        self,
+        url: str,
+        *,
+        params: Params | None,
+        form: Mapping[str, str] | None,
+        accept: str | None,
+        max_bytes: int,
+        allow_404: bool,
+        follow_redirects: bool,
     ) -> bytes | None:
         parsed = urlparse(url)
         host = (parsed.hostname or "").lower()
@@ -117,13 +159,22 @@ class SourceHttpClient:
                     ) as response,
                 ):
                     status = response.status_code
+                    if (
+                        follow_redirects
+                        and form is None
+                        and status in (301, 302, 303, 307, 308)
+                        and response.headers.get("Location")
+                    ):
+                        raise _Redirect(response.headers["Location"])
                     if status == 404 and allow_404:
                         return None
                     if status == 429:
-                        raise HttpRateLimitError(
+                        limited = HttpRateLimitError(
                             f"{self.provider}: HTTP 429",
                             response.headers.get("Retry-After"),
                         )
+                        limited.rate_reset = _rate_reset(response)
+                        raise limited
                     if not 200 <= status < 300:
                         error = ProviderError(f"{self.provider}: HTTP {status}")
                         error.status_code = status
@@ -132,6 +183,9 @@ class SourceHttpClient:
                                 f"{self.provider}: HTTP 503",
                                 response.headers.get("Retry-After"),
                             )
+                        if status == 403:
+                            error.retry_after = response.headers.get("Retry-After")
+                            error.rate_reset = _rate_reset(response)
                         raise error
                     chunks: list[bytes] = []
                     size = 0
