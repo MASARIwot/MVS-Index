@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -14,6 +15,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -403,3 +405,28 @@ class ServiceStatus(Base):
     name: Mapped[str] = mapped_column(String(32), primary_key=True)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     detail: Mapped[str | None] = mapped_column(Text)
+
+
+class TitleDetails(Base):
+    """Descriptive AniList metadata, stored separately from popularity and trending."""
+
+    __tablename__ = "title_details"
+
+    title_id: Mapped[int] = mapped_column(
+        ForeignKey("titles.id", ondelete="CASCADE"), primary_key=True
+    )
+    anilist_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    average_score: Mapped[int | None] = mapped_column(Integer)
+    genres: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    studios: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
+    relations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
+    format: Mapped[str | None] = mapped_column(String(16))
+    season: Mapped[str | None] = mapped_column(String(16))
+    season_year: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str | None] = mapped_column(String(16))
+    episodes: Mapped[int | None] = mapped_column(Integer)
+    collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_refresh_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )

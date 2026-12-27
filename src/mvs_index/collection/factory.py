@@ -2,6 +2,7 @@ from pathlib import Path
 
 from mvs_index.collection.anilist import AniListChartProvider
 from mvs_index.collection.anilist_calendar import AniListCalendarProvider
+from mvs_index.collection.anilist_details import AniListDetailsProvider
 from mvs_index.collection.anilist_episodes import AniListEpisodeProvider
 from mvs_index.collection.anilist_rate_limit import (
     AniListCooldown,
@@ -25,6 +26,7 @@ from mvs_index.collection.posters import PosterCollector, PosterLibrary
 from mvs_index.collection.prices import PriceCollector
 from mvs_index.collection.steam import SteamCurrentPlayersProvider
 from mvs_index.collection.stooq import StooqPriceProvider
+from mvs_index.collection.title_details import TitleDetailsCollector
 from mvs_index.collection.yahoo import YahooPriceProvider
 from mvs_index.collection.yahoo_news import YahooNewsProvider
 from mvs_index.db.engine import get_session_factory
@@ -73,6 +75,11 @@ def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Coll
                 PosterLibrary(Path(settings.poster_dir)),
                 AniListRateLimitedClient(fetcher, cooldown, "episode_airings"),
             ),
+            cooldown=cooldown,
+        ),
+        TitleDetailsCollector(
+            AniListDetailsProvider(AniListRateLimitedClient(fetcher, cooldown, "anilist_details")),
+            resolved_clock,
             cooldown=cooldown,
         ),
         SteamCollector(SteamCurrentPlayersProvider(fetcher), resolved_clock),

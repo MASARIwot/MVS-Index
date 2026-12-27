@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.analysis.mentions import visible_poster_url
+from mvs_index.analysis.title_details import TitleDetailsReader
 from mvs_index.calendar.payloads import calendar_event_payload
 from mvs_index.calendar.store import CalendarStore
 from mvs_index.collection.posters import PosterLibrary
@@ -100,7 +101,7 @@ async def title_page_payload(
         )
     ).all()
 
-    return {
+    payload: dict[str, object] = {
         "id": title.id,
         "kind": title.kind,
         "name_en": title.name_en,
@@ -130,3 +131,7 @@ async def title_page_payload(
             for symbol, name_en, name_uk in companies
         ],
     }
+    details = await TitleDetailsReader().read(session, title)
+    if details:
+        payload["details"] = details
+    return payload
