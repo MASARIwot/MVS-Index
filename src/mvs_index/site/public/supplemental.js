@@ -383,7 +383,7 @@
       if (!match) {
         continue;
       }
-      const [, source, , kind, id] = match;
+      const [, source, titleId, kind, id] = match;
       const url =
         source === "tmdb"
           ? `https://www.themoviedb.org/${kind}/${id}`
@@ -392,7 +392,13 @@
         found.set(url, {
           source,
           url,
-          label: image.alt || image.dataset.posterName || (source === "tmdb" ? `TMDB ${id}` : `TVmaze ${id}`),
+          label:
+            image.alt ||
+            image.dataset.posterName ||
+            [...view.querySelectorAll(`a[href="/titles/${titleId}"]`)]
+              .map((anchor) => anchor.textContent.trim())
+              .find(Boolean) ||
+            (source === "tmdb" ? `TMDB ${id}` : `TVmaze ${id}`),
         });
       }
     }
