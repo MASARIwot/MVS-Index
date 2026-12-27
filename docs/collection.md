@@ -53,6 +53,8 @@ The worker collects descriptive metadata only for anime titles already stored wi
 
 The separate `title_details` table stores a short plain-text description, genres, average score, main animation studios with their AniList IDs, prequels and sequels, format, season and year, release status, and total episodes. These records do not change popularity or trending snapshots, admin studio records, or company and ticker mappings. Related titles are not added to the database.
 
+The same request asks for all `studios`. Main animation studios remain in `title_details.studios`; the remaining companies are stored in `title_details.other_studios` with their AniList IDs and names, deduplicated by ID. This adds no scheduled requests. Existing titles receive the additional data during their normal daily refresh.
+
 This collector uses the shared AniList cooldown and `Retry-After` handling. Other request failures preserve previously stored metadata and are retried after 15 minutes. If AniList omits a requested title, its previous metadata remains and the worker checks again after 24 hours.
 
 `GET /api/v1/titles/{id}` returns available stored metadata in `details` and omits missing fields. A related title includes a local `title_id` only when MVS-Index currently stores that anime title. The API and title page read only Postgres.

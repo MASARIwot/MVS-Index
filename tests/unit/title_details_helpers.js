@@ -75,9 +75,11 @@ for (const expected of [
 }
 assert.ok(!full.textContent.includes("Adaptation"));
 const links = find(full, (node) => node.tag === "a");
-assert.equal(links.length, 1);
-assert.equal(links[0].href, "/titles/7");
-assert.equal(links[0].textContent, "Previous");
+assert.equal(links.length, 2);
+assert.equal(links[0].href, "/studios/11");
+assert.equal(links[0].textContent, "MADHOUSE");
+assert.equal(links[1].href, "/titles/7");
+assert.equal(links[1].textContent, "Previous");
 assert.equal(
   find(full, (node) => node.dataset.anilistStudioId === "11")[0].textContent,
   "MADHOUSE",
@@ -97,5 +99,42 @@ assert.deepEqual(
 assert.ok(partial.textContent.includes("2027"));
 assert.ok(!/null|undefined|NaN/.test(partial.textContent));
 assert.equal(find(partial, (node) => node.className === "title-details-relations").length, 0);
+
+const production = renderTitleDetails(
+  {
+    studios: [{ anilist_id: 11, name: "MADHOUSE" }],
+    other_studios: [
+      { anilist_id: 11, name: "MADHOUSE" },
+      { anilist_id: 20, name: "KADOKAWA" },
+      { anilist_id: 20, name: "Duplicate" },
+      { anilist_id: 21, name: "KADOKAWA" },
+      { anilist_id: 22, name: unsafe },
+      { anilist_id: 23, name: "Toho" },
+      { anilist_id: 24, name: "Aniplex" },
+      { anilist_id: 25, name: "Netflix" },
+    ],
+  },
+  document,
+  (id) => `/titles/${id}`,
+  (id) => `/demo/studios/${id}`,
+);
+assert.ok(production.textContent.includes("Інші виробничі компанії"));
+assert.ok(!production.textContent.includes("Duplicate"));
+assert.equal(find(production, (node) => node.tag === "img").length, 0);
+const productionLinks = find(production, (node) => node.tag === "a");
+assert.deepEqual(
+  productionLinks.map((node) => node.href),
+  [11, 20, 21, 22, 23, 24, 25].map((id) => `/demo/studios/${id}`),
+);
+const others = find(production, (node) => node.className === "title-details-others")[0];
+assert.equal(others.children[1].children.length, 4);
+const more = find(production, (node) => node.tag === "details");
+assert.equal(more.length, 1);
+assert.equal(find(more[0], (node) => node.tag === "a").length, 2);
+assert.equal(
+  find(render({ other_studios: [{ anilist_id: 20, name: "KADOKAWA" }] }),
+    (node) => node.tag === "details").length,
+  0,
+);
 
 console.log("title details helpers ok");

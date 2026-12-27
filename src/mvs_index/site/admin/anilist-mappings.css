@@ -1,0 +1,148 @@
+@font-face {
+  font-family: "Marck Script";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Marck Script"), local("MarckScript-Regular"),
+    url(/fonts/marckscript-cyrillic.woff2) format("woff2");
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Marck Script";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Marck Script"), local("MarckScript-Regular"),
+    url(/fonts/marckscript-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Marck Script";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Marck Script"), local("MarckScript-Regular"),
+    url(/fonts/marckscript-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2212, U+2215;
+}
+
+@font-face {
+  font-family: "Scada";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Scada Regular"), local("Scada-Regular"),
+    url(/fonts/scada-cyrillic-ext.woff2) format("woff2");
+  unicode-range: U+0460-052F, U+20B4, U+2DE0-2DFF, U+A640-A69F;
+}
+@font-face {
+  font-family: "Scada";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Scada Regular"), local("Scada-Regular"),
+    url(/fonts/scada-cyrillic.woff2) format("woff2");
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Scada";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Scada Regular"), local("Scada-Regular"),
+    url(/fonts/scada-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Scada";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Scada Regular"), local("Scada-Regular"),
+    url(/fonts/scada-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2212, U+2215;
+}
+
+
+#anilist-mapping-panel {
+  --navy: #222262;
+  --line: #eceaf3;
+  --wash: #f6f5fb;
+  --muted: #6d6a78;
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #424242;
+  font-family: "Scada", sans-serif;
+  overflow-wrap: anywhere;
+}
+
+#anilist-mapping-panel h2,
+#anilist-mapping-panel h3 {
+  color: var(--navy);
+  font-family: "Marck Script", cursive;
+  font-weight: 400;
+}
+
+#anilist-mapping-panel h2 {
+  margin-top: 0;
+  font-size: 1.55rem;
+}
+
+#anilist-mapping-panel h3 {
+  font-size: 1.25rem;
+  margin: 1.25rem 0 0.5rem;
+}
+
+#anilist-mapping-panel form {
+  padding: 0.1rem 0.75rem 0.85rem;
+  border-radius: 10px;
+  background: url(/img/ignasi_pattern_s.png);
+}
+
+.anilist-mapping-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.anilist-mapping-list li {
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0;
+}
+
+.anilist-mapping-list strong {
+  color: var(--navy);
+}
+
+.anilist-mapping-list p {
+  margin: 0.3rem 0 0.5rem;
+  color: var(--muted);
+}
+
+#anilist-mapping-panel button {
+  font-family: inherit;
+  color: #ffffff;
+  background: var(--navy);
+  border: 1px solid var(--navy);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#anilist-mapping-panel #anilist-confirmed-list button {
+  color: var(--navy);
+  background: var(--wash);
+}
+
+#anilist-mapping-panel button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+#anilist-mapping-panel button:focus-visible,
+#anilist-mapping-panel select:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+
+#anilist-mapping-panel select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-family: inherit;
+}

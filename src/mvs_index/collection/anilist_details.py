@@ -36,7 +36,7 @@ query TitleDetails($ids: [Int], $perPage: Int) {
       seasonYear
       status
       episodes
-      studios(isMain: true) {
+      studios {
         edges {
           isMain
           node { id name isAnimationStudio }
@@ -157,14 +157,16 @@ class AniListDetails:
     season_year: int | None = None
     status: str | None = None
     episodes: int | None = None
+    other_studios: tuple[tuple[int, str], ...] = ()
 
 
-def _studios(value: Any) -> tuple[tuple[int, str], ...]:
+def _studios(value: Any, *, main: bool = True) -> tuple[tuple[int, str], ...]:
     studios: dict[int, str] = {}
     for raw in _list(_dict(value).get("edges")):
         edge = _dict(raw)
         node = _dict(edge.get("node"))
-        if edge.get("isMain") is not True or node.get("isAnimationStudio") is not True:
+        is_main = edge.get("isMain") is True and node.get("isAnimationStudio") is True
+        if is_main != main:
             continue
         studio_id = positive_int(node.get("id"))
         name = _text(node.get("name"))
@@ -214,12 +216,20 @@ def parse_details(row: Any) -> AniListDetails | None:
         if isinstance(score, int) and not isinstance(score, bool) and 0 <= score <= 100
         else None
     )
+    studios = _studios(data.get("studios"))
+    main_ids = {studio_id for studio_id, _ in studios}
+    other_studios = tuple(
+        (studio_id, name)
+        for studio_id, name in _studios(data.get("studios"), main=False)
+        if studio_id not in main_ids
+    )
     return AniListDetails(
         anilist_id=media_id,
         description=short_description(data.get("description")),
         average_score=average_score,
         genres=tuple(genres[:MAX_GENRES]),
-        studios=_studios(data.get("studios")),
+        studios=studios,
+        other_studios=other_studios,
         relations=_relations(data.get("relations"), media_id),
         format=_enum(data.get("format"), FORMATS),
         season=_enum(data.get("season"), SEASONS),

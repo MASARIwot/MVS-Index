@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mvs_index.companies.anilist_mappings import AniListMappingStore
 from mvs_index.companies.draft import (
     CompanyError,
     CompanyNotFound,
@@ -64,6 +65,9 @@ class StoredStudioLink:
 
 class CompanyStore:
     """Stores titles, studios, and ticker links. Reads only stored mappings."""
+
+    def __init__(self, anilist_mappings: AniListMappingStore | None = None) -> None:
+        self._anilist_mappings = anilist_mappings or AniListMappingStore()
 
     async def list_cards(self, session: AsyncSession) -> list[CompanyCard]:
         tickers = await self.list_tickers(session)
@@ -297,6 +301,22 @@ class CompanyStore:
                     name_uk=title.name_uk,
                 )
             )
+        derived = await self._anilist_mappings.titles_by_ticker(session, ticker_id)
+        for mapped_ticker_id, studio_titles in derived.items():
+            linked = grouped.setdefault(mapped_ticker_id, [])
+            seen = {title.id for title in linked}
+            for studio_title in studio_titles:
+                if studio_title.id not in seen:
+                    linked.append(
+                        LinkedTitle(
+                            id=studio_title.id,
+                            kind=studio_title.kind,
+                            name_en=studio_title.name_en,
+                            name_uk=studio_title.name_uk,
+                        )
+                    )
+                    seen.add(studio_title.id)
+            linked.sort(key=lambda item: (item.name_en, item.id))
         return grouped
 
     async def _studios_by_ticker(

@@ -23,6 +23,7 @@ class TitleDetailsReader:
             "average_score",
             "genres",
             "studios",
+            "other_studios",
             "format",
             "season",
             "season_year",
