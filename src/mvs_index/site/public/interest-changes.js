@@ -1,4 +1,4 @@
-/* Homepage view of observed changes in stored anime interest. */
+/* Homepage preview and page for observed changes in stored anime interest. */
 (function (root) {
   const model = typeof module !== "undefined" && module.exports
     ? require("./interest-changes-model.js")
@@ -129,6 +129,163 @@
     const fraction = raw / (10 ** exponent);
     const factor = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
     return factor * (10 ** exponent);
+  }
+
+  function errorNotice(retry) {
+    const error = element("div", "interest-error");
+    error.setAttribute("role", "alert");
+    error.append(
+      element("p", "", "Не вдалося отримати збережену історію аніме."),
+      button("Спробувати ще раз", "interest-button", retry, "retry"),
+    );
+    return error;
+  }
+
+  function summaryNotice(result, today, partialDays) {
+    const wrap = element("div", "interest-summary");
+    const line = element("div", "interest-date-line");
+    line.append(
+      element("span", "interest-dates", `${rangeLabel(result.start, result.end)} · дані AniList`),
+      element("span", "interest-count", `Можна порівняти: ${number(result.comparableCount)} із ${number(result.total)} тайтлів`),
+    );
+    wrap.append(line);
+    if (result.start === today || result.end === today) {
+      wrap.append(element(
+        "p",
+        "interest-notice",
+        `${dayLabel(today)} — попередні дані: поточний день за UTC ще триває, і наступний збір може їх оновити.`,
+      ));
+    }
+    const partial = [...partialDays]
+      .filter((day) => day >= result.start && day <= result.end)
+      .sort();
+    if (partial.length) {
+      wrap.append(element(
+        "p",
+        "interest-notice",
+        `Частковий збір даних: ${groupedDays(partial)}. Для деяких тайтлів значення можуть бути відсутні.`,
+      ));
+    }
+    return wrap;
+  }
+
+  function internalLink(href, className, text) {
+    const anchor = element("a", className, text);
+    anchor.href = href;
+    anchor.dataset.link = "";
+    return anchor;
+  }
+
+  class InterestChangesPreview {
+    constructor({ history, reload, pagePath }) {
+      this.history = history;
+      this.reload = reload;
+      this.pagePath = pagePath;
+      this.destroyed = false;
+      this.root = element("section", "card interest-changes interest-preview");
+      this.root.id = "interest-changes";
+      this.root.setAttribute("aria-labelledby", "interest-changes-heading");
+      this.render();
+    }
+
+    destroy() {
+      this.destroyed = true;
+    }
+
+    async retry() {
+      this.root.querySelector(".interest-error")?.replaceChildren(element("p", "", "Завантаження…"));
+      this.root.setAttribute("aria-busy", "true");
+      try {
+        this.history = await this.reload();
+      } catch (_error) {
+        this.history = null;
+      }
+      if (this.destroyed) return;
+      this.root.setAttribute("aria-busy", "false");
+      this.render();
+      const target = this.root.querySelector('[data-interest-focus="retry"]')
+        || this.root.querySelector("#interest-changes-heading");
+      if (target) target.focus({ preventScroll: true });
+    }
+
+    render() {
+      const heading = element("h2", "", "Зміни інтересу до аніме");
+      heading.id = "interest-changes-heading";
+      heading.tabIndex = -1;
+      this.root.replaceChildren(heading);
+
+      const payload = this.history;
+      if (!payload || !Array.isArray(payload.items)) {
+        this.root.append(errorNotice(() => this.retry()));
+      } else {
+        const history = new InterestHistory(payload.items);
+        const period = history.periods()[0];
+        if (!period) {
+          this.root.append(element("p", "interest-note", "Збережених даних AniList про аніме ще немає."));
+        } else {
+          this.renderEntries(history, period, payload);
+        }
+      }
+      const footer = element("div", "interest-preview-footer");
+      footer.append(internalLink(this.pagePath, "interest-preview-link", "Усі зміни інтересу та порівняння"));
+      this.root.append(footer);
+    }
+
+    renderEntries(history, period, payload) {
+      const metric = METRICS.anilist_trending;
+      const result = new InterestComparison(history, metric.key, period.start, period.end).calculate();
+      const serverTime = payload.as_of ? new Date(payload.as_of) : new Date();
+      const current = Number.isFinite(serverTime.getTime()) ? serverTime : new Date();
+      const partial = new Set(Array.isArray(payload.partial_days) ? payload.partial_days : []);
+      this.root.append(summaryNotice(result, current.toISOString().slice(0, 10), partial));
+
+      let entries = result.growth;
+      let description = `${metric.label} · найбільше зростання за день`;
+      if (!result.comparableCount) {
+        entries = result.insufficient;
+        description = "Порівняння за цей період поки недоступне. Показано останні збережені значення активності на AniList.";
+      }
+      this.root.append(element("p", "interest-note interest-preview-description", description));
+      if (!entries.length) {
+        this.root.append(element("p", "interest-note", "За цей період немає тайтлів зі зростанням."));
+        return;
+      }
+      const list = element("ul", "interest-list interest-preview-list");
+      for (const entry of entries.slice(0, PAGE_SIZE)) {
+        list.append(this.renderEntry(entry, metric));
+      }
+      this.root.append(list);
+    }
+
+    renderEntry(entry, metric) {
+      const row = element("li", "interest-row");
+      row.dataset.titleId = String(entry.title.id);
+      const anchor = internalLink(`${this.pagePath}?title=${encodeURIComponent(entry.title.id)}`, "interest-select");
+      anchor.title = entry.title.name;
+      const info = element("span", "interest-info");
+      const name = element("span", "interest-name", entry.title.name);
+      name.lang = "en";
+      info.append(name);
+      if (entry.comparable) {
+        info.append(element("span", "interest-values", `${number(entry.startValue)} → ${number(entry.endValue)}`));
+      } else if (entry.latest) {
+        info.append(element(
+          "span",
+          "interest-values",
+          `${dayLabel(entry.latest.day)}: ${number(entry.latest.value)} ${metric.unit}`,
+        ));
+      } else {
+        info.append(element("span", "interest-explanation", "Немає даних"));
+      }
+      anchor.append(poster(entry.title), info);
+      if (entry.comparable) {
+        const delta = element("span", "interest-delta");
+        delta.append(changeNode(entry.change), element("span", "interest-unit", metric.unit));
+        anchor.append(delta);
+      }
+      row.append(anchor);
+      return row;
+    }
   }
 
   class InterestChart {
@@ -425,7 +582,7 @@
   }
 
   class InterestChangesView {
-    constructor({ history, reload, titlePath, now = () => new Date() }) {
+    constructor({ history, reload, titlePath, initialTitleId = null, now = () => new Date() }) {
       this.reload = reload;
       this.titlePath = titlePath;
       this.now = now;
@@ -435,8 +592,8 @@
       this.metric = "anilist_trending";
       this.periodKey = "day";
       this.direction = "growth";
-      this.selectedId = null;
-      this.explicitSelection = false;
+      this.selectedId = initialTitleId;
+      this.explicitSelection = initialTitleId !== null;
       this.comparisons = [];
       this.showSingle = false;
       this.chart = null;
@@ -589,19 +746,13 @@
       if (this.chart) this.chart.destroy();
       this.chart = null;
 
-      const heading = element("h2", "", "Зміни інтересу до аніме");
+      const heading = element("h1", "", "Зміни інтересу до аніме");
       heading.id = "interest-changes-heading";
       heading.tabIndex = -1;
       this.root.replaceChildren(heading);
 
       if (this.failed) {
-        const error = element("div", "interest-error");
-        error.setAttribute("role", "alert");
-        error.append(
-          element("p", "", "Не вдалося отримати збережену історію аніме."),
-          button("Спробувати ще раз", "interest-button", () => this.retry(), "retry"),
-        );
-        this.root.append(error);
+        this.root.append(errorNotice(() => this.retry()));
         return;
       }
       if (!this.result) {
@@ -639,32 +790,7 @@
     }
 
     renderSummary() {
-      const result = this.result;
-      const wrap = element("div", "interest-summary");
-      const line = element("div", "interest-date-line");
-      line.append(
-        element("span", "interest-dates", `${rangeLabel(result.start, result.end)} · дані AniList`),
-        element("span", "interest-count", `Можна порівняти: ${number(result.comparableCount)} із ${number(result.total)} тайтлів`),
-      );
-      wrap.append(line);
-      if (result.start === this.today || result.end === this.today) {
-        wrap.append(element(
-          "p",
-          "interest-notice",
-          `${dayLabel(this.today)} — попередні дані: поточний день за UTC ще триває, і наступний збір може їх оновити.`,
-        ));
-      }
-      const partial = [...this.partialDays]
-        .filter((day) => day >= result.start && day <= result.end)
-        .sort();
-      if (partial.length) {
-        wrap.append(element(
-          "p",
-          "interest-notice",
-          `Частковий збір даних: ${groupedDays(partial)}. Для деяких тайтлів значення можуть бути відсутні.`,
-        ));
-      }
-      return wrap;
+      return summaryNotice(this.result, this.today, this.partialDays);
     }
 
     controlGroup(label, name, options, current, onChange) {
@@ -1109,7 +1235,7 @@
     }
   }
 
-  const api = { InterestChangesView, InterestChart };
+  const api = { InterestChangesView, InterestChangesPreview, InterestChart };
   root.MvsInterest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

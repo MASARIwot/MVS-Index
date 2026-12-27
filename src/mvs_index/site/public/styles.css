@@ -799,6 +799,13 @@ h3 {
 .home-news {
   padding: 0.75rem 0.9rem 0.8rem;
 }
+.home-popularity-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 0.75rem;
+}
 .title-trends .stack > li {
   padding: 0.28rem 0;
 }

@@ -617,3 +617,31 @@
     padding: 0.7rem;
   }
 }
+
+.interest-preview-list {
+  margin-top: 0.65rem;
+}
+
+.interest-preview .interest-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.interest-changes a.interest-select {
+  text-decoration: none;
+}
+
+.interest-changes a.interest-select:hover .interest-name {
+  text-decoration: underline;
+}
+
+.interest-preview-footer {
+  margin-top: 0.85rem;
+}
+
+.interest-preview-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: underline;
+}

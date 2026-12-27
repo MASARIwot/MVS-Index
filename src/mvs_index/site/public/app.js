@@ -432,6 +432,9 @@ function parseRoute(pathname) {
   if (clean === `${BASE}/ranking`) {
     return { name: "ranking", nav: "ranking" };
   }
+  if (clean === `${BASE}/interest`) {
+    return { name: "interest", nav: "today" };
+  }
   if (!BASE && clean === "/popularity" && window.MvsPopularity) {
     return { name: "popularity", nav: "popularity" };
   }
@@ -1901,24 +1904,49 @@ async function renderToday(view) {
     );
   };
   paintHomeChart();
-  trendsCard.append(newsLink("popularity", "уся популярність"));
-  trendsCard.append(link(sitePath("/ranking"), "Рейтинг"));
+  const popularityLinks = el("div", "home-popularity-links");
+  popularityLinks.append(
+    newsLink("popularity", "уся популярність"),
+    link(sitePath("/ranking"), "Рейтинг"),
+  );
+  trendsCard.append(popularityLinks);
   layout.center.append(trendsCard);
 
   view.append(layout.wrap);
   if (interestChanges) interestChanges.destroy();
-  interestChanges = new window.MvsInterest.InterestChangesView({
+  interestChanges = new window.MvsInterest.InterestChangesPreview({
     history: mentionHistory,
-    titlePath,
+    pagePath: sitePath("/interest"),
     reload: async () => {
-      cache.delete("/api/v1/mentions/history");
-      const history = await readJson("/api/v1/mentions/history");
+      const history = await reloadInterestHistory();
       if (history && Array.isArray(history.items) && chartHost.isConnected) {
         mentionHistory = history;
         paintHomeChart();
       }
       return history;
     },
+  });
+  view.append(interestChanges.root);
+}
+
+function reloadInterestHistory() {
+  cache.delete("/api/v1/mentions/history");
+  return readJson("/api/v1/mentions/history");
+}
+
+async function renderInterestPage(view, currentRender) {
+  const [status, history] = await Promise.all([
+    readJson("/api/v1/status").catch(() => null),
+    readJson("/api/v1/mentions/history").catch(() => null),
+  ]);
+  if (currentRender !== renderSequence) return;
+  setUpdated(status);
+  const initialTitleId = storedTitleId(new URLSearchParams(location.search).get("title"));
+  interestChanges = new window.MvsInterest.InterestChangesView({
+    history,
+    titlePath,
+    initialTitleId,
+    reload: reloadInterestHistory,
   });
   view.append(interestChanges.root);
 }
@@ -3720,6 +3748,8 @@ async function render() {
     view.replaceChildren();
     if (route.name === "today") {
       await renderToday(view);
+    } else if (route.name === "interest") {
+      await renderInterestPage(view, currentRender);
     } else if (route.name === "ranking") {
       await renderRanking(view);
     } else if (route.name === "popularity") {
