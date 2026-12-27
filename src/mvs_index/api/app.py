@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.analysis.anime_news import latest_anime_news_payloads
+from mvs_index.analysis.collection_days import PartialCollectionReader
 from mvs_index.analysis.headlines import latest_news_payloads
 from mvs_index.analysis.history import index_history_payload, price_history_payload
 from mvs_index.analysis.journal import DISCLAIMER
@@ -252,6 +253,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "as_of": datetime.now(UTC).isoformat(),
             "items": await mention_history_payloads(session, posters=posters),
+            "partial_days": [
+                day.isoformat() for day in sorted(await PartialCollectionReader(session).read())
+            ],
         }
 
     @app.get("/api/v1/facts")
