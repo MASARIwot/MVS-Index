@@ -16,7 +16,7 @@
     { color: "#b45309", dash: "8 5", marker: "square" },
     { color: "#0f766e", dash: "2 5", marker: "diamond" },
   ];
-  const STORED_POSTER = /^\/posters\/[1-9][0-9]*\.(jpg|jpeg|png|webp)$/;
+  const STORED_POSTER = /^\/posters\/(?:[1-9][0-9]*|(?:tmdb|tvmaze)-[1-9][0-9]*-(?:tv|movie|show)-[1-9][0-9]*-[1-9][0-9]*)\.(jpg|jpeg|png|webp)$/;
 
   function element(tag, className = "", text) {
     const node = document.createElement(tag);
@@ -99,6 +99,7 @@
       const image = element("img");
       image.src = title.posterUrl;
       image.alt = "";
+      image.dataset.posterName = title.name;
       image.loading = "lazy";
       image.decoding = "async";
       image.width = 48;

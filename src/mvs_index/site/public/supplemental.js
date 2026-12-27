@@ -392,7 +392,7 @@
         found.set(url, {
           source,
           url,
-          label: image.alt || (source === "tmdb" ? `TMDB ${id}` : `TVmaze ${id}`),
+              label: image.alt || image.dataset.posterName || (source === "tmdb" ? `TMDB ${id}` : `TVmaze ${id}`),
         });
       }
     }
