@@ -6,6 +6,7 @@ import asyncio
 import json
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
@@ -25,6 +26,13 @@ def _rate_reset(response: httpx.Response) -> str | None:
     if response.headers.get("X-RateLimit-Remaining") == "0":
         return response.headers.get("X-RateLimit-Reset")
     return None
+
+
+@dataclass(frozen=True)
+class ConditionalResponse:
+    data: bytes | None
+    etag: str | None = None
+    not_modified: bool = False
 
 
 class _Redirect(Exception):
@@ -83,24 +91,50 @@ class SourceHttpClient:
         max_bytes: int = 20_000_000,
         allow_404: bool = False,
         follow_redirects: bool = False,
+        body: Mapping[str, Any] | None = None,
+        timeout_seconds: float | None = None,
     ) -> bytes | None:
         for attempt in range(4):
             try:
-                return await self._request(
+                response = await self._request(
                     url,
                     params=params,
                     form=form,
+                    body=body,
+                    timeout_seconds=timeout_seconds,
                     accept=accept,
                     max_bytes=max_bytes,
                     allow_404=allow_404,
                     follow_redirects=follow_redirects,
                 )
+                return response.data
             except _Redirect as redirect:
                 if attempt == 3:
                     raise ProviderError(f"{self.provider}: too many redirects") from None
                 url = urljoin(url, redirect.location)
                 params = None
         raise ProviderError(f"{self.provider}: too many redirects")
+
+    async def conditional(
+        self,
+        url: str,
+        *,
+        etag: str | None = None,
+        params: Params | None = None,
+        accept: str | None = None,
+        allow_404: bool = False,
+    ) -> ConditionalResponse:
+        """GET a resource, reusing a stored ETag when the caller has one."""
+        return await self._request(
+            url,
+            params=params,
+            form=None,
+            accept=accept,
+            max_bytes=20_000_000,
+            allow_404=allow_404,
+            follow_redirects=False,
+            etag=etag,
+        )
 
     async def _request(
         self,
@@ -112,7 +146,10 @@ class SourceHttpClient:
         max_bytes: int,
         allow_404: bool,
         follow_redirects: bool,
-    ) -> bytes | None:
+        body: Mapping[str, Any] | None = None,
+        timeout_seconds: float | None = None,
+        etag: str | None = None,
+    ) -> ConditionalResponse:
         parsed = urlparse(url)
         host = (parsed.hostname or "").lower()
         if (
@@ -127,6 +164,9 @@ class SourceHttpClient:
         headers = {"User-Agent": USER_AGENT}
         if accept:
             headers["Accept"] = accept
+        if etag:
+            headers["If-None-Match"] = etag
+        posting = form is not None or body is not None
         query: list[tuple[str, str | int]]
         if params is None:
             query = []
@@ -146,28 +186,31 @@ class SourceHttpClient:
             try:
                 async with (
                     httpx.AsyncClient(
-                        timeout=self._timeout,
+                        timeout=timeout_seconds or self._timeout,
                         follow_redirects=False,
                         transport=self._transport,
                     ) as client,
                     client.stream(
-                        "POST" if form is not None else "GET",
+                        "POST" if posting else "GET",
                         url,
                         params=query or None,
                         data=dict(form) if form is not None else None,
+                        json=dict(body) if body is not None else None,
                         headers=headers,
                     ) as response,
                 ):
                     status = response.status_code
                     if (
                         follow_redirects
-                        and form is None
+                        and not posting
                         and status in (301, 302, 303, 307, 308)
                         and response.headers.get("Location")
                     ):
                         raise _Redirect(response.headers["Location"])
                     if status == 404 and allow_404:
-                        return None
+                        return ConditionalResponse(None)
+                    if status == 304 and etag:
+                        return ConditionalResponse(None, etag, not_modified=True)
                     if status == 429:
                         limited = HttpRateLimitError(
                             f"{self.provider}: HTTP 429",
@@ -194,7 +237,7 @@ class SourceHttpClient:
                         if size > max_bytes:
                             raise ProviderError(f"{self.provider}: response is too large")
                         chunks.append(chunk)
-                    return b"".join(chunks)
+                    return ConditionalResponse(b"".join(chunks), response.headers.get("ETag"))
             except (httpx.HTTPError, httpx.InvalidURL):
                 raise ProviderError(f"{self.provider}: request failed") from None
             finally:
@@ -210,6 +253,9 @@ class SourceHttpClient:
         data = await self.request(url, **kwargs)
         if data is None:
             return None
+        return self.decode(data)
+
+    def decode(self, data: bytes) -> Any:
         try:
             return json.loads(data)
         except (ValueError, UnicodeDecodeError):

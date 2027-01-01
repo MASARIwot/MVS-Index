@@ -110,6 +110,14 @@
         return null;
       }
       const node = element("span", "source-credit");
+      if (info.source === "mikai") {
+        const anchor = element("a", "", "Дані: mikai.me");
+        anchor.href = "https://mikai.me";
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        node.append(anchor);
+        return node;
+      }
       node.append(document.createTextNode("Джерело: "));
       const name = text(info.name) || text(info.source);
       let url = "";
@@ -149,7 +157,8 @@
       if (split) {
         recordSource(field);
         const info = provenance[field];
-        if (!info || info.source === "anilist") {
+        // The overview footer carries one shared Mikai credit.
+        if (!info || info.source === "anilist" || info.source === "mikai") {
           return;
         }
       }
@@ -162,7 +171,7 @@
     const description = text(details.description);
     if (description) {
       const paragraph = element("p", "title-details-description", description);
-      paragraph.lang = "en";
+      paragraph.lang = details.description_lang === "uk" ? "uk" : "en";
       section.append(paragraph);
       appendCredit(section, "description");
     }

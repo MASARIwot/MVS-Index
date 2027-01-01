@@ -111,7 +111,7 @@ class _PlainTextParser(HTMLParser):
             self.parts.append(data)
 
 
-def short_description(value: Any) -> str | None:
+def short_description(value: Any, limit: int = DESCRIPTION_LIMIT) -> str | None:
     if not isinstance(value, str):
         return None
     # AniList marks spoilers with ~!...!~.
@@ -131,15 +131,18 @@ def short_description(value: Any) -> str | None:
         text.strip(),
         flags=re.IGNORECASE,
     )
-    cleaned = _text(text)
-    if cleaned is None or len(cleaned) <= DESCRIPTION_LIMIT:
+    return truncate_description(_text(text), limit)
+
+
+def truncate_description(cleaned: str | None, limit: int = DESCRIPTION_LIMIT) -> str | None:
+    if cleaned is None or len(cleaned) <= limit:
         return cleaned
 
-    prefix = cleaned[: DESCRIPTION_LIMIT - 1]
+    prefix = cleaned[: limit - 1]
     sentences = list(re.finditer(r"[.!?…](?=\s|$)", prefix))
-    if sentences and sentences[-1].end() >= DESCRIPTION_LIMIT // 2:
+    if sentences and sentences[-1].end() >= limit // 2:
         return prefix[: sentences[-1].end()]
-    if cleaned[DESCRIPTION_LIMIT - 1] != " " and " " in prefix:
+    if cleaned[limit - 1] != " " and " " in prefix:
         prefix = prefix.rsplit(" ", 1)[0]
     return prefix.rstrip(" ,;:-") + "…"
 

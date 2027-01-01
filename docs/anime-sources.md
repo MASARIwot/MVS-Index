@@ -15,6 +15,7 @@ AniList remains the primary source. The worker collects additional data for anim
 | [TMDB](https://developer.themoviedb.org/) | Missing posters | Every 30 days | `TMDB_API_KEY` |
 | [Media Arts Database](https://mediaarts-db.artmuseums.go.jp/) | Japanese titles, creators, publishers, and descriptions | Weekly | None |
 | [Japanese Wikipedia](https://ja.wikipedia.org/) | Japanese titles, creators, publishers, and short article descriptions | Weekly | None |
+| [Mikai](https://api.mikai.me/public/docs) | Ukrainian titles and descriptions, dubbing and subtitle teams, and its own popularity statistics | Daily | None |
 
 `TMDB_API_KEY` accepts a TMDB v3 API key or a v4 read access token. Each optional source is disabled when its key is empty. Add keys to the server's `.env`, which Docker Compose passes to both `api` and `worker`, and recreate those services during a normal deployment. Set `SUPPLEMENTAL_SOURCES_ENABLED=false` to stop all supplemental collection.
 
@@ -26,7 +27,7 @@ Migration `0017_additional_anime_sources` adds separate tables linked to the exi
 
 Identifiers are matched through stored AniList identifiers. The collectors do not match titles by name. Conflicting mappings, ambiguous seasons, and season-specific identifiers shared by several local titles remain unresolved. The read-only admin endpoint `/api/v1/admin/sources` and the admin panel show collection status and unresolved mappings.
 
-AniList values take priority. Missing metadata is filled from Anime News Network, then Wikidata, AnimeSchedule.net, and TVmaze. Each stored field records its source and collection time. The title page links displayed supplemental data to the relevant entry.
+Except for the Ukrainian text described under Mikai, AniList values take priority. Missing metadata is filled from Anime News Network, then Wikidata, AnimeSchedule.net, and TVmaze. Each stored field records its source and collection time. The title page links displayed supplemental data to the relevant entry.
 
 Scores from other providers keep their original scale. Popularity from each provider is stored as a separate series. Episodes are stored only when the provider publishes a broadcast time. AniList episodes take priority, followed by AnimeSchedule.net, Shoboi Calendar, and TVmaze. Shoboi reruns are excluded. TVmaze shows with several seasons are used only when the whole series belongs to one tracked title.
 
@@ -41,6 +42,22 @@ Migration `0019_japanese_anime_sources` adds `japanese_source_records`. The Medi
 These collectors first use Wikidata cross-references. Without a cross-reference, they accept only a unique exact title that agrees with the known format and, for Media Arts Database, the known year. Unmatched and ambiguous records are stored for review and are listed by `/api/v1/admin/sources`. Only matched records appear in `supplemental.japanese` of `/api/v1/titles/{id}` and on the title page. This data is displayed separately and does not replace AniList values.
 
 If GitHub returns HTTP 403 or a rate-limit response for the datasets, the collector pauses dataset downloads and continues with SPARQL. Media Arts Database requests wait at least 3 seconds between responses. Japanese Wikipedia requests wait at least 1.5 seconds. Both send the application's identifying User-Agent and persist cooldowns after rate-limit responses.
+
+## Mikai Ukrainian data
+
+Migration `0020_mikai_source` adds `mikai_records`, `mikai_stats`, `title_localization_overrides`, and `source_client_registrations`.
+
+The collector asks `/resolve` only about the AniList IDs of titles MVS-Index already tracks and accepts a match only when Mikai returns the same ID. For each match it reads `/anime/{id}?include=releases`. It stores the Ukrainian title, description, dubbing and subtitle teams with episode counts and update dates, and popularity statistics. Video, player links, and images are not collected, and the collector never lists Mikai's catalog or creates titles.
+
+On the title page, Mikai's Ukrainian title and a shortened Ukrainian description replace the English ones. The English description and the full Ukrainian one remain under "Додаткова інформація та джерела". The API exposes the imported data in `supplemental.mikai` of `/api/v1/titles/{id}`.
+
+Imported text never overwrites `titles` or `title_details`. A Ukrainian title or description in `title_localization_overrides` takes priority and survives every refresh. A distinct Ukrainian name already stored in `titles.name_uk` also takes priority over Mikai.
+
+`mikai_stats` keeps one snapshot per title per day with views, list users, and the Mikai and Hikka scores. This series is separate from the popularity index and does not affect its formula.
+
+Every request sends the identifying `MVS-Index` User-Agent. The worker sends `POST /client` once and records success in `source_client_registrations`; a failed attempt does not stop collection and is retried after the next worker start. Requests are sequential with at least 1 second between them, unchanged cards are revalidated with `ETag`, and HTTP 429 starts a persistent cooldown that honors `Retry-After`.
+
+Backfill starts when the worker starts after deployment. To verify it, check the `mikai` entry in `/api/v1/admin/sources`, or query `source_status` and `source_collections` for `mikai` and count rows in `mikai_records`.
 
 ## Failures and caching
 
@@ -60,6 +77,7 @@ AnimeSchedule.net metadata and popularity expire after 14 days, and its episodes
 
 - Media Arts Database: credit the National Center for Art Research's Media Arts Database, link to the original record, and indicate that MVS-Index selected and arranged the data. See its [terms](https://mediaarts-db.artmuseums.go.jp/user_terms).
 - Japanese Wikipedia: link to the article and its stored revision, credit its contributors, and retain the [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) license. Images are not collected.
+- Mikai: displayed data carries the credit [Дані: mikai.me](https://mikai.me), and each translation names its teams. See its [terms](https://api.mikai.me/public/docs#terms).
 
 ## Sources not added
 

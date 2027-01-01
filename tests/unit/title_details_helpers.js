@@ -174,4 +174,15 @@ assert.equal(find(split.overview, (node) => node.tag === "details").length, 1);
 assert.deepEqual(split.sources.map((source) => source.source), ["anilist", "wikidata"]);
 assert.equal(find(split.summary, (node) => node.className === "source-credit").length, 2);
 assert.equal(renderTitleDetailParts(null, document, () => "/"), null);
+const localized = renderTitleDetailParts(
+  {
+    description: "Опис",
+    description_lang: "uk",
+    provenance: { description: { source: "mikai", name: "Mikai", url: "https://mikai.me" } },
+  },
+  document,
+  (id) => `/titles/${id}`,
+);
+assert.equal(find(localized.overview, (node) => node.tag === "p")[0].lang, "uk");
+assert.equal(find(localized.overview, (node) => node.className === "source-credit").length, 0);
 console.log("title details helpers ok");

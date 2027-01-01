@@ -106,7 +106,9 @@
 
   function credit(info, prefix = "Джерело: ") {
     const node = element("span", "source-credit");
-    if (info) {
+    if (info && info.source === "mikai") {
+      node.append(mikaiCredit(null));
+    } else if (info) {
       node.append(document.createTextNode(prefix));
       node.append(externalLink(info.url || info.source_url, info.name || info.source_name || info.source));
     }
@@ -137,10 +139,10 @@
     }).format(date);
   }
 
-  function fact(container, label, value) {
+  function fact(container, label, value, wide = label === "Опис") {
     const row = element(
       "div",
-      label === "Опис" ? "title-details-fact supplemental-wide" : "title-details-fact",
+      wide ? "title-details-fact supplemental-wide" : "title-details-fact",
     );
     const dd = element("dd");
     if (value instanceof Node) {
@@ -193,12 +195,217 @@
     return value;
   }
 
+  const MIKAI_CREDIT = "Дані: mikai.me";
+  const MIKAI_KINDS = new Map([
+    ["voice", "Озвучення"],
+    ["sub", "Субтитри"],
+  ]);
+  const MIKAI_LISTS = new Map([
+    ["watching", "Дивляться"],
+    ["completed", "Переглянули"],
+    ["planned", "Заплановано"],
+    ["paused", "Відклали"],
+    ["dropped", "Покинули"],
+  ]);
+  const MIKAI_TEAM_PREVIEW = 3;
+  const MIKAI_HISTORY_LIMIT = 30;
+
+  function mikaiCredit(data) {
+    const info = (data && data.attribution) || {};
+    return externalLink(info.url || "https://mikai.me", info.text || MIKAI_CREDIT);
+  }
+
+  function mikaiData(payload) {
+    const data = payload && payload.supplemental && payload.supplemental.mikai;
+    return data && typeof data === "object" ? data : null;
+  }
+
+  function formatNumber(value) {
+    return Number(value).toLocaleString("uk-UA");
+  }
+
+  function isNumber(value) {
+    return typeof value === "number" && Number.isFinite(value);
+  }
+
+  function mikaiReleases(data) {
+    return list(data.releases).filter(
+      (release) =>
+        release &&
+        MIKAI_KINDS.has(release.kind) &&
+        list(release.teams).some((team) => team && team.name),
+    );
+  }
+
+  function releaseItem(release) {
+    const item = element("li");
+    list(release.teams)
+      .filter((team) => team && team.name)
+      .forEach((team, index) => {
+        if (index) {
+          item.append(document.createTextNode(" і "));
+        }
+        item.append(externalLink(team.url, team.name));
+      });
+    const notes = [];
+    if (release.collaboration) {
+      notes.push("спільний реліз");
+    }
+    if (isNumber(release.episodes) && release.episodes > 0) {
+      notes.push(`епізодів: ${formatNumber(release.episodes)}`);
+    }
+    const updated = collected(release.updated_at);
+    if (updated) {
+      notes.push(`оновлено ${updated}`);
+    }
+    if (notes.length) {
+      item.append(element("span", "muted", ` · ${notes.join(" · ")}`));
+    }
+    return item;
+  }
+
+  function mikaiTeams(data) {
+    const releases = mikaiReleases(data);
+    if (!releases.length) {
+      return null;
+    }
+    const names = [
+      ...new Set(releases.flatMap((release) => list(release.teams).map((team) => team && team.name))),
+    ].filter(Boolean);
+    const preview = names.slice(0, MIKAI_TEAM_PREVIEW).join(", ");
+    const rest = names.length - MIKAI_TEAM_PREVIEW;
+    const disclosure = element("details", "title-details-disclosure mikai-teams");
+    disclosure.append(
+      element(
+        "summary",
+        "",
+        `Український переклад: ${preview}${rest > 0 ? ` та ще ${rest}` : ""}`,
+      ),
+    );
+    const groups = element("dl", "title-details-facts mikai-team-groups");
+    for (const [kind, label] of MIKAI_KINDS) {
+      const matching = releases.filter((release) => release.kind === kind);
+      if (!matching.length) {
+        continue;
+      }
+      const items = element("ul", "title-details-list");
+      items.append(...matching.map(releaseItem));
+      fact(groups, label, items);
+    }
+    disclosure.append(groups);
+    return disclosure;
+  }
+
+  function mikaiOverview(payload) {
+    const data = mikaiData(payload);
+    if (!data) {
+      return null;
+    }
+    const provenance = payload.supplemental.provenance || {};
+    const teams = mikaiTeams(data);
+    const used = ["name_uk", "description"].some(
+      (field) => provenance[field] && provenance[field].source === "mikai",
+    );
+    return teams || used ? { teams, credit: mikaiCredit(data) } : null;
+  }
+
+  function mikaiScore(label, value, votes) {
+    if (!isNumber(value)) {
+      return "";
+    }
+    const count = isNumber(votes) ? ` (голосів: ${formatNumber(votes)})` : "";
+    return `${label} ${formatNumber(value)} / 10${count}`;
+  }
+
+  function mikaiCounts(point) {
+    return [
+      isNumber(point.views) ? `Перегляди: ${formatNumber(point.views)}` : "",
+      isNumber(point.list_users) ? `У списках: ${formatNumber(point.list_users)}` : "",
+    ].filter(Boolean);
+  }
+
+  function mikaiSeries(data) {
+    const points = list(data && data.stats).filter(Boolean);
+    if (!points.length) {
+      return null;
+    }
+    const latest = points[points.length - 1];
+    const summary = [
+      ...mikaiCounts(latest),
+      mikaiScore("Mikai", latest.mikai_score, latest.mikai_votes),
+      mikaiScore("Hikka", latest.hikka_score, latest.hikka_votes),
+      formatDate(latest.snapshot_date),
+    ].filter(Boolean);
+    const block = element("div", "supplemental-series mikai-series");
+    const attribution = element("span", "source-credit");
+    attribution.append(mikaiCredit(data));
+    block.append(element("p", "", summary.join(" · ")), attribution);
+
+    const lists = latest.lists || {};
+    const breakdown = [...MIKAI_LISTS]
+      .filter(([status]) => isNumber(lists[status]))
+      .map(([status, label]) => `${label}: ${formatNumber(lists[status])}`);
+    if (breakdown.length || points.length > 1) {
+      const more = element("details", "supplemental-details");
+      more.append(element("summary", "", points.length > 1 ? "Списки та історія Mikai" : "Списки Mikai"));
+      if (breakdown.length) {
+        more.append(element("p", "", breakdown.join(" · ")));
+      }
+      if (points.length > 1) {
+        const items = element("ul", "stack");
+        for (const point of points.slice(-MIKAI_HISTORY_LIMIT).reverse()) {
+          const values = [
+            ...mikaiCounts(point),
+            mikaiScore("Mikai", point.mikai_score, point.mikai_votes),
+          ].filter(Boolean);
+          items.append(element("li", "", [formatDate(point.snapshot_date), ...values].join(" · ")));
+        }
+        more.append(items);
+      }
+      block.append(more);
+    }
+    return block;
+  }
+
+  function mikaiSection(data) {
+    const section = element("section", "card supplemental-source supplemental-mikai");
+    section.dataset.source = "mikai";
+    const content = element("details", "supplemental-details");
+    const facts = element("dl", "title-details-facts");
+    fact(facts, "ID Mikai", externalLink(data.url, data.external_id));
+    if (data.title_uk) {
+      fact(facts, "Українська назва", data.title_uk);
+    }
+    if (data.description) {
+      fact(facts, "Опис", data.description);
+    }
+    const replaced = data.replaced_description;
+    if (replaced && replaced.text) {
+      const original = element("span", "", replaced.text);
+      original.lang = "en";
+      fact(facts, `Опис англійською (${replaced.name || "інше джерело"})`, original, true);
+    }
+    content.append(element("summary", "", "Показати збережені відомості"), facts);
+    const attribution = element("p", "supplemental-attribution");
+    attribution.append(mikaiCredit(data));
+    const when = collected(data.collected_at);
+    if (when) {
+      attribution.append(document.createTextNode(` · Збережено ${when}`));
+    }
+    section.append(element("h2", "", "Дані Mikai"), content, attribution);
+    return section;
+  }
+
   function renderTitle(payload) {
     const data = payload && payload.supplemental;
     if (!data || typeof data !== "object") {
       return [];
     }
     const sections = [];
+    const mikai = mikaiData(payload);
+    if (mikai) {
+      sections.push(mikaiSection(mikai));
+    }
 
     for (const source of list(data.sources)) {
       const fields = source.fields || {};
@@ -341,7 +548,8 @@
     }
 
     const popularity = list(data.popularity);
-    if (popularity.length) {
+    const mikaiStats = mikaiSeries(mikai);
+    if (popularity.length || mikaiStats) {
       const section = element("section", "card supplemental-popularity");
       section.append(element("h2", "", "Популярність в інших джерелах"));
       for (const series of popularity) {
@@ -376,6 +584,9 @@
           block.append(history);
         }
         section.append(block);
+      }
+      if (mikaiStats) {
+        section.append(mikaiStats);
       }
       sections.push(section);
     }
@@ -729,6 +940,7 @@
     renderTitle,
     renderTitleGroups,
     japaneseOverview,
+    mikaiOverview,
     credit,
     externalLink,
   };

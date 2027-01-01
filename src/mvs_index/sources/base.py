@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 
 from mvs_index.sources.domain import WEEK, Episode, Identifier, Metadata, TrackedTitle
 from mvs_index.sources.japanese_domain import JapaneseMatch
+from mvs_index.sources.mikai_domain import MikaiFetch
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class SourceResult:
     # The provider successfully responded that this title can no longer use its data.
     clear_previous: bool = False
     japanese: JapaneseMatch | None = None
+    mikai: MikaiFetch | None = None
     partial: bool = False
 
 
@@ -51,6 +53,13 @@ class SourceProvider(ABC):
     stores_posters: bool = False
     stores_mappings: bool = False
     stores_japanese: bool = False
+    stores_mikai: bool = False
+    # Set when the provider expects a one-time client introduction.
+    client_name: str | None = None
+
+    async def announce(self) -> bool:
+        """Introduce this client to the provider. Return whether it was accepted."""
+        return False
 
     def mapping_key(self, title: TrackedTitle) -> str:
         if self.identifier is None:

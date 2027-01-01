@@ -28,6 +28,7 @@ SOURCE_NAMES = {
     "tvmaze": "TVmaze",
     "madb": "Media Arts Database",
     "jawikipedia": "日本語版ウィキペディア",
+    "mikai": "Mikai",
 }
 
 

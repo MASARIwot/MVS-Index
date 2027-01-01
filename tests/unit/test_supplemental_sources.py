@@ -25,7 +25,7 @@ def test_optional_providers_require_configured_keys(settings, tmp_path):
     names = [
         provider.name for provider in supplemental_providers(disabled, poster_library(disabled))
     ]
-    assert names == ["fribb", "wikidata", "ann", "shoboi", "tvmaze", "madb", "jawikipedia"]
+    assert names == ["fribb", "wikidata", "ann", "shoboi", "tvmaze", "madb", "jawikipedia", "mikai"]
 
     enabled = disabled.model_copy(
         update={"animeschedule_api_key": "schedule-key", "tmdb_api_key": "tmdb-key"}

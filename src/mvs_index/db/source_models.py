@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     Date,
     DateTime,
@@ -167,3 +168,59 @@ class JapaneseSourceRecord(Base):
     description: Mapped[str | None] = mapped_column(Text)
     original: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MikaiRecord(Base):
+    """Ukrainian localization imported from Mikai. Collector-owned; never holds admin edits."""
+
+    __tablename__ = "mikai_records"
+
+    title_id: Mapped[int] = title_key()
+    anchor: Mapped[str | None] = mapped_column(String(64))
+    mikai_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    title_uk: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    releases: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
+    etag: Mapped[str | None] = mapped_column(Text)
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MikaiStats(Base):
+    """Daily Mikai popularity snapshot, kept apart from the popularity index inputs."""
+
+    __tablename__ = "mikai_stats"
+
+    title_id: Mapped[int] = title_key()
+    snapshot_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    anchor: Mapped[str | None] = mapped_column(String(64))
+    mikai_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    views: Mapped[int | None] = mapped_column(BigInteger)
+    list_users: Mapped[int | None] = mapped_column(Integer)
+    lists: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False, default=dict)
+    mikai_score: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    mikai_votes: Mapped[int | None] = mapped_column(Integer)
+    hikka_score: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    hikka_votes: Mapped[int | None] = mapped_column(Integer)
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TitleLocalizationOverride(Base):
+    """Admin-edited Ukrainian text. Collectors never write here; it outranks imported text."""
+
+    __tablename__ = "title_localization_overrides"
+
+    title_id: Mapped[int] = title_key()
+    title_uk: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SourceClientRegistration(Base):
+    """Records that MVS-Index has introduced itself to a provider."""
+
+    __tablename__ = "source_client_registrations"
+
+    provider: Mapped[str] = mapped_column(String(32), primary_key=True)
+    client_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

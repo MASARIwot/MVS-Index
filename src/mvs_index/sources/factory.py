@@ -18,6 +18,7 @@ from mvs_index.sources.japanese_links import WikidataJapaneseLinks
 from mvs_index.sources.jawikipedia import JapaneseWikipediaProvider
 from mvs_index.sources.madb import MadbDatasetReader, MadbSparqlReader, MediaArtsDatabaseProvider
 from mvs_index.sources.mapping import FribbProvider, WikidataProvider
+from mvs_index.sources.mikai import API_HOST, MikaiClient, MikaiProvider
 from mvs_index.sources.runner import SupplementalRunner
 from mvs_index.sources.tmdb import TmdbPosterProvider
 
@@ -126,6 +127,9 @@ def supplemental_providers(settings: Settings, posters: PosterLibrary) -> list[S
             ),
         ]
     )
+    # At most 60 requests a minute, a fifth of Mikai's anonymous limit.
+    mikai_http = SourceHttpClient("mikai", {API_HOST}, interval_seconds=1, timeout_seconds=20)
+    providers.append(MikaiProvider(MikaiClient(mikai_http)))
     return providers
 
 
