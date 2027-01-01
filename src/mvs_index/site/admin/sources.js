@@ -11,6 +11,7 @@
   const runReasons = {
     not_in_source: "немає в джерелі",
     no_stats: "без статистики",
+    next_day: "перенесено на наступну добу",
     error: "збій",
     pending: "очікує",
     mismatch: "розбіжності",

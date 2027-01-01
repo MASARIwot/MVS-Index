@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, time
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -137,3 +137,27 @@ async def test_backfill_keeps_removed_links(h):  # noqa: F811
         await session.execute(delete(MikaiRecord))
         await mikai.backfill(session, h.clock.now())
         assert (await session.scalar(select(TsEntityLink))).valid_to is not None
+
+
+async def test_run_counts_each_title_once(h):  # noqa: F811
+    first, second = await h.add(21), await h.add(22)
+    await h.run()
+    now = h.clock.now()
+    async with h.factory() as session:
+        await session.execute(
+            update(SourceCollection)
+            .where(SourceCollection.title_id == first)
+            .values(status="failed")
+        )
+        await mikai.record_collection(session, now, [first], "Error")
+        await session.commit()
+    run = (await _runs(h))["collect"]
+    assert (run.status, run.expected, run.received) == ("ok", 1, 1)
+    async with h.factory() as session:
+        await mikai.record_collection(session, now, [second])
+        await mikai.record_collection(session, now + timedelta(days=1), [])
+        await session.commit()
+        old = await session.scalar(select(TsRun).filter_by(kind="collect", target_day=now.date()))
+        assert (old.status, old.missing["next_day"]) == ("partial", 1)
+    run = (await _runs(h))["collect"]
+    assert (run.status, run.expected) == ("ok", 0)

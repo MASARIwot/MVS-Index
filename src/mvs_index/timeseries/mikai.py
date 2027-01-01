@@ -3,16 +3,24 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.db.models import Title
 from mvs_index.db.source_models import MikaiRecord, MikaiStats, SourceCollection
-from mvs_index.db.timeseries_models import TsEntity, TsEntityLink, TsMetric, TsObservation, TsSeries
+from mvs_index.db.timeseries_models import (
+    TsEntity,
+    TsEntityLink,
+    TsMetric,
+    TsObservation,
+    TsRun,
+    TsSeries,
+)
 from mvs_index.sources.mikai_domain import LIST_STATUSES
 from mvs_index.timeseries.store import (
     BACKFILLED,
@@ -246,48 +254,64 @@ async def reconcile(session: AsyncSession, now: datetime) -> list[str]:
 
 
 async def record_collection(
-    session: AsyncSession, now: datetime, remaining: int, error: str | None = None
+    session: AsyncSession,
+    now: datetime,
+    remaining: Iterable[int] = (),
+    error: str | None = None,
 ) -> None:
-    """Summarize today's collection from per-title state, so retries are not double counted."""
+    """Summarize today's collection per title, so retries are not double counted.
+
+    `remaining` holds the titles this pass has not collected. Each title counts once,
+    and a snapshot already received today wins over a later outcome.
+    """
     day = now.date()
+    stale = await session.execute(
+        select(TsRun)
+        .filter_by(source=SOURCE, kind="collect", status="running")
+        .where(TsRun.target_day < day)
+    )
+    for old in stale.scalars():
+        # The pass crossed UTC midnight; its remaining titles belong to the new day.
+        left = (old.missing or {}).get("pending", 0)
+        missing = {**(old.missing or {}), "pending": 0, "next_day": left}
+        finish_run(old, now, "partial", old.expected, old.received, missing, old.error)
     run = await get_run(session, SOURCE, "collect", day, now)
-    counts = dict(
+    received = set(
         (
             await session.execute(
-                select(SourceCollection.status, func.count())
-                .where(
-                    SourceCollection.collector == SOURCE,
-                    # A successful collection today schedules the next one for tomorrow.
-                    or_(
-                        SourceCollection.status == "failed",
-                        SourceCollection.next_refresh_at == next_refresh(now),
-                    ),
-                )
-                .group_by(SourceCollection.status)
+                select(MikaiStats.title_id).where(MikaiStats.snapshot_date == day)
             )
-        ).all()
+        ).scalars()
     )
-    received = await session.scalar(
-        select(func.count()).select_from(MikaiStats).where(MikaiStats.snapshot_date == day)
+    left_ids = set(remaining) - received
+    rows = await session.execute(
+        select(SourceCollection.title_id, SourceCollection.status).where(
+            SourceCollection.collector == SOURCE,
+            # A successful collection today schedules the next one for tomorrow.
+            SourceCollection.next_refresh_at == next_refresh(now),
+            SourceCollection.status != "failed",
+        )
     )
-    empty = max(counts.get("stored", 0) - received, 0)
-    failed = max(counts.get("failed", 0), remaining if error else 0)
-    waiting = 0 if error else remaining
+    counts: dict[str, int] = defaultdict(int)
+    for title_id, state in rows:
+        if title_id not in received and title_id not in left_ids:
+            counts[state] += 1
+    failed = len(left_ids) if error else 0
+    waiting = 0 if error else len(left_ids)
+    empty = counts["stored"]
     missing = {
-        "not_in_source": counts.get("missing", 0),
+        "not_in_source": counts["missing"],
         "no_stats": empty,
         "error": failed,
         "pending": waiting,
     }
-    expected = received + empty + failed + waiting
+    expected = len(received) + empty + failed + waiting
     if waiting:
         status = "running"
     elif failed:
         status = "partial" if received else "failed"
     else:
         status = "ok"
-    finish_run(
-        run, now, status, expected, received, missing, error or (run.error if failed else None)
-    )
+    finish_run(run, now, status, expected, len(received), missing, error)
     if waiting:
         run.finished_at = None

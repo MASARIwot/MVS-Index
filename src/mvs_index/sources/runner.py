@@ -208,7 +208,7 @@ class SupplementalRunner:
                             session, provider, batch, results, now, next_refresh
                         )
                         if provider.stores_mikai:
-                            remaining = len(due) - offset - len(batch)
+                            remaining = [title.id for title in due[offset + len(batch) :]]
                             await mikai_series.record_collection(session, now, remaining)
                             if not remaining:
                                 await mikai_series.reconcile(session, now)
@@ -229,7 +229,10 @@ class SupplementalRunner:
                     if provider.stores_mikai:
                         async with self._sessions() as session:
                             await mikai_series.record_collection(
-                                session, self._now(), len(due) - offset, type(exc).__name__
+                                session,
+                                self._now(),
+                                [title.id for title in due[offset:]],
+                                type(exc).__name__,
                             )
                             await session.commit()
                     logger.warning(
