@@ -1,6 +1,6 @@
 # Bilingual news summaries
 
-After collecting news, the worker generates one short Ukrainian summary and one short English summary in a single OpenAI request. Both are stored in Postgres. Reading the API or opening the site never calls the model. The original headline, link, and publisher attribution always remain visible, and generated text is labeled as an AI summary.
+After collecting news, the worker generates one short Ukrainian summary and one short English summary in a single OpenAI request. Both are stored in Postgres. Reading the API or opening the site never calls the model. On the homepage and news page, the first sentence of a summary is the linked headline and the rest is body text, limited to two lines on the homepage. The publisher credit and an AI label are always visible. For CC BY 4.0 articles, the original headline, license link, and change notice are in a disclosure beside the credit. For other sources they stay visible. Title pages keep the original headline visible.
 
 ## Permitted sources
 

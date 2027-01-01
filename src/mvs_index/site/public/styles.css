@@ -2509,20 +2509,6 @@ details.title-details-others[open] > .title-details-companies {
 .home-news-item:last-child {
   padding-bottom: 0;
 }
-.home-news-image {
-  flex: none;
-  object-fit: cover;
-  border-radius: 10px;
-  background: var(--wash);
-}
-.home-news-image-article {
-  width: 240px;
-  aspect-ratio: 16 / 10;
-}
-.home-news-image-poster {
-  width: 104px;
-  aspect-ratio: 2 / 3;
-}
 .home-news-body {
   flex: 1;
   min-width: 0;
@@ -2544,20 +2530,6 @@ details.title-details-others[open] > .title-details-companies {
   color: var(--navy);
   font-size: 1.08rem;
   line-height: 1.4;
-}
-.home-news-featured .home-news-lead {
-  font-size: 1.3rem;
-  line-height: 1.35;
-}
-.home-news-original {
-  color: var(--text);
-  font-size: 0.92rem;
-  line-height: 1.35;
-}
-a.home-news-original {
-  text-decoration: underline;
-  text-decoration-color: rgba(34, 34, 98, 0.3);
-  text-underline-offset: 2px;
 }
 .home-news-meta {
   color: var(--muted);
@@ -2712,20 +2684,111 @@ a.home-news-original {
   .home-page .home-extra {
     display: none;
   }
-  .home-news-item {
-    flex-direction: column;
-    gap: 12px;
-  }
-  .home-news-image-article {
-    width: 100%;
-  }
-  .home-news-image-poster {
-    width: 80px;
-  }
-  .home-news-featured .home-news-lead {
-    font-size: 1.2rem;
-  }
   .home-news-item:nth-last-child(3):has(~ .home-extra) {
     padding-bottom: 0;
   }
+}
+
+/* Anime news items on the homepage and the news page */
+.news-items {
+  container: news-items / inline-size;
+}
+li.news-item {
+  display: grid;
+  grid-template-columns: clamp(3.25rem, 1.5rem + 8cqi, 4.5rem) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(0.7rem, 0.4rem + 1.5cqi, 1rem);
+  padding-block: clamp(0.7rem, 0.5rem + 1cqi, 0.9rem);
+}
+li.news-item.home-news-featured {
+  grid-template-columns: clamp(4rem, 1.5rem + 13cqi, 6.5rem) minmax(0, 1fr);
+}
+.news-thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 0.6rem;
+  background: linear-gradient(150deg, #eeecf8, #dcd9ef);
+  color: rgba(34, 34, 98, 0.55);
+}
+.news-thumb img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+.news-thumb svg {
+  width: 45%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.news-body {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  font-family: "Scada", sans-serif;
+  overflow-wrap: break-word;
+}
+.news-body p {
+  margin: 0;
+}
+.news-lead {
+  color: var(--navy);
+  font-size: clamp(1.02rem, 0.95rem + 0.35cqi, 1.12rem);
+  font-weight: 700;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.home-news-featured .news-lead {
+  font-size: clamp(1.1rem, 0.95rem + 0.8cqi, 1.3rem);
+}
+.news-text {
+  color: #2f2f35;
+  font-size: clamp(0.95rem, 0.9rem + 0.2cqi, 1.02rem);
+  font-weight: 400;
+  line-height: 1.45;
+}
+.home-news-item .news-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.news-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.8rem;
+}
+.news-footer,
+.news-origin {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.news-ai-label {
+  white-space: nowrap;
+}
+.news-disclosure[open] {
+  flex-basis: 100%;
+  order: 1;
+}
+.news-disclosure summary {
+  width: fit-content;
+  color: var(--navy);
+  cursor: pointer;
+}
+.news-disclosure[open] summary {
+  margin-bottom: 0.25rem;
+}
+.news-disclosure a,
+a.news-original {
+  text-decoration: underline;
+  text-decoration-color: rgba(34, 34, 98, 0.35);
+  text-underline-offset: 2px;
 }
