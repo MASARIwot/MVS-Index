@@ -5,6 +5,7 @@
     : root.MvsInterestModel;
   const { METRICS, InterestHistory, InterestComparison } = model;
   const PAGE_SIZE = 5;
+  const PREVIEW_MOBILE_SIZE = 3;
   const MAX_COMPARE = 3;
   const SVG = "http://www.w3.org/2000/svg";
   const MONTHS = [
@@ -90,10 +91,10 @@
     return `Зміна: ${signed(entry.percentage)}%`;
   }
 
-  function poster(title, className = "") {
+  function poster(title, className = "", fallback = "Немає постера") {
     const wrap = element("span", `interest-poster ${className}`.trim());
     const placeholder = () => {
-      wrap.replaceChildren(element("span", "interest-poster-empty", "Немає постера"));
+      wrap.replaceChildren(element("span", "interest-poster-empty", fallback));
     };
     if (STORED_POSTER.test(title.posterUrl || "")) {
       const image = element("img");
@@ -183,7 +184,7 @@
       this.reload = reload;
       this.pagePath = pagePath;
       this.destroyed = false;
-      this.root = element("section", "card interest-changes interest-preview");
+      this.root = element("section", "card home-card interest-changes interest-preview");
       this.root.id = "interest-changes";
       this.root.setAttribute("aria-labelledby", "interest-changes-heading");
       this.render();
@@ -210,10 +211,15 @@
     }
 
     render() {
-      const heading = element("h2", "", "Зміни інтересу до аніме");
+      const header = element("div", "home-card-header");
+      const heading = element("h2", "", "Зростання інтересу");
       heading.id = "interest-changes-heading";
       heading.tabIndex = -1;
-      this.root.replaceChildren(heading);
+      const more = internalLink(this.pagePath, "home-more interest-preview-link", "Усі →");
+      more.setAttribute("aria-label", "Усі зміни інтересу та порівняння");
+      more.title = "Усі зміни інтересу та порівняння";
+      header.append(heading, more);
+      this.root.replaceChildren(header);
 
       const payload = this.history;
       if (!payload || !Array.isArray(payload.items)) {
@@ -227,9 +233,6 @@
           this.renderEntries(history, period, payload);
         }
       }
-      const footer = element("div", "interest-preview-footer");
-      footer.append(internalLink(this.pagePath, "interest-preview-link", "Усі зміни інтересу та порівняння"));
-      this.root.append(footer);
     }
 
     renderEntries(history, period, payload) {
@@ -237,24 +240,30 @@
       const result = new InterestComparison(history, metric.key, period.start, period.end).calculate();
       const serverTime = payload.as_of ? new Date(payload.as_of) : new Date();
       const current = Number.isFinite(serverTime.getTime()) ? serverTime : new Date();
-      const partial = new Set(Array.isArray(payload.partial_days) ? payload.partial_days : []);
-      this.root.append(summaryNotice(result, current.toISOString().slice(0, 10), partial));
+      const today = current.toISOString().slice(0, 10);
+      const partial = (Array.isArray(payload.partial_days) ? payload.partial_days : [])
+        .some((day) => day >= result.start && day <= result.end);
 
       let entries = result.growth;
-      let description = `${metric.label} · найбільше зростання за день`;
+      let description = `${dayLabel(result.start)} → ${dayLabel(result.end)} · пункти активності AniList`;
       if (!result.comparableCount) {
         entries = result.insufficient;
-        description = "Порівняння за цей період поки недоступне. Показано останні збережені значення активності на AniList.";
+        description = "Порівняння поки недоступне. Показано останні значення активності на AniList.";
       }
-      this.root.append(element("p", "interest-note interest-preview-description", description));
+      const notes = [description];
+      if (result.start === today || result.end === today) notes.push("попередні дані");
+      if (partial) notes.push("частковий збір");
+      this.root.append(element("p", "interest-note interest-preview-description", notes.join(" · ")));
       if (!entries.length) {
         this.root.append(element("p", "interest-note", "За цей період немає тайтлів зі зростанням."));
         return;
       }
       const list = element("ul", "interest-list interest-preview-list");
-      for (const entry of entries.slice(0, PAGE_SIZE)) {
-        list.append(this.renderEntry(entry, metric));
-      }
+      entries.slice(0, PAGE_SIZE).forEach((entry, index) => {
+        const row = this.renderEntry(entry, metric);
+        if (index >= PREVIEW_MOBILE_SIZE) row.classList.add("home-extra");
+        list.append(row);
+      });
       this.root.append(list);
     }
 
@@ -278,10 +287,13 @@
       } else {
         info.append(element("span", "interest-explanation", "Немає даних"));
       }
-      anchor.append(poster(entry.title), info);
+      const initial = (Array.from(String(entry.title.name || "").trim())[0] || "?").toLocaleUpperCase();
+      const thumbnail = poster(entry.title, "", initial);
+      thumbnail.setAttribute("aria-hidden", "true");
+      anchor.append(thumbnail, info);
       if (entry.comparable) {
         const delta = element("span", "interest-delta");
-        delta.append(changeNode(entry.change), element("span", "interest-unit", metric.unit));
+        delta.append(changeNode(entry.change));
         anchor.append(delta);
       }
       row.append(anchor);

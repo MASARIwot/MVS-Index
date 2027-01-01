@@ -26,9 +26,9 @@ def test_home_shows_popularity_top_and_title_pages() -> None:
     html = (PUBLIC / "index.html").read_text()
     title_page = (PUBLIC / "title-page.js").read_text()
 
-    assert "Топ популярності" in script
-    assert "Збережена популярність AniList" in script
-    assert "не весь каталог" in script
+    assert "Популярні тайтли" in script
+    assert "Дані AniList серед" in script
+    assert "сайту`" in script
     assert "popularityTopPosters" in script
     assert "renderPopularityTop" in script
     assert "Постери збережених аніме-тайтлів AniList." not in script

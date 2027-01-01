@@ -32,7 +32,7 @@ def test_interest_changes_are_loaded_on_both_homepages() -> None:
     home = script.split("async function renderToday(", 1)[1].split(
         "function reloadInterestHistory", 1
     )[0]
-    assert home.index("view.append(layout.wrap)") < home.index("view.append(interestChanges.root)")
+    assert home.index("renderHomeCalendar(") < home.index("interestChanges.root")
     assert "new window.MvsInterest.InterestChangesPreview" in home
     assert "new window.MvsInterest.InterestChangesView" not in home
     assert 'sitePath("/interest")' in home

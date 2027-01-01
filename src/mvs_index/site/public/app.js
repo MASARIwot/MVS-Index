@@ -2,9 +2,10 @@ const BASE = location.pathname === "/demo" || location.pathname.startsWith("/dem
   ? "/demo"
   : "";
 const OSLO = "Europe/Oslo";
-const TITLE_NEWS_PREVIEW = 4;
-const HOME_RANK_PREVIEW = 10;
-const HOME_MELODIC_PREVIEW = 3;
+const TITLE_NEWS_PREVIEW = 5;
+const HOME_RANK_PREVIEW = 6;
+const HOME_MELODIC_PREVIEW = 1;
+const HOME_MOBILE_PREVIEW = 3;
 const MELODIC_EMPTY = "Опублікованих новин MelodicVoice ще немає.";
 const MELODIC_UNAVAILABLE = "Не вдалося отримати новини MelodicVoice.";
 const UK_MONTHS_GENITIVE = [
@@ -23,8 +24,6 @@ const UK_MONTHS_GENITIVE = [
 ];
 const HOME_CALENDAR_PREVIEW = 5;
 const NEWS_TABS = ["melodicvoice", "anime", "headlines", "popularity"];
-const BANNER_SLIDE_COUNT = 6;
-const BANNER_INTERVAL_MS = 6000;
 const TREND_PREVIEW = 5;
 const TITLE_TREND_PREVIEW = 10;
 const STORED_POSTER_PATH = /^\/posters\/(?:[1-9][0-9]*|(?:tmdb|tvmaze)-[1-9][0-9]*-(?:tv|movie|show)-[1-9][0-9]*-[1-9][0-9]*)\.(jpg|jpeg|png|webp)$/;
@@ -36,7 +35,8 @@ const state = {
   chartKey: "value",
   newsTab: "melodicvoice",
   routeName: "today",
-  bannerTimer: 0,
+  homeMetric: "popularity",
+  homeNewsLanguage: "uk",
   popularityMetric: "popularity",
   popularityMode: "bars",
   popularityTitle: "",
@@ -836,7 +836,7 @@ function animeNewsSources(items, sources) {
   return node;
 }
 
-function animeNewsSummary(item, { allowAnn = false } = {}) {
+function allowedAnimeNewsSummary(item, { allowAnn = false } = {}) {
   const summary = item && item.summary;
   if (
     !summary ||
@@ -851,6 +851,14 @@ function animeNewsSummary(item, { allowAnn = false } = {}) {
   const licensed = item.source === "Yomimono" || item.source === "Cosmonauta Geek";
   const ann = allowAnn && item.source === "Anime News Network";
   if (!licensed && !ann) {
+    return null;
+  }
+  return summary;
+}
+
+function animeNewsSummary(item, options = {}) {
+  const summary = allowedAnimeNewsSummary(item, options);
+  if (!summary) {
     return null;
   }
   const node = el("div", "news-ai-summary");
@@ -1292,25 +1300,6 @@ function storedPosters(titles) {
   }));
 }
 
-function popularityTopPosters(titles, limit) {
-  const latest = latestSnapshotTitles(titles);
-  return rankedTitles(latest, "popularity")
-    .slice(0, limit)
-    .map((item, index) => ({
-      title: item.title,
-      titleId: item.titleId || null,
-      coverUrl: isStoredPosterPath(item.posterUrl) ? item.posterUrl : "",
-      rank: index + 1,
-      snapshotDate: item.snapshotDate || "",
-    }));
-}
-
-function storedPopularityCount(titles) {
-  return latestSnapshotTitles(titles).filter(
-    (item) => item.popularity !== null && item.popularity !== undefined && item.popularity !== "",
-  ).length;
-}
-
 function posterPlaceholder(title) {
   const box = el("div", "poster-placeholder");
   box.append(el("span", "", "Немає постера"));
@@ -1318,7 +1307,7 @@ function posterPlaceholder(title) {
   return box;
 }
 
-function renderPosterCard(item) {
+function renderPosterCard(item, placeholder = posterPlaceholder) {
   const figure = el("figure", "poster-card");
   if (item.rank) {
     const rank = el("span", "poster-rank", String(item.rank));
@@ -1331,11 +1320,11 @@ function renderPosterCard(item) {
     image.alt = item.title;
     image.loading = "eager";
     image.addEventListener("error", () => {
-      image.replaceWith(posterPlaceholder(item.title));
+      image.replaceWith(placeholder(item.title));
     });
     figure.append(image);
   } else {
-    figure.append(posterPlaceholder(item.title));
+    figure.append(placeholder(item.title));
   }
   const caption = el("figcaption", "", item.title);
   caption.title = item.title;
@@ -1353,42 +1342,6 @@ function renderPosterCard(item) {
   return anchor;
 }
 
-function renderPosterGrid(items, className = "poster-grid") {
-  const grid = el("div", className);
-  if (!items.length) {
-    grid.append(el("p", "empty-line", "Збережених аніме-тайтлів ще немає."));
-    return grid;
-  }
-  for (const item of items) {
-    grid.append(renderPosterCard(item));
-  }
-  return grid;
-}
-
-function renderPopularityTop(titles) {
-  const section = card();
-  section.classList.add("title-posters");
-  section.append(el("h1", "", "Топ популярності"));
-  const top = popularityTopPosters(titles, HOME_RANK_PREVIEW);
-  if (!top.length) {
-    section.append(el("p", "empty-line", "Збереженого топу популярності ще немає."));
-    return section;
-  }
-  const snapshotDate = top[0].snapshotDate || "";
-  const dateText = snapshotDate
-    ? ` Знімок ${formatUkrainianDay(snapshotDate, { withYear: true })}.`
-    : "";
-  section.append(
-    el(
-      "p",
-      "muted",
-      `Збережена популярність AniList. Місце серед ${storedPopularityCount(titles)} збережених тайтлів, не весь каталог.${dateText}`,
-    ),
-  );
-  section.append(renderPosterGrid(top, "poster-grid popularity-top"));
-  return section;
-}
-
 function namedStoredPoster(headline, posters) {
   const text = String(headline || "").toLocaleLowerCase("en-US");
   if (!text) {
@@ -1403,7 +1356,7 @@ function namedStoredPoster(headline, posters) {
   return matches[0] || null;
 }
 
-function bannerImageFor(item, posters) {
+function newsImageFor(item, posters) {
   if (isAnnImageUrl(item.image_url)) {
     return { src: item.image_url, alt: decodeHtml(item.headline), kind: "article" };
   }
@@ -1411,199 +1364,7 @@ function bannerImageFor(item, posters) {
   if (poster) {
     return { src: poster.coverUrl, alt: poster.title, kind: "poster" };
   }
-  return { src: "", alt: decodeHtml(item.headline), kind: "placeholder" };
-}
-
-function prefersReducedMotion() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function stopBanner() {
-  if (state.bannerTimer) {
-    window.clearInterval(state.bannerTimer);
-    state.bannerTimer = 0;
-  }
-}
-
-function bannerIcon(direction) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", direction === "prev" ? "M15 5 L8 12 L15 19" : "M9 5 L16 12 L9 19");
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "2");
-  path.setAttribute("stroke-linecap", "round");
-  path.setAttribute("stroke-linejoin", "round");
-  svg.append(path);
-  return svg;
-}
-
-function renderNewsBanner(items, posters) {
-  const slides = (items || []).slice(0, BANNER_SLIDE_COUNT);
-  if (!slides.length) {
-    return null;
-  }
-  const banner = el("section", "news-banner");
-  banner.setAttribute("aria-roledescription", "carousel");
-  banner.setAttribute("aria-label", "Головні аніме-новини");
-  const stage = el("div", "news-banner-stage");
-  const imageWrap = el("div", "news-banner-image");
-  const previous = el("button", "news-banner-prev");
-  previous.type = "button";
-  previous.setAttribute("aria-label", "Попередня новина");
-  previous.append(bannerIcon("prev"));
-  const next = el("button", "news-banner-next");
-  next.type = "button";
-  next.setAttribute("aria-label", "Наступна новина");
-  next.append(bannerIcon("next"));
-  stage.append(imageWrap, previous, next);
-
-  const copy = el("div", "news-banner-copy");
-  const headline = el("h2", "news-banner-title");
-  const meta = el("p", "news-banner-meta");
-  copy.append(headline, meta);
-
-  const controls = el("div", "news-banner-controls");
-  const pauseButton = el("button", "news-banner-pause", "Пауза");
-  pauseButton.type = "button";
-  pauseButton.setAttribute("aria-pressed", "false");
-  const counter = el("p", "news-banner-counter");
-  const dots = el("div", "news-banner-dots");
-  dots.setAttribute("role", "tablist");
-  dots.setAttribute("aria-label", "Слайди банера");
-  const dotButtons = slides.map((_, slideIndex) => {
-    const dot = el("button", "news-banner-dot");
-    dot.type = "button";
-    dot.setAttribute("aria-label", `Новина ${slideIndex + 1}`);
-    dots.append(dot);
-    return dot;
-  });
-  controls.append(pauseButton, counter, dots);
-  banner.append(stage, copy, controls);
-
-  let index = 0;
-  const pauseReasons = new Set();
-
-  function show(nextIndex) {
-    index = (nextIndex + slides.length) % slides.length;
-    const item = slides[index];
-    const picture = bannerImageFor(item, posters);
-    imageWrap.replaceChildren();
-    if (picture.src) {
-      const image = el("img");
-      image.src = picture.src;
-      image.alt = picture.alt;
-      image.addEventListener("error", () => {
-        imageWrap.replaceChildren(bannerPlaceholder());
-      });
-      imageWrap.append(image);
-    } else {
-      imageWrap.append(bannerPlaceholder());
-    }
-    headline.replaceChildren();
-    headline.append(headlineNode(item));
-    const dayKey = osloDayKey(item.published_at);
-    const when = dayKey
-      ? `${formatUkrainianDay(dayKey, { withYear: true })}, ${formatOsloClock(item.published_at)}`
-      : "";
-    meta.replaceChildren();
-    if (when) {
-      meta.append(document.createTextNode(`${when} · `));
-    }
-    meta.append(animeNewsAttribution(item));
-    counter.textContent = `${index + 1} / ${slides.length}`;
-    banner.dataset.slide = String(index);
-    banner.dataset.imageKind = picture.kind;
-    dotButtons.forEach((dot, slideIndex) => {
-      const active = slideIndex === index;
-      dot.classList.toggle("is-active", active);
-      dot.setAttribute("aria-current", active ? "true" : "false");
-    });
-  }
-
-  function start() {
-    stopBanner();
-    if (pauseReasons.size || prefersReducedMotion() || slides.length < 2) {
-      return;
-    }
-    state.bannerTimer = window.setInterval(() => show(index + 1), BANNER_INTERVAL_MS);
-  }
-
-  function pause(reason) {
-    pauseReasons.add(reason);
-    stopBanner();
-  }
-
-  function resume(reason) {
-    pauseReasons.delete(reason);
-    start();
-  }
-
-  function syncPauseButton() {
-    const userPaused = pauseReasons.has("user");
-    pauseButton.textContent = userPaused ? "Продовжити" : "Пауза";
-    pauseButton.setAttribute("aria-pressed", userPaused ? "true" : "false");
-    pauseButton.setAttribute("aria-label", userPaused ? "Продовжити зміну новин" : "Зупинити зміну новин");
-  }
-
-  previous.addEventListener("click", () => {
-    show(index - 1);
-    start();
-  });
-  next.addEventListener("click", () => {
-    show(index + 1);
-    start();
-  });
-  pauseButton.addEventListener("click", () => {
-    if (pauseReasons.has("user")) {
-      resume("user");
-    } else {
-      pause("user");
-    }
-    syncPauseButton();
-  });
-  dotButtons.forEach((dot, slideIndex) => {
-    dot.addEventListener("click", () => {
-      show(slideIndex);
-      start();
-    });
-  });
-  banner.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      show(index - 1);
-      start();
-    }
-    if (event.key === "ArrowRight") {
-      event.preventDefault();
-      show(index + 1);
-      start();
-    }
-  });
-  for (const control of [previous, next, pauseButton, dots]) {
-    control.addEventListener("mouseenter", () => pause("controls"));
-    control.addEventListener("mouseleave", () => resume("controls"));
-  }
-  banner.addEventListener("focusin", () => pause("focus"));
-  banner.addEventListener("focusout", (event) => {
-    if (!banner.contains(event.relatedTarget)) {
-      resume("focus");
-    }
-  });
-
-  show(0);
-  syncPauseButton();
-  start();
-  return banner;
-}
-
-function bannerPlaceholder() {
-  const box = el("div", "news-banner-placeholder");
-  box.append(el("span", "", "Немає зображення"));
-  return box;
+  return { src: "", alt: "", kind: "none" };
 }
 
 function titleTrendItems(trends, limit = TREND_PREVIEW) {
@@ -1646,13 +1407,13 @@ function matchesStoredQuery(value, query) {
 
 function renderTitleSearch(titles, headlines, posters) {
   const wrap = el("section", "title-search");
-  wrap.append(el("h2", "", "Пошук"));
-  wrap.append(el("p", "title-search-lead", "Збережені тайтли та аніме-новини"));
+  wrap.setAttribute("role", "search");
+  wrap.setAttribute("aria-label", "Пошук");
   const label = el("label", "title-search-label");
   const input = el("input", "title-search-input");
   input.type = "search";
-  input.placeholder = "Назва тайтла або заголовок новини";
-  input.setAttribute("aria-label", "Пошук збережених тайтлів і аніме-новин");
+  input.placeholder = "Знайти тайтл або новину";
+  input.setAttribute("aria-label", "Знайти тайтл або новину");
   label.append(input);
   const results = el("div", "title-search-results");
   results.setAttribute("aria-live", "polite");
@@ -1668,12 +1429,12 @@ function renderTitleSearch(titles, headlines, posters) {
     const query = input.value.trim().toLocaleLowerCase("uk");
     results.replaceChildren();
     if (!query) {
-      results.append(el("p", "title-search-state", "Введіть назву тайтла або заголовок новини."));
       return;
     }
     const titleHits = (titles || []).filter((item) => matchesStoredQuery(item.title, query));
     const newsHits = (headlines || []).filter((item) =>
-      matchesStoredQuery(decodeHtml(item.headline), query),
+      matchesStoredQuery(decodeHtml(item.headline), query) ||
+      matchesStoredQuery(allowedAnimeNewsSummary(item)?.uk, query),
     );
     if (!titleHits.length && !newsHits.length) {
       results.append(el("p", "title-search-state", "Серед збережених тайтлів і новин нічого не знайдено."));
@@ -1905,136 +1666,393 @@ function renderTitleTrends(trends, limit = TREND_PREVIEW) {
   return wrap;
 }
 
+/* Homepage */
+
+function homeMoreLink(anchor, text = "Усі") {
+  const label = anchor.textContent;
+  anchor.classList.add("home-more");
+  anchor.setAttribute("aria-label", label);
+  anchor.title = label;
+  anchor.textContent = `${text} →`;
+  return anchor;
+}
+
+function homeSection(id, title, more, className = "") {
+  const section = card();
+  section.classList.add("home-card");
+  if (className) {
+    section.classList.add(className);
+  }
+  const header = el("div", "home-card-header");
+  const heading = el("h2", "", title);
+  heading.id = `home-${id}-heading`;
+  section.setAttribute("aria-labelledby", heading.id);
+  const actions = el("div", "home-card-actions");
+  actions.append(more);
+  header.append(heading, actions);
+  section.append(header);
+  return { section, actions };
+}
+
+function homeToggle(label, options, selected, onChange) {
+  const group = el("div", "home-toggle");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", label);
+  const buttons = options.map(([key, text]) => {
+    const button = el("button", "", text);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(key === selected));
+    button.addEventListener("click", () => {
+      for (const other of buttons) {
+        other.setAttribute("aria-pressed", String(other === button));
+      }
+      onChange(key);
+    });
+    return button;
+  });
+  group.append(...buttons);
+  return group;
+}
+
+function markHomeExtra(node, index) {
+  if (index >= HOME_MOBILE_PREVIEW) {
+    node.classList.add("home-extra");
+  }
+  return node;
+}
+
+function popularityTopPosters(titles, limit, metric = "popularity") {
+  return rankedTitles(latestSnapshotTitles(titles), metric)
+    .slice(0, limit)
+    .map((item, index) => ({
+      title: item.title,
+      titleId: item.titleId || null,
+      coverUrl: isStoredPosterPath(item.posterUrl) ? item.posterUrl : "",
+      rank: index + 1,
+      value: item[metric],
+      snapshotDate: item.snapshotDate || "",
+    }));
+}
+
+function homePosterPlaceholder(title) {
+  const box = el("div", "poster-placeholder home-poster-placeholder");
+  box.setAttribute("aria-hidden", "true");
+  box.append(el("span", "", title));
+  return box;
+}
+
+function renderHomePoster(item, metric) {
+  const node = renderPosterCard(item, homePosterPlaceholder);
+  const figure = node.matches("figure") ? node : node.querySelector("figure");
+  const value = formatTitleCount(item.value);
+  figure.append(el("div", "home-poster-value", value));
+  if (node !== figure) {
+    node.setAttribute(
+      "aria-label",
+      `${item.title}, місце ${item.rank}, ${metricLabel(metric)} ${value}`,
+    );
+  }
+  return node;
+}
+
+function homeTitlesCaption(count, snapshotDate) {
+  const word = count % 10 === 1 && count % 100 !== 11 ? "тайтла" : "тайтлів";
+  const caption = `Дані AniList серед ${formatTitleCount(count)} ${word} сайту`;
+  return snapshotDate ? `${caption} · ${formatUkrainianDay(snapshotDate)}` : caption;
+}
+
+function renderPopularityTop(titles, unavailable = false) {
+  const more = homeMoreLink(newsLink("popularity", "Уся популярність"), "Уся популярність");
+  const { section, actions } = homeSection("titles", "Популярні тайтли", more, "home-titles");
+  if (unavailable) {
+    section.append(el("p", "empty-line", "Не вдалося отримати тайтли."));
+    return section;
+  }
+  const latest = latestSnapshotTitles(titles);
+  const body = el("div", "home-titles-body");
+
+  function paint(metric) {
+    state.homeMetric = metric;
+    const top = popularityTopPosters(latest, HOME_RANK_PREVIEW, metric);
+    if (!top.length) {
+      body.replaceChildren(
+        el(
+          "p",
+          "empty-line",
+          metric === "popularity"
+            ? "Збереженого топу популярності ще немає."
+            : "Збережених тайтлів у тренді ще немає.",
+        ),
+      );
+      return;
+    }
+    const grid = el("div", "poster-grid home-posters");
+    grid.append(...top.map((item) => renderHomePoster(item, metric)));
+    const count = rankedTitles(latest, metric).length;
+    body.replaceChildren(
+      grid,
+      el("p", "muted home-note", homeTitlesCaption(count, top[0].snapshotDate)),
+    );
+  }
+
+  actions.prepend(
+    homeToggle(
+      "Показник",
+      [
+        ["popularity", "Популярні"],
+        ["trending", "У тренді"],
+      ],
+      state.homeMetric,
+      paint,
+    ),
+  );
+  paint(state.homeMetric);
+  section.append(body);
+  return section;
+}
+
+function homeNewsWhen(publishedAt) {
+  const dayKey = publishedAt ? osloDayKey(publishedAt) : "";
+  return dayKey ? `${newsDayLabel(dayKey)}, ${formatOsloClock(publishedAt)}` : "";
+}
+
+function homeNewsImage(item, posters) {
+  const picture = newsImageFor(item, posters);
+  if (!picture.src) {
+    return null;
+  }
+  const image = el("img", `home-news-image home-news-image-${picture.kind}`);
+  image.src = picture.src;
+  image.alt = picture.alt;
+  image.addEventListener("error", () => image.remove());
+  return image;
+}
+
+function renderHomeStory(story) {
+  const li = el("li", "home-news-item home-news-story");
+  const body = el("div", "home-news-body");
+  body.append(el("span", "home-badge", "MelodicVoice"));
+  body.append(link(melodicVoicePath(story.id), story.title, "home-news-lead"));
+  const when = homeNewsWhen(story.published_at);
+  if (when) {
+    body.append(el("div", "home-news-meta", when));
+  }
+  li.append(body);
+  return li;
+}
+
+function renderHomeNewsItem(item, { language, featured, posters }) {
+  const li = el("li", featured ? "home-news-item home-news-featured" : "home-news-item");
+  const image = featured ? homeNewsImage(item, posters) : null;
+  if (image) {
+    li.append(image);
+  }
+  const body = el("div", "home-news-body");
+  const headline = headlineNode(item);
+  if (item.attribution && item.attribution.language) {
+    headline.lang = item.attribution.language;
+  }
+  const summary = allowedAnimeNewsSummary(item);
+  if (summary) {
+    const text = el("p", "home-news-lead", summary[language]);
+    text.lang = language;
+    headline.classList.add("home-news-original");
+    body.append(text, headline);
+  } else {
+    headline.classList.add("home-news-lead");
+    body.append(headline);
+  }
+
+  const meta = el("div", "home-news-meta");
+  meta.append(animeNewsAttribution(item));
+  const details = [homeNewsWhen(item.published_at)];
+  if (summary) {
+    details.push("Переказ ШІ", "текст джерела скорочено та перекладено");
+  }
+  for (const detail of details.filter(Boolean)) {
+    meta.append(document.createTextNode(` · ${detail}`));
+  }
+  body.append(meta);
+  li.append(body);
+  return li;
+}
+
+function renderHomeNews({ headlines, unavailable, melodic, posters }) {
+  const more = homeMoreLink(newsLink("anime", "Усі аніме-новини"));
+  const { section, actions } = homeSection("news", "Новини", more, "home-news");
+  const stories = (melodic.items || []).slice(0, HOME_MELODIC_PREVIEW);
+  const preview = groupNewsByOsloDay(headlines)
+    .flatMap((group) => group.items)
+    .slice(0, TITLE_NEWS_PREVIEW);
+  const list = el("ul", "home-list home-news-list");
+
+  function paint(language) {
+    state.homeNewsLanguage = language;
+    list.replaceChildren(
+      ...stories.map(renderHomeStory),
+      ...preview.map((item, index) =>
+        markHomeExtra(renderHomeNewsItem(item, { language, featured: index === 0, posters }), index),
+      ),
+    );
+  }
+
+  if (preview.some((item) => allowedAnimeNewsSummary(item))) {
+    actions.prepend(
+      homeToggle(
+        "Мова переказу",
+        [
+          ["uk", "Укр"],
+          ["en", "English"],
+        ],
+        state.homeNewsLanguage,
+        paint,
+      ),
+    );
+  }
+  paint(state.homeNewsLanguage);
+  if (list.children.length) {
+    section.append(list);
+  }
+  if (unavailable) {
+    section.append(el("p", "empty-line", "Не вдалося отримати аніме-новини."));
+  } else if (!preview.length && !stories.length) {
+    section.append(el("p", "empty-line", "Збережених аніме-новин ще немає."));
+  }
+  if (melodic.unavailable) {
+    section.append(el("p", "empty-line home-note", MELODIC_UNAVAILABLE));
+  } else if ((melodic.items || []).length > stories.length) {
+    const all = newsLink("melodicvoice", "Усі новини MelodicVoice");
+    all.className = "home-more home-news-all-stories";
+    section.append(all);
+  }
+  return section;
+}
+
+function groupReleasesByDay(items) {
+  const groups = [];
+  for (const item of items) {
+    const last = groups[groups.length - 1];
+    if (last && last.day === item.event_date) {
+      last.items.push(item);
+    } else {
+      groups.push({ day: item.event_date, items: [item] });
+    }
+  }
+  return groups;
+}
+
+function renderHomeCalendar(calendar, unavailable) {
+  const more = homeMoreLink(link(sitePath("/calendar"), "Увесь календар"));
+  const { section } = homeSection("releases", "Найближчі релізи", more, "title-calendar");
+  if (unavailable) {
+    section.append(el("p", "empty-line", "Не вдалося отримати календар."));
+    return section;
+  }
+  const upcoming = nearestUpcomingItems((calendar && calendar.items) || []);
+  if (upcoming.length === 0) {
+    section.append(
+      el(
+        "p",
+        "empty-line",
+        "Майбутніх дат ще немає. Календар наповниться, коли з’являться збережені прем’єри і фінали.",
+      ),
+    );
+    return section;
+  }
+  const today = osloDate();
+  let index = 0;
+  for (const group of groupReleasesByDay(upcoming)) {
+    const day = markHomeExtra(el("div", "home-release-day"), index);
+    const heading = el("h3", "home-release-date");
+    const time = el("time", "", calendarDayCaption(group.day, today) || formatUkrainianDay(group.day));
+    time.dateTime = group.day;
+    heading.append(time);
+    const list = renderReleaseList(group.items, "release-list title-calendar-list", {
+      showDate: false,
+      eagerPoster: true,
+    });
+    for (const row of list.children) {
+      markHomeExtra(row, index);
+      index += 1;
+    }
+    day.append(heading, list);
+    section.append(day);
+  }
+  return section;
+}
+
+function placeStatusBar(onHome) {
+  const bar = document.querySelector(".status-bar");
+  const view = document.getElementById("view");
+  if (!bar || !view) {
+    return;
+  }
+  document.body.classList.toggle("home-route", onHome);
+  if (onHome) {
+    view.after(bar);
+  } else {
+    view.before(bar);
+  }
+}
+
+async function optionalJson(request) {
+  try {
+    return { payload: await request, unavailable: false };
+  } catch (_error) {
+    return { payload: null, unavailable: true };
+  }
+}
+
 async function renderToday(view, currentRender = renderSequence) {
-  const [status, mentions, trends] = await Promise.all([
-    readJson("/api/v1/status"),
-    readJson("/api/v1/mentions"),
-    readJson("/api/v1/trends"),
+  const [status, mentions, trends, history, animeNews, calendar, melodic] = await Promise.all([
+    optionalJson(readJson("/api/v1/status")),
+    optionalJson(readJson("/api/v1/mentions")),
+    optionalJson(readJson("/api/v1/trends")),
+    optionalJson(readJson("/api/v1/mentions/history", { allow404: true })),
+    optionalJson(readJson("/api/v1/anime-news")),
+    optionalJson(readJson("/api/v1/calendar")),
+    readMelodicVoiceList(),
   ]);
   if (currentRender !== renderSequence) return;
-  setUpdated(status);
+  setUpdated(status.payload);
 
-  let mentionHistory = null;
-  try {
-    mentionHistory = await readJson("/api/v1/mentions/history", { allow404: true });
-  } catch (_error) {
-    mentionHistory = null;
-  }
-
-  let animeNews = null;
-  let animeNewsUnavailable = false;
-  try {
-    animeNews = await readJson("/api/v1/anime-news");
-  } catch (_error) {
-    animeNewsUnavailable = true;
-  }
-
-  let calendar = null;
-  let calendarUnavailable = false;
-  try {
-    calendar = await readJson("/api/v1/calendar");
-  } catch (_error) {
-    calendarUnavailable = true;
-  }
-
-  if (currentRender !== renderSequence) return;
-  const storedTitles = storedAnimeTitles(mentions, trends);
-  const chartTitles = latestSnapshotTitles(storedTitles);
+  const storedTitles = storedAnimeTitles(mentions.payload || {}, trends.payload || {});
   const posters = storedPosters(storedTitles);
+  const headlines = (animeNews.payload && animeNews.payload.items) || [];
 
-  const storedHeadlines = (animeNews && animeNews.items) || [];
-  const bannerHeadlines = animeNewsUnavailable ? [] : storedHeadlines.slice(0, BANNER_SLIDE_COUNT);
-  if (bannerHeadlines.length) {
-    const banner = renderNewsBanner(bannerHeadlines, posters);
-    if (banner) {
-      view.append(banner);
-    }
+  const page = el("div", "home-page");
+  page.append(el("h1", "market-sr-only", "Тайтли"));
+  if (status.payload && status.payload.stale) {
+    const warning = el("p", "home-warning", "Дані можуть бути застарілими: оновлення зараз недоступне.");
+    warning.setAttribute("role", "status");
+    page.append(warning);
   }
-
-  view.append(renderTitleSearch(storedTitles, storedHeadlines, posters));
-
-  const melodic = await readMelodicVoiceList();
-  if (currentRender !== renderSequence) return;
-  const melodicCard = card("MelodicVoice news");
-  melodicCard.classList.add("home-melodicvoice");
-  if (melodic.unavailable) {
-    melodicCard.append(el("p", "empty-line", MELODIC_UNAVAILABLE));
-  } else {
-    melodicCard.append(renderMelodicVoiceList(melodic.items, { limit: HOME_MELODIC_PREVIEW }));
-    if (melodic.items.length) {
-      melodicCard.append(newsLink("melodicvoice", "усі новини MelodicVoice"));
-    }
-  }
-  view.append(melodicCard);
-
-  view.append(renderHomeCalendar(calendar, calendarUnavailable));
-
-  const newsCard = card("Аніме-новини");
-  newsCard.classList.add("title-news", "home-news");
-  if (animeNewsUnavailable) {
-    newsCard.append(el("p", "empty-line", "Не вдалося отримати аніме-новини."));
-  } else {
-    const preview = storedHeadlines.slice(
-      bannerHeadlines.length,
-      bannerHeadlines.length + TITLE_NEWS_PREVIEW,
-    );
-    newsCard.append(animeNewsSources(preview.length ? preview : bannerHeadlines));
-    if (storedHeadlines.length === 0) {
-      newsCard.append(el("p", "empty-line", "Збережених аніме-новин ще немає."));
-    } else if (preview.length === 0) {
-      newsCard.append(el("p", "empty-line", "Останні заголовки вже показані в банері."));
-    } else {
-      newsCard.append(renderGroupedNews(preview, { kind: "anime" }));
-    }
-    newsCard.append(newsLink("anime", "усі аніме-новини"));
-  }
-  view.append(newsCard);
-
-  const layout = board("title-board");
-  layout.left.append(renderPopularityTop(storedTitles));
-
-  const trendsCard = card("Популярність");
-  trendsCard.classList.add("title-trends");
-  const chartHost = el("div", "popularity-host");
-  trendsCard.append(chartHost);
-  const paintHomeChart = () => {
-    chartHost.replaceChildren(
-      renderPopularityChart({
-        titles: chartTitles,
-        lineTitles: storedTitles,
-        history: mentionHistory,
-        trends,
-        limit: HOME_RANK_PREVIEW,
-        compact: true,
-        showModes: true,
-        onChange: paintHomeChart,
-      }),
-    );
-  };
-  paintHomeChart();
-  const popularityLinks = el("div", "home-popularity-links");
-  popularityLinks.append(
-    newsLink("popularity", "уся популярність"),
-    link(sitePath("/ranking"), "Рейтинг"),
+  page.append(renderTitleSearch(storedTitles, headlines, posters));
+  page.append(
+    renderPopularityTop(storedTitles, mentions.unavailable && trends.unavailable),
   );
-  trendsCard.append(popularityLinks);
-  layout.center.append(trendsCard);
 
-  view.append(layout.wrap);
   if (interestChanges) interestChanges.destroy();
   interestChanges = new window.MvsInterest.InterestChangesPreview({
-    history: mentionHistory,
+    history: history.payload,
     pagePath: sitePath("/interest"),
-    reload: async () => {
-      const history = await reloadInterestHistory();
-      if (history && Array.isArray(history.items) && chartHost.isConnected) {
-        mentionHistory = history;
-        paintHomeChart();
-      }
-      return history;
-    },
+    reload: reloadInterestHistory,
   });
-  view.append(interestChanges.root);
+
+  const columns = el("div", "home-columns");
+  const side = el("div", "home-side");
+  side.append(renderHomeCalendar(calendar.payload, calendar.unavailable), interestChanges.root);
+  columns.append(
+    renderHomeNews({
+      headlines,
+      unavailable: animeNews.unavailable,
+      melodic,
+      posters,
+    }),
+    side,
+  );
+  page.append(columns);
+  view.append(page);
 }
 
 function reloadInterestHistory() {
@@ -2888,32 +2906,6 @@ function renderReleaseList(items, className, { showDate = true, eagerPoster = fa
     list.append(li);
   }
   return list;
-}
-
-function renderHomeCalendar(calendar, unavailable) {
-  const section = el("section", "title-calendar");
-  section.append(el("h2", "", "Найближчі релізи"));
-  if (unavailable) {
-    section.append(el("p", "empty-line", "Не вдалося отримати календар."));
-    return section;
-  }
-  const upcoming = nearestUpcomingItems((calendar && calendar.items) || []);
-  if (upcoming.length === 0) {
-    section.append(
-      el(
-        "p",
-        "empty-line",
-        "Майбутніх дат ще немає. Календар наповниться, коли з’являться збережені прем’єри і фінали.",
-      ),
-    );
-  } else {
-    section.append(el("p", "title-calendar-lead", "Найближчі збережені дати з календаря."));
-    section.append(
-      renderReleaseList(upcoming, "release-list title-calendar-list", { eagerPoster: true }),
-    );
-  }
-  section.append(link(sitePath("/calendar"), "увесь календар"));
-  return section;
 }
 
 function calendarDayCaption(dayKey, today) {
@@ -4098,7 +4090,7 @@ async function render() {
   state.routeName = route.name;
   markNav(route.nav);
   const view = document.getElementById("view");
-  stopBanner();
+  placeStatusBar(route.name === "today");
   destroyChart();
   state.marketHistory = null;
   state.chartItems = [];
