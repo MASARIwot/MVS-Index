@@ -1432,10 +1432,12 @@ function renderTitleSearch(titles, headlines, posters) {
       return;
     }
     const titleHits = (titles || []).filter((item) => matchesStoredQuery(item.title, query));
-    const newsHits = (headlines || []).filter((item) =>
-      matchesStoredQuery(decodeHtml(item.headline), query) ||
-      matchesStoredQuery(allowedAnimeNewsSummary(item)?.uk, query),
-    );
+    const newsHits = (headlines || []).filter((item) => {
+      const summary = allowedAnimeNewsSummary(item);
+      return [decodeHtml(item.headline), summary?.uk, summary?.en].some((text) =>
+        matchesStoredQuery(text, query),
+      );
+    });
     if (!titleHits.length && !newsHits.length) {
       results.append(el("p", "title-search-state", "Серед збережених тайтлів і новин нічого не знайдено."));
       return;
@@ -1456,7 +1458,13 @@ function renderTitleSearch(titles, headlines, posters) {
     }
     if (newsHits.length) {
       results.append(el("h3", "", "Аніме-новини"));
-      results.append(renderGroupedNews(newsHits, { kind: "anime" }));
+      const news = renderGroupedNews(newsHits, { kind: "anime" });
+      for (const text of news.querySelectorAll('.news-ai-summary p[lang="en"]')) {
+        if (matchesStoredQuery(text.textContent, query)) {
+          text.closest("details").open = true;
+        }
+      }
+      results.append(news);
     }
   }
 
@@ -1764,11 +1772,12 @@ function homeTitlesCaption(count, snapshotDate) {
 function renderPopularityTop(titles, unavailable = false) {
   const more = homeMoreLink(newsLink("popularity", "Уся популярність"), "Уся популярність");
   const { section, actions } = homeSection("titles", "Популярні тайтли", more, "home-titles");
-  if (unavailable) {
+  const latest = latestSnapshotTitles(titles);
+  const hasTitles = ["popularity", "trending"].some((metric) => rankedTitles(latest, metric).length);
+  if (unavailable && !hasTitles) {
     section.append(el("p", "empty-line", "Не вдалося отримати тайтли."));
     return section;
   }
-  const latest = latestSnapshotTitles(titles);
   const body = el("div", "home-titles-body");
 
   function paint(metric) {
@@ -1779,7 +1788,9 @@ function renderPopularityTop(titles, unavailable = false) {
         el(
           "p",
           "empty-line",
-          metric === "popularity"
+          unavailable
+            ? "Не вдалося отримати тайтли."
+            : metric === "popularity"
             ? "Збереженого топу популярності ще немає."
             : "Збережених тайтлів у тренді ще немає.",
         ),
@@ -2028,9 +2039,7 @@ async function renderToday(view, currentRender = renderSequence) {
     page.append(warning);
   }
   page.append(renderTitleSearch(storedTitles, headlines, posters));
-  page.append(
-    renderPopularityTop(storedTitles, mentions.unavailable && trends.unavailable),
-  );
+  page.append(renderPopularityTop(storedTitles, mentions.unavailable || trends.unavailable));
 
   if (interestChanges) interestChanges.destroy();
   interestChanges = new window.MvsInterest.InterestChangesPreview({
