@@ -6,11 +6,13 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mvs_index.db.models import Title
 from mvs_index.db.source_models import MikaiRecord, MikaiStats, SourceCollection
-from mvs_index.db.timeseries_models import TsEntity, TsMetric, TsObservation, TsSeries
+from mvs_index.db.timeseries_models import TsEntity, TsEntityLink, TsMetric, TsObservation, TsSeries
 from mvs_index.sources.mikai_domain import LIST_STATUSES
 from mvs_index.timeseries.store import (
     BACKFILLED,
@@ -101,6 +103,11 @@ async def mirror(session: AsyncSession, values: dict[str, Any], *, carried: bool
     await _store(session, await _metrics(session), entity, [snapshot], run.id, flags, True)
 
 
+async def link(session: AsyncSession, record: MikaiRecord, day: date) -> None:
+    entity = await ensure_entity(session, SOURCE, str(record.mikai_id), record.url)
+    await link_entity(session, SOURCE, record.title_id, entity, day, METHOD)
+
+
 async def unlink(session: AsyncSession, title_id: int, day: date) -> None:
     await link_entity(session, SOURCE, title_id, None, day, METHOD)
 
@@ -108,34 +115,65 @@ async def unlink(session: AsyncSession, title_id: int, day: date) -> None:
 async def backfill(session: AsyncSession, now: datetime) -> int:
     """Copy snapshots missing from the shared series. Safe to repeat."""
     legacy = (
-        await session.execute(select(MikaiStats).order_by(MikaiStats.snapshot_date))
-    ).scalars()
+        await session.execute(
+            select(MikaiStats, Title.external_id)
+            .join(Title, Title.id == MikaiStats.title_id)
+            .order_by(MikaiStats.snapshot_date)
+        )
+    ).all()
     stored = await _stored(session)
     pending: dict[str, list] = defaultdict(list)
-    links: dict[int, tuple[str, date]] = {}
-    for row in legacy:
+    spans: dict[tuple[int, str], list[date]] = {}
+    for row, anchor in legacy:
         key = str(row.mikai_id)
         values = _values(row)
-        if row.title_id not in links or links[row.title_id][0] != key:
-            links[row.title_id] = (key, row.snapshot_date)
+        if row.anchor == anchor:
+            spans.setdefault((row.title_id, key), [row.snapshot_date] * 2)[1] = row.snapshot_date
         if any((key, code, row.snapshot_date) not in stored for code in values):
             pending[key].append((row.snapshot_date, row.collected_at, values))
+
+    records = {r.title_id: r for r in (await session.execute(select(MikaiRecord))).scalars()}
+    linked = set(
+        (await session.execute(select(TsEntityLink.title_id, TsEntityLink.entity_id))).all()
+    )
+    known = dict(
+        (
+            await session.execute(
+                select(TsEntity.external_key, TsEntity.id).where(TsEntity.source == SOURCE)
+            )
+        ).all()
+    )
+    for title_id, record in records.items():
+        day = record.collected_at.date()
+        spans.setdefault((title_id, str(record.mikai_id)), [day, day])
+    for (title_id, key), (first, last) in spans.items():
+        if (title_id, known.get(key)) in linked:
+            continue
+        record = records.get(title_id)
+        if record is not None and str(record.mikai_id) == key:
+            await link(session, record, first)
+        else:
+            entity = await ensure_entity(session, SOURCE, key, None)
+            await session.execute(
+                insert(TsEntityLink)
+                .values(
+                    entity_id=entity,
+                    title_id=title_id,
+                    valid_from=first,
+                    valid_to=last + timedelta(days=1),
+                    method=METHOD,
+                )
+                .on_conflict_do_nothing()
+            )
     if not pending:
         return 0
 
     run = await get_run(session, SOURCE, "backfill", now.date(), now)
     metrics = await _metrics(session)
-    records = {r.title_id: r for r in (await session.execute(select(MikaiRecord))).scalars()}
-    urls = {str(r.mikai_id): r.url for r in records.values()}
     written = 0
     for key, snapshots in pending.items():
-        entity = await ensure_entity(session, SOURCE, key, urls.get(key))
+        entity = await ensure_entity(session, SOURCE, key, None)
         written += await _store(session, metrics, entity, snapshots, run.id, BACKFILLED, False)
-    for title_id, (key, first_day) in links.items():
-        record = records.get(title_id)
-        if record is not None and str(record.mikai_id) == key:
-            entity = await ensure_entity(session, SOURCE, key, record.url)
-            await link_entity(session, SOURCE, title_id, entity, first_day, METHOD)
     total = run.received + written
     finish_run(run, now, "ok", total, total)
     return written
@@ -217,7 +255,14 @@ async def record_collection(
         (
             await session.execute(
                 select(SourceCollection.status, func.count())
-                .where(SourceCollection.collector == SOURCE)
+                .where(
+                    SourceCollection.collector == SOURCE,
+                    # A successful collection today schedules the next one for tomorrow.
+                    or_(
+                        SourceCollection.status == "failed",
+                        SourceCollection.next_refresh_at == next_refresh(now),
+                    ),
+                )
                 .group_by(SourceCollection.status)
             )
         ).all()
@@ -225,19 +270,24 @@ async def record_collection(
     received = await session.scalar(
         select(func.count()).select_from(MikaiStats).where(MikaiStats.snapshot_date == day)
     )
-    absent = counts.get("missing", 0)
-    failed = counts.get("failed", 0)
-    expected = max(counts.get("stored", 0), received + remaining)
-    if error:
-        status = "partial" if received else "failed"
-        missing = {"error": max(failed, remaining)}
-    elif remaining:
+    empty = max(counts.get("stored", 0) - received, 0)
+    failed = max(counts.get("failed", 0), remaining if error else 0)
+    waiting = 0 if error else remaining
+    missing = {
+        "not_in_source": counts.get("missing", 0),
+        "no_stats": empty,
+        "error": failed,
+        "pending": waiting,
+    }
+    expected = received + empty + failed + waiting
+    if waiting:
         status = "running"
-        missing = {"pending": remaining}
+    elif failed:
+        status = "partial" if received else "failed"
     else:
-        status = "partial" if failed else "ok"
-        empty = max(expected - received - failed, 0)
-        missing = {"not_in_source": absent, "error": failed, "no_stats": empty}
-    finish_run(run, now, status, expected, received, missing, error)
-    if status == "running":
+        status = "ok"
+    finish_run(
+        run, now, status, expected, received, missing, error or (run.error if failed else None)
+    )
+    if waiting:
         run.finished_at = None

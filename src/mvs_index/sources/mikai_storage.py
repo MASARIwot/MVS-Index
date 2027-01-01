@@ -104,6 +104,7 @@ class MikaiStorage:
         record.releases = card.releases
         record.etag = card.etag
         record.collected_at = now
+        await series.link(session, record, now.date())
         await self._save_stats(session, title, card, now)
         return True
 

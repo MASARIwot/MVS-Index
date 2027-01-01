@@ -8,7 +8,7 @@ from tests.integration.test_mikai import h  # noqa: F401
 from mvs_index.collection.ports import AnimeNewsHeadline
 from mvs_index.collection.store import store_unique_anime_news, upsert_mention_snapshot
 from mvs_index.db.models import AnimeNewsItem, MentionSnapshot
-from mvs_index.db.source_models import MikaiStats, SourceCollection
+from mvs_index.db.source_models import MikaiRecord, MikaiStats, SourceCollection
 from mvs_index.db.timeseries_models import (
     TsEntity,
     TsEntityLink,
@@ -117,3 +117,23 @@ async def test_collection_timestamps(h):  # noqa: F811
         )
         assert seen is not None
         await session.rollback()
+
+
+async def test_links_without_stats(h):  # noqa: F811
+    await h.add(21)
+    for field in ("views", "lists", "scores"):
+        h.card.pop(field, None)
+    await h.run()
+    assert await h.count(MikaiStats) == 0
+    assert await h.count(TsEntityLink) == 1
+    assert (await _runs(h))["collect"].missing == {"no_stats": 1}
+
+
+async def test_backfill_keeps_removed_links(h):  # noqa: F811
+    await h.add(21)
+    await h.run()
+    async with h.factory() as session:
+        await session.execute(delete(TsEntity))
+        await session.execute(delete(MikaiRecord))
+        await mikai.backfill(session, h.clock.now())
+        assert (await session.scalar(select(TsEntityLink))).valid_to is not None
