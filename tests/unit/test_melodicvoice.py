@@ -40,10 +40,10 @@ def test_public_screens_keep_melodicvoice_separate_from_anime_headlines() -> Non
     assert "/melodicvoice/" in script
     assert "renderMelodicVoiceStory" in script
     assert "до новин MelodicVoice" in script
-    assert 'newsLink("melodicvoice", "усі новини MelodicVoice")' in script
+    assert 'newsLink("melodicvoice", "Усі новини MelodicVoice")' in script
     assert 'newsLink("melodicvoice", "до новин MelodicVoice")' in script
-    assert 'newsLink("anime", "усі аніме-новини")' in script
-    assert 'newsLink("popularity", "уся популярність")' in script
+    assert 'newsLink("anime", "Усі аніме-новини")' in script
+    assert 'newsLink("popularity", "Уся популярність")' in script
     assert "applyNewsTabFromLocation()" in script
     assert 'new URLSearchParams(location.search).get("tab")' in script
     assert 'state.newsTab = tab && NEWS_TABS.includes(tab) ? tab : "melodicvoice"' in script
@@ -52,7 +52,7 @@ def test_public_screens_keep_melodicvoice_separate_from_anime_headlines() -> Non
     assert "history.replaceState" not in script.replace("window.history.replaceState", "")
     assert "`${url.pathname}${url.search}`" in script
     assert "Anime News Network" in script
-    assert "news-banner" in script
+    assert "home-badge" in script
     assert "melodicvoice-story" in css
     assert "melodicvoice-body" in css
     assert "ignasi_pattern_s.png" in css

@@ -47,17 +47,17 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "MelodicVoice news" in script
     assert 'readJson("/api/v1/melodicvoice")' in script
     assert "appendAnimeHeadline" in script
-    assert "news-banner" in script
-    assert "news-banner" in css
-    assert "news-banner-dot" in script
-    assert "news-banner-pause" in script
-    assert "news-banner-counter" in script
-    assert 'pause("controls")' in script
-    assert 'pause("focus")' in script
-    assert 'banner.addEventListener("mouseenter", pause)' not in script
-    assert "prefers-reduced-motion" in script
-    assert "Наступна новина" in script
-    assert "Попередня новина" in script
+    assert "news-banner" not in script
+    assert "news-banner" not in css
+    assert "home-news-featured" in script
+    assert "home-news-featured" in css
+    assert "home-news-original" in script
+    home_news = script.split("function renderHomeNewsItem(", 1)[1].split("function renderHomeNews(", 1)[0]
+    assert "animeNewsAttribution(item)" in home_news
+    assert "allowedAnimeNewsSummary(item)" in home_news
+    assert "Переказ ШІ" in home_news
+    assert "текст джерела скорочено та перекладено" in home_news
+    assert 'placeStatusBar(route.name === "today")' in script
     assert "Заголовки акцій" in script
     assert 'readJson("/api/v1/index")' in script
     assert 'readJson("/api/v1/index/history")' in script
@@ -72,16 +72,16 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "Назад" not in script
     assert "Далі" not in script
     assert "Пошук" in script
-    assert "Введіть назву тайтла або заголовок новини." in script
+    assert "Знайти тайтл або новину" in script
     assert "Серед збережених тайтлів і новин нічого не знайдено." in script
     assert "renderTitleSearch" in script
     assert "title-search-posters" in script
     assert "title-search-posters" in css
     assert "title-search-state" in css
     assert "namedStoredPoster" in script
-    assert "Немає зображення" in script
-    assert "усі аніме-новини" in script
-    assert 'newsLink("anime", "усі аніме-новини")' in script
+    assert "Немає зображення" not in script
+    assert "Усі аніме-новини" in script
+    assert 'newsLink("anime", "Усі аніме-новини")' in script
     assert "Популярність" in script
     assert "У тренді" in script
     assert "Смуги" in script
@@ -93,7 +93,7 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert 'readJson("/api/v1/mentions/history"' in script
     assert "decodeHtml" in script
     assert 'headline.lang = "en"' in script
-    assert "Останні заголовки вже показані в банері." in script
+    assert "Мова переказу" in script
     interest = (PUBLIC / "interest-changes.js").read_text()
     assert "Зміни інтересу до аніме" in interest
     assert "Прогноз трендів" not in script
@@ -104,8 +104,8 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "sentiment_score" in script
     assert 'readJson("/api/v1/demo")' in script
     assert 'readJson("/api/v1/feed")' in script
-    assert "title-board" in script
-    assert "Топ популярності" in script
+    assert "home-columns" in script
+    assert "Популярні тайтли" in script
     assert "renderPopularityTop" in script
     assert "/titles/" in script
     assert "title-calendar" in css

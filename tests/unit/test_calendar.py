@@ -117,7 +117,7 @@ def test_public_page_lists_calendar_without_invented_events() -> None:
     assert "Найближчі релізи" in script
     assert "Календар наповниться, коли з’являться збережені прем’єри і фінали." in script
     assert "Не вдалося отримати календар." in script
-    assert "увесь календар" in script
+    assert "Увесь календар" in script
     assert "Попередній тиждень" in script
     assert "Наступний тиждень" in script
     assert "Поточний тиждень" in script
