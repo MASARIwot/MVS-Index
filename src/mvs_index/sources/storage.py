@@ -24,6 +24,7 @@ from mvs_index.sources.base import SourceProvider, SourceResult
 from mvs_index.sources.domain import Identifier, TrackedTitle, utc
 from mvs_index.sources.identifiers import IdentifierRepository, canonical_anilist
 from mvs_index.sources.japanese_storage import PARTIAL_RETRY, JapaneseSourceStorage
+from mvs_index.sources.mikai_storage import MikaiStorage
 from mvs_index.sources.tmdb import tmdb_target
 
 
@@ -179,8 +180,13 @@ class SourceStorage:
                     session, provider.name, title, result, now
                 )
 
+            mikai_found = False
+            if provider.stores_mikai:
+                mikai_found = await MikaiStorage().save(session, title, result.mikai, now)
+
             found = bool(
                 japanese_found
+                or mikai_found
                 or result.metadata is not None
                 or result.poster is not None
                 or result.episodes

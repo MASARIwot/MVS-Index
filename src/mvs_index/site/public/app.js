@@ -3450,7 +3450,7 @@ async function renderTitlePage(view, titleId) {
       String(payload.name_uk || "").trim() ? "name_uk" : "name_en";
     for (const field of new Set([displayedField, "name_en"])) {
       const info = provenance[field];
-      if (info && info.source !== "anilist" && info.source !== "local") {
+      if (info && !["anilist", "local", "mikai"].includes(info.source)) {
         heading.append(window.MvsSupplemental.credit(info));
       }
     }
@@ -3521,7 +3521,8 @@ async function renderTitlePage(view, titleId) {
   hero.append(poster, heading, summary);
   layout.center.append(hero);
 
-  const overview = renderTitleOverview(parts, japanese);
+  const mikai = supplemental ? supplemental.mikaiOverview(payload) : null;
+  const overview = renderTitleOverview(parts, japanese, mikai);
   if (overview) {
     layout.center.append(overview);
   }
@@ -3555,11 +3556,14 @@ async function renderTitlePage(view, titleId) {
   paintTitleChart(chartCard, payload, groups.popularity);
 }
 
-function renderTitleOverview(parts, japanese) {
+function renderTitleOverview(parts, japanese, mikai = null) {
   let overview = parts && parts.overview;
   const japaneseLines = japanese ? japanese.lines : [];
-  const sources = [...((parts && parts.sources) || []), ...((japanese && japanese.sources) || [])];
-  if (!overview && !japaneseLines.length && !sources.length) {
+  const sources = [
+    ...((parts && parts.sources) || []),
+    ...((japanese && japanese.sources) || []),
+  ].filter((source) => !mikai || source.source !== "mikai");
+  if (!overview && !japaneseLines.length && !sources.length && !mikai) {
     return null;
   }
   if (!overview) {
@@ -3584,9 +3588,25 @@ function renderTitleOverview(parts, japanese) {
       overview.querySelector("h2").after(creators);
     }
   }
-  if (sources.length) {
+  if (mikai && mikai.teams) {
+    const companies = overview.querySelector(":scope > .title-details-others");
+    if (companies) {
+      companies.before(mikai.teams);
+    } else {
+      overview.append(mikai.teams);
+    }
+  }
+  if (sources.length || mikai) {
     const footer = el("p", "source-credit title-overview-sources");
-    footer.append(document.createTextNode(sources.length === 1 ? "Джерело: " : "Джерела: "));
+    if (mikai) {
+      footer.append(mikai.credit);
+      if (sources.length) {
+        footer.append(document.createTextNode(" · "));
+      }
+    }
+    if (sources.length) {
+      footer.append(document.createTextNode(sources.length === 1 ? "Джерело: " : "Джерела: "));
+    }
     sources.forEach((source, index) => {
       if (index) {
         footer.append(document.createTextNode(", "));

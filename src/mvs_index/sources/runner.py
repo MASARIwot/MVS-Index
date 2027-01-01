@@ -20,6 +20,9 @@ from mvs_index.sources.domain import TrackedTitle, retry_after, utc
 from mvs_index.sources.identifiers import IdentifierRepository
 from mvs_index.sources.japanese_storage import load_matching_context
 from mvs_index.sources.mapping import FribbProvider
+from mvs_index.sources.mikai import CACHE_KEY
+from mvs_index.sources.mikai_storage import MikaiStorage
+from mvs_index.sources.registration import ClientRegistry
 from mvs_index.sources.storage import SourceStorage
 
 logger = logging.getLogger(__name__)
@@ -46,6 +49,7 @@ class SupplementalRunner:
         self._jitter = jitter
         self._storage = SourceStorage(posters)
         self._identifiers = IdentifierRepository()
+        self._registry = ClientRegistry(sessions)
 
     def _now(self) -> datetime:
         return utc(self._clock.now())
@@ -139,6 +143,13 @@ class SupplementalRunner:
                     due.append(title)
             return due
 
+    async def _context(self, provider: SourceProvider, batch: list[TrackedTitle]) -> FetchContext:
+        context = FetchContext(self._now())
+        if provider.stores_mikai:
+            async with self._sessions() as session:
+                context.extra[CACHE_KEY] = await MikaiStorage().validators(session, batch)
+        return context
+
     async def _run_provider(self, provider: SourceProvider) -> str:
         async with self._sessions() as session:
             status = await session.get(SourceStatus, provider.name)
@@ -152,13 +163,14 @@ class SupplementalRunner:
         due = await self._due(provider)
         if not due:
             return "skipped"
+        await self._registry.ensure(provider, self._now())
         started = time.monotonic()
         processed = 0
         try:
             for offset in range(0, len(due), provider.batch_size):
                 batch = due[offset : offset + provider.batch_size]
                 try:
-                    results = await provider.fetch(batch, FetchContext(self._now()))
+                    results = await provider.fetch(batch, await self._context(provider, batch))
                     now = self._now()
                     interval = provider.refresh_interval
                     if self._jitter:

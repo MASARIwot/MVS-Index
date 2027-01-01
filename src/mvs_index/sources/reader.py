@@ -24,6 +24,8 @@ from mvs_index.sources.domain import (
 )
 from mvs_index.sources.identifiers import IdentifierRepository, canonical_anilist
 from mvs_index.sources.japanese_storage import JapaneseSourceStorage
+from mvs_index.sources.localization import load_localization
+from mvs_index.sources.mikai_storage import MikaiStorage
 
 METADATA_PRIORITY = ("ann", "wikidata", "animeschedule", "tvmaze")
 EPISODE_PRIORITY = ("animeschedule", "shoboi", "tvmaze")
@@ -209,6 +211,25 @@ class SupplementalReader:
                     payload[field] = value
                     provenance[field] = attribution(record.source, record.url, record.collected_at)
 
+        mikai = await MikaiStorage().for_title(session, title)
+        localized = await load_localization(
+            session, title, mikai, anilist_backed=anilist is not None
+        )
+        if localized.title is not None:
+            chosen = localized.title
+            payload["name_uk"] = chosen.value
+            provenance["name_uk"] = attribution(chosen.source, chosen.url, chosen.collected_at)
+        if localized.description is not None:
+            chosen = localized.description
+            if mikai is not None and present(details.get("description")):
+                mikai["replaced_description"] = {
+                    **provenance.get("description", {}),
+                    "text": details["description"],
+                }
+            details["description"] = chosen.value
+            details["description_lang"] = "uk"
+            provenance["description"] = attribution(chosen.source, chosen.url, chosen.collected_at)
+
         poster = posters.visible_url(title.poster_path) if posters is not None else None
         if poster:
             fallback = fallback_poster(poster)
@@ -291,6 +312,7 @@ class SupplementalReader:
         ]
         payload["supplemental"] = {
             "japanese": await JapaneseSourceStorage().for_title(session, title),
+            "mikai": mikai,
             "identifiers": identifiers,
             "sources": sources,
             "popularity": list(popularity.values()),

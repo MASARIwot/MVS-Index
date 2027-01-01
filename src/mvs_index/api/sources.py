@@ -46,6 +46,7 @@ def register_source_routes(
             "tvmaze",
             "madb",
             "jawikipedia",
+            "mikai",
         ):
             base = "animeschedule" if name == "animeschedule_episodes" else name
             enabled = base not in ("animeschedule", "tmdb") or base in enabled_sources

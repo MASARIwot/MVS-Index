@@ -2607,3 +2607,19 @@ details.title-details-others[open] > .title-details-companies {
     column-gap: 0.6rem;
   }
 }
+
+.mikai-teams {
+  margin-top: 0.85rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+.mikai-team-groups {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  margin: 0.5rem 0 0;
+}
+.supplemental-series + .mikai-series {
+  margin-top: 0.5rem;
+}
+.mikai-series .supplemental-details p {
+  margin: 0.35rem 0;
+}
