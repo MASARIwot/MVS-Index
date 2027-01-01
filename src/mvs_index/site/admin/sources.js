@@ -3,7 +3,33 @@
   const panel = document.getElementById("sources-panel");
   const status = document.getElementById("sources-status");
   const unresolved = document.getElementById("sources-unresolved");
+  const runs = document.getElementById("sources-runs");
   let generation = 0;
+
+  const runKinds = { collect: "збір", backfill: "перенесення історії", reconcile: "звірка" };
+  const runStates = { running: "триває", ok: "успішно", partial: "частково", failed: "помилка" };
+  const runReasons = {
+    not_in_source: "немає в джерелі",
+    no_stats: "без статистики",
+    error: "збій",
+    pending: "очікує",
+    mismatch: "розбіжності",
+  };
+
+  function runText(run) {
+    const unit = run.kind === "collect" ? "тайтлів" : "значень";
+    const parts = [
+      `${run.target_day} (UTC) · ${run.name} · ${runKinds[run.kind] || run.kind}: ${runStates[run.status] || run.status}`,
+      `отримано ${run.received} з ${run.expected} ${unit}`,
+    ];
+    for (const [reason, count] of Object.entries(run.missing || {})) {
+      parts.push(`${runReasons[reason] || reason}: ${count}`);
+    }
+    if (run.error) {
+      parts.push(run.error);
+    }
+    return parts.join(" · ");
+  }
 
   function node(tag, text) {
     const item = document.createElement(tag);
@@ -16,6 +42,7 @@
     panel.hidden = !signedIn;
     status.replaceChildren();
     unresolved.replaceChildren();
+    runs.replaceChildren();
     if (!signedIn) {
       return;
     }
@@ -39,6 +66,12 @@
         }
         const suffix = provider.provider === "animeschedule_episodes" ? " — розклад епізодів" : "";
         status.append(node("li", `${provider.name}${suffix}: ${state}`));
+      }
+      for (const run of data.runs || []) {
+        runs.append(node("li", runText(run)));
+      }
+      if (!runs.children.length) {
+        runs.append(node("li", "Записів у журналі ще немає."));
       }
       const names = {
         ann: "Anime News Network",

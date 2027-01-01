@@ -24,6 +24,7 @@ from mvs_index.sources.mikai import CACHE_KEY
 from mvs_index.sources.mikai_storage import MikaiStorage
 from mvs_index.sources.registration import ClientRegistry
 from mvs_index.sources.storage import SourceStorage
+from mvs_index.timeseries import mikai as mikai_series
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,7 @@ class SupplementalRunner:
         self._storage = SourceStorage(posters)
         self._identifiers = IdentifierRepository()
         self._registry = ClientRegistry(sessions)
+        self._series_synced = None
 
     def _now(self) -> datetime:
         return utc(self._clock.now())
@@ -60,6 +62,8 @@ class SupplementalRunner:
             await self._maintenance()
         except Exception as exc:
             logger.warning("supplemental maintenance failed: %s", type(exc).__name__)
+
+        await self._sync_series()
 
         for provider in self._providers:
             try:
@@ -80,6 +84,24 @@ class SupplementalRunner:
                         type(record_exc).__name__,
                     )
         return outcomes
+
+    async def _sync_series(self) -> None:
+        """Copy legacy Mikai snapshots and reconcile, at start and once per UTC day."""
+        now = self._now()
+        if self._series_synced == now.date():
+            return
+        if not any(provider.stores_mikai for provider in self._providers):
+            return
+        try:
+            async with self._sessions() as session:
+                await mikai_series.backfill(session, now)
+                mismatched = await mikai_series.reconcile(session, now)
+                await session.commit()
+            if mismatched:
+                logger.warning("mikai series mismatch metrics=%s", ",".join(mismatched))
+            self._series_synced = now.date()
+        except Exception as exc:
+            logger.warning("mikai series sync failed: %s", type(exc).__name__)
 
     async def _maintenance(self) -> None:
         now = self._now()
@@ -177,10 +199,19 @@ class SupplementalRunner:
                         interval += timedelta(
                             seconds=random.uniform(0, min(3600, interval.total_seconds() * 0.05))
                         )
+                    if provider.stores_mikai:
+                        next_refresh = mikai_series.next_refresh(now)
+                    else:
+                        next_refresh = now + interval
                     async with self._sessions() as session:
                         obsolete = await self._storage.save(
-                            session, provider, batch, results, now, now + interval
+                            session, provider, batch, results, now, next_refresh
                         )
+                        if provider.stores_mikai:
+                            remaining = len(due) - offset - len(batch)
+                            await mikai_series.record_collection(session, now, remaining)
+                            if not remaining:
+                                await mikai_series.reconcile(session, now)
                         status = await session.get(SourceStatus, provider.name)
                         if status is None:
                             status = SourceStatus(provider=provider.name, failures=0)
@@ -195,6 +226,12 @@ class SupplementalRunner:
                     processed += len(batch)
                 except Exception as exc:
                     await self._failure(provider, batch, exc)
+                    if provider.stores_mikai:
+                        async with self._sessions() as session:
+                            await mikai_series.record_collection(
+                                session, self._now(), len(due) - offset, type(exc).__name__
+                            )
+                            await session.commit()
                     logger.warning(
                         "supplemental collection failed provider=%s error=%s status=%s",
                         provider.name,

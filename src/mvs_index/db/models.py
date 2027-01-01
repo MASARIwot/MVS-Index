@@ -174,6 +174,9 @@ class AnimeNewsItem(Base):
     source: Mapped[str] = mapped_column(String(120), nullable=False)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     image_url: Mapped[str | None] = mapped_column(Text)
+    first_seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class MelodicVoiceStory(Base):
@@ -224,6 +227,7 @@ class MentionSnapshot(Base):
     snapshot_date: Mapped[date] = mapped_column(Date, nullable=False)
     source: Mapped[str] = mapped_column(String(32), nullable=False)
     value: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class IndexVersion(Base):

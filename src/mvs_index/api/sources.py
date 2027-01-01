@@ -14,6 +14,7 @@ from mvs_index.db.source_models import SourceStatus
 from mvs_index.sources.domain import SOURCE_NAMES, utc
 from mvs_index.sources.identifiers import IdentifierRepository
 from mvs_index.sources.japanese_storage import JapaneseSourceStorage
+from mvs_index.timeseries.store import recent_runs
 
 
 def register_source_routes(
@@ -106,4 +107,8 @@ def register_source_routes(
                         "identifiers": missing,
                     }
                 )
-        return {"providers": providers, "unresolved": unresolved}
+        return {
+            "providers": providers,
+            "unresolved": unresolved,
+            "runs": await recent_runs(session),
+        }

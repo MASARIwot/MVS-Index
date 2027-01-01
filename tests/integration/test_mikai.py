@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from tests.integration.test_anilist_schedule import MutableClock
 from tests.integration.test_mentions import _reset_mentions
 from tests.unit.test_mikai import CARD, IDS
@@ -101,6 +101,8 @@ async def h(api_client, tmp_path):
         async with factory() as session:
             await _reset_mentions(session)
             await session.execute(delete(SourceStatus))
+            await session.execute(text("DELETE FROM ts_entities"))
+            await session.execute(text("DELETE FROM ts_runs"))
             await session.execute(delete(SourceClientRegistration))
             await session.commit()
 

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -229,9 +229,10 @@ async def upsert_mention_snapshot(
         snapshot_date=snapshot_date,
         source=source,
         value=value,
+        collected_at=func.now(),
     )
     statement = statement.on_conflict_do_update(
         constraint="mention_snapshots_title_id_snapshot_date_source_key",
-        set_={"value": statement.excluded.value},
+        set_={"value": statement.excluded.value, "collected_at": func.now()},
     )
     await session.execute(statement)
