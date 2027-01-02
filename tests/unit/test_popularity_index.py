@@ -28,7 +28,7 @@ class MemoryRepository:
     def __init__(self, data: PopularityData) -> None:
         self.data = data
 
-    async def load(self, now: datetime) -> PopularityData:
+    async def load(self, now: datetime, query=None) -> PopularityData:
         return self.data
 
 

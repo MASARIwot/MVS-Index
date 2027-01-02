@@ -174,3 +174,24 @@ class TitleStateHistory(Base):
     status: Mapped[str | None] = mapped_column(String(16))
     format: Mapped[str | None] = mapped_column(String(16))
     tracked: Mapped[bool] = mapped_column(Boolean)
+
+
+class TsAggregate(Base):
+    """Recomputable window results under one methodology version."""
+
+    __tablename__ = "ts_aggregates"
+    __table_args__ = (Index("ix_ts_aggregates_metric_day", "metric_id", "day"),)
+
+    method_version: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    scope: Mapped[str] = mapped_column(String(32), primary_key=True)
+    metric_id: Mapped[int] = mapped_column(ForeignKey("ts_metrics.id"), primary_key=True)
+    geo: Mapped[str] = mapped_column(String(48), primary_key=True)
+    window_days: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    subject_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[float] = mapped_column(Double)
+    share: Mapped[float | None] = mapped_column(Double)
+    percentile: Mapped[float | None] = mapped_column(Double)
+    coverage: Mapped[float] = mapped_column(Double)
+    actual_days: Mapped[int] = mapped_column(SmallInteger)
+    flags: Mapped[int] = mapped_column(SmallInteger, server_default="0")

@@ -303,7 +303,7 @@
     return "днів";
   }
 
-  function historyCopy(dayCount, lineReady) {
+  function historyCopy(dayCount, lineReady, truncated = false) {
     if (dayCount <= 0) {
       return "Знімків AniList ще немає.";
     }
@@ -315,6 +315,7 @@
     if (dayCount < 7) {
       return `Збережено ${dayCount} ${ukrainianDayWord(dayCount)}. Точок для лінії ще мало.`;
     }
+    if (truncated) return `Показано ${dayCount} ${ukrainianDayWord(dayCount)} знімків (історія обмежена 90 днями).`;
     return `Збережено ${dayCount} ${ukrainianDayWord(dayCount)} знімків.`;
   }
 

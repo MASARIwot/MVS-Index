@@ -4030,7 +4030,7 @@ async function renderRanking(view) {
       paint();
     }),
   );
-  controls.append(el("p", "muted", api.historyCopy(dayCount, api.compareLineReady(mentionHistory, titles, metric))));
+  controls.append(el("p", "muted", api.historyCopy(dayCount, api.compareLineReady(mentionHistory, titles, metric), mentionHistory.truncated === true)));
   page.append(controls);
 
   const rankingCard = card(api.metricLabel(metric));

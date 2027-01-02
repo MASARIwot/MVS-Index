@@ -24,7 +24,7 @@ async def test_history_reports_partial_collection_days(api_client) -> None:
             )
         await session.commit()
     try:
-        response = await api_client.get("/api/v1/mentions/history")
+        response = await api_client.get("/api/v1/mentions/history", params={"to": "2026-12-26"})
         assert response.status_code == 200
         assert "2026-12-26" in response.json()["partial_days"]
         assert "invalid" not in response.json()["partial_days"]

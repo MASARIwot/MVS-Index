@@ -15,7 +15,11 @@ from mvs_index.analysis.collection_days import PartialCollectionReader
 from mvs_index.analysis.headlines import latest_news_payloads
 from mvs_index.analysis.history import index_history_payload, price_history_payload
 from mvs_index.analysis.journal import DISCLAIMER
-from mvs_index.analysis.mentions import latest_mention_payloads, mention_history_payloads
+from mvs_index.analysis.mentions import (
+    latest_mention_payloads,
+    mention_history_bounds,
+    mention_history_payloads,
+)
 from mvs_index.analysis.payloads import (
     journal_payloads,
     latest_demo_payloads,
@@ -46,6 +50,7 @@ from mvs_index.api.favorites import register_favorite_routes
 from mvs_index.api.feed import register_feed_routes
 from mvs_index.api.melodicvoice import register_melodicvoice_routes
 from mvs_index.api.popularity import register_popularity_routes
+from mvs_index.api.series import FromDay, ToDay, date_range, register_series_routes
 from mvs_index.api.sources import register_source_routes
 from mvs_index.api.titles import register_title_routes
 from mvs_index.collection.anime_news_sources import ANIME_NEWS_SOURCES, ANN
@@ -266,14 +271,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/v1/mentions/history")
     async def list_mention_history(
+        start: FromDay = None,
+        end: ToDay = None,
         session: AsyncSession = Depends(db_session),
     ) -> dict[str, object]:
+        now = datetime.now(UTC)
+        oldest, newest = await mention_history_bounds(session)
+        first, last = date_range(start, end or newest or now.date(), 90, 90)
         return {
-            "as_of": datetime.now(UTC).isoformat(),
-            "items": await mention_history_payloads(session, posters=posters),
+            "as_of": now.isoformat(),
+            "items": await mention_history_payloads(
+                session, posters=posters, start=first, end=last
+            ),
             "partial_days": [
-                day.isoformat() for day in sorted(await PartialCollectionReader(session).read())
+                day.isoformat()
+                for day in sorted(await PartialCollectionReader(session).read())
+                if day >= first and (end is None or day <= last)
             ],
+            "from": first.isoformat(),
+            "to": last.isoformat(),
+            "truncated": oldest is not None and oldest < first,
         }
 
     @app.get("/api/v1/facts")
@@ -348,6 +365,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app, db_session=db_session, posters=posters, enabled_sources=enabled_sources
     )
     register_popularity_routes(app, db_session=db_session)
+    register_series_routes(app, db_session=db_session)
     register_melodicvoice_routes(
         app,
         db_session=db_session,

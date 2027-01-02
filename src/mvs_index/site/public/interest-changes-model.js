@@ -103,7 +103,7 @@
       if (dayDistance(this.firstDay, end) >= 7) {
         periods.push({ key: "week", label: "7 днів", start: shiftDay(end, -7), end });
       }
-      periods.push({ key: "all", label: "Уся збережена історія", start: this.firstDay, end });
+      periods.push({ key: "all", label: this.truncated ? "Останні 90 днів" : "Уся збережена історія", start: this.firstDay, end });
       return periods;
     }
 

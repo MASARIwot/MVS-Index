@@ -6,7 +6,7 @@
   const runs = document.getElementById("sources-runs");
   let generation = 0;
 
-  const runKinds = { collect: "збір", backfill: "перенесення історії", reconcile: "звірка", mapping: "зіставлення" };
+  const runKinds = { collect: "збір", backfill: "перенесення історії", reconcile: "звірка", mapping: "зіставлення", aggregate: "агрегація" };
   const runStates = { running: "триває", ok: "успішно", partial: "частково", failed: "помилка" };
   const runReasons = {
     not_in_source: "немає в джерелі",

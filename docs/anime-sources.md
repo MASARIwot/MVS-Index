@@ -107,3 +107,12 @@ Migration `0022_wikipedia_series` adds Wikipedia, AniList, and Steam series. A s
 - **AniList and Steam.** `mention_snapshots` writes are mirrored in the same transaction. Stored snapshots and partial days are copied and reconciled daily. No history is imported from AniList. Live AniList chart requests are spaced 3 seconds apart.
 
 `ts_metrics.public_access` and `allow_derived` override the source's terms. Hikka scores are set to `none` and `false`.
+
+### Aggregates and read API
+
+Migration `0023_ts_aggregates` adds `ts_aggregates`. After new collection, at most hourly, the worker recomputes 7 and 28 day windows for metrics that allow derived data. The last 8 stored days are recomputed to pick up revisions. Daily results are kept 90 days, then one per week.
+
+Methodology version 1 (`timeseries/aggregates.py`): flows are summed with at least 90% of days present, counters are end minus start with a one-day boundary shift, gauges are averaged, ranks take the best place, and averages take the last value. Negative growth, jumps from zero, and suspect data are flagged and left out of shares and percentiles. Wikipedia is aggregated per franchise, so a shared article counts once.
+
+- `GET /api/v1/series?title_id=&metric=&from=&to=` returns a title's series for 90 days by default and 366 at most. `full` access includes daily points; `aggregate` access includes only aggregates. Hidden metrics return 404.
+- `GET /api/v1/regional?comparison=europe&window=28&day=&limit=` compares franchises present in every language of `europe` (de, it, pl), `ja-uk`, `ja-europe`, `uk-europe`, or `all`. Each needs 30 views per 28 days in every language, and at least 20 franchises are required. `region:europe` averages the language shares equally.

@@ -624,6 +624,7 @@
     setHistory(payload) {
       this.failed = !payload || !Array.isArray(payload.items);
       this.history = new InterestHistory(this.failed ? [] : payload.items);
+      this.history.truncated = !this.failed && payload.truncated === true;
       this.partialDays = new Set(!this.failed && Array.isArray(payload.partial_days) ? payload.partial_days : []);
       const serverTime = !this.failed && payload.as_of ? new Date(payload.as_of) : null;
       const current = serverTime && Number.isFinite(serverTime.getTime()) ? serverTime : this.now();

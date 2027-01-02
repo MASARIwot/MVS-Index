@@ -11,7 +11,7 @@ from mvs_index.analysis.collection_days import PartialCollectionReader
 from mvs_index.collection.clock import Clock, SystemClock
 from mvs_index.collection.errors import ProviderError
 from mvs_index.sources.domain import retry_after, utc
-from mvs_index.timeseries import mentions
+from mvs_index.timeseries import aggregates, mentions
 from mvs_index.timeseries.title_state import record_title_states
 from mvs_index.timeseries.wikipedia import WikipediaCollector
 
@@ -33,6 +33,7 @@ class SeriesJobs:
         self._synced: date | None = None
         self._states_at: datetime | None = None
         self._paused_until: datetime | None = None
+        self._aggregated_at: datetime | None = None
 
     async def run(self) -> None:
         now = utc(self._clock.now())
@@ -50,6 +51,16 @@ class SeriesJobs:
                     self._synced = now.date()
                 except Exception as exc:
                     logger.warning("mention series sync failed: %s", type(exc).__name__)
+        await self._collect(now)
+        if self._aggregated_at is None or now >= self._aggregated_at:
+            self._aggregated_at = now + STATE_EVERY
+            try:
+                async with self._sessions() as session:
+                    await aggregates.refresh(session, utc(self._clock.now()))
+            except Exception as exc:
+                logger.warning("series aggregation failed: %s", type(exc).__name__)
+
+    async def _collect(self, now: datetime) -> None:
         if self._wikipedia is None or (self._paused_until and now < self._paused_until):
             return
         try:

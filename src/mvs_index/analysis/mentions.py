@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,11 +58,15 @@ async def latest_mention_payloads(
 async def mention_history_payloads(
     session: AsyncSession,
     posters: PosterLibrary | None = None,
+    *,
+    start: date,
+    end: date,
 ) -> list[dict[str, object]]:
     rows = (
         await session.execute(
             select(MentionSnapshot, Title.id, Title.name_en, Title.kind, Title.poster_path)
             .join(Title, Title.id == MentionSnapshot.title_id)
+            .where(MentionSnapshot.snapshot_date.between(start, end))
             .order_by(Title.name_en, MentionSnapshot.source, MentionSnapshot.snapshot_date)
         )
     ).all()
@@ -68,3 +74,12 @@ async def mention_history_payloads(
         _snapshot_payload(snapshot, title_id, name_en, kind, poster_path, posters)
         for snapshot, title_id, name_en, kind, poster_path in rows
     ]
+
+
+async def mention_history_bounds(session: AsyncSession) -> tuple[date | None, date | None]:
+    first, last = (
+        await session.execute(
+            select(func.min(MentionSnapshot.snapshot_date), func.max(MentionSnapshot.snapshot_date))
+        )
+    ).one()
+    return first, last
