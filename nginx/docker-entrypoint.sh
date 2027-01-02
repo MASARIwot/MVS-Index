@@ -18,7 +18,7 @@ render() {
   MVS_HTTPS_REDIRECT=""
   if [ -r "$CERT_DIR/fullchain.pem" ] && [ -r "$CERT_DIR/privkey.pem" ]; then
     MVS_TLS_LISTEN="listen 8443 ssl; ssl_certificate $CERT_DIR/fullchain.pem; ssl_certificate_key $CERT_DIR/privkey.pem;"
-    MVS_HTTPS_REDIRECT='"~^http:(www\.)?melvoice\.com:" 1;'
+    MVS_HTTPS_REDIRECT='"~^http:" 1;'
   fi
   export MVS_TLS_LISTEN MVS_HTTPS_REDIRECT
   envsubst '${ADMIN_GATEWAY_TOKEN} ${MVS_TLS_LISTEN} ${MVS_HTTPS_REDIRECT}' \
