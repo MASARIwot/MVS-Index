@@ -1,6 +1,6 @@
 # GitHub Actions deploy
 
-The OVH test VPS runs MVS-Index at `/home/ubuntu/mvs-index`. The public site stays on port 80. Admin stays on `127.0.0.1:8080`.
+The OVH test VPS runs MVS-Index at `/home/ubuntu/mvs-index`. The public site is served over HTTPS at `https://melvoice.com` and `https://www.melvoice.com`, and on port 80 by IP. Admin stays on `127.0.0.1:8080`.
 
 Routine deploys pull published images. They do not build on the VPS, do not write `.env`, do not recreate Yuko, and do not reconnect Docker networks. Creating `mvs-shared` and attaching Postgres stay one-time manual steps. See [database.md](database.md).
 
@@ -51,6 +51,10 @@ Optional repository variable: `OVH_DEPLOY_PATH` (default `/home/ubuntu/mvs-index
 The job prints `docker compose ps` and recent logs for those three services. It does not print secret values or `.env`.
 
 A green Deploy OVH run means the VPS MVS-Index services were updated. A run that cannot deploy fails instead of skipping.
+
+## HTTPS
+
+The `certbot` service requests a Let's Encrypt certificate for `melvoice.com` and `www.melvoice.com` through the webroot challenge on port 80, then checks for renewal every 12 hours. Until the certificate exists, nginx serves plain HTTP. Within a minute of issuance or renewal, nginx loads the certificate and redirects HTTP for both domains to HTTPS. Ports 80 and 443 must be reachable. `docker-compose.local.yml` disables `certbot` and port 443.
 
 ## First-time host setup
 

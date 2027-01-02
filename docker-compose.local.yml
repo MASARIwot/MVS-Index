@@ -43,9 +43,14 @@ services:
         condition: service_healthy
 
   nginx:
-    ports:
+    ports: !override
+      - "80:8080"
       - "8088:8080"
       - "127.0.0.1:8080:8081"
+
+  # Local development stays on plain HTTP.
+  certbot:
+    profiles: ["disabled"]
 
 networks:
   mvs-shared:

@@ -94,7 +94,45 @@ services:
         condition: service_healthy
     ports:
       - "80:8080"
+      - "443:8443"
       - "127.0.0.1:8080:8081"
+    volumes:
+      - mvs_letsencrypt:/etc/letsencrypt:ro
+      - mvs_acme:/var/www/certbot:ro
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - app
+
+  # Issues the Let's Encrypt certificate and renews it. nginx reloads on change.
+  certbot:
+    image: certbot/certbot:v5.12.1
+    user: "101:101"
+    depends_on:
+      - nginx
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          if certbot certonly --webroot -w /var/www/certbot --non-interactive --agree-tos \
+              --register-unsafely-without-email --keep-until-expiring \
+              --config-dir /etc/letsencrypt --work-dir /tmp --logs-dir /tmp \
+              --cert-name melvoice.com -d melvoice.com -d www.melvoice.com; then
+            sleep 12h
+          else
+            sleep 6h
+          fi
+        done
+    volumes:
+      - mvs_letsencrypt:/etc/letsencrypt
+      - mvs_acme:/var/www/certbot
+    mem_limit: 128m
+    restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     logging:
@@ -114,3 +152,5 @@ networks:
 
 volumes:
   mvs_posters:
+  mvs_letsencrypt:
+  mvs_acme:

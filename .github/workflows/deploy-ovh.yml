@@ -22,7 +22,7 @@
 # Publishes of tags or other branches do not start this workflow at all.
 #
 # Target today: OVH VPS at /home/ubuntu/mvs-index (docker compose).
-# Public site stays on port 80. Admin stays on 127.0.0.1:8080.
+# Public site is on ports 80 and 443. Admin stays on 127.0.0.1:8080.
 #
 # Deploy model: pull the published GHCR images for this commit and
 # recreate Compose services api, worker, and nginx. The VPS keeps its
@@ -260,5 +260,6 @@ jobs:
              docker tag '${API_IMAGE}:${IMAGE_TAG}' '${API_IMAGE}:latest'
              docker tag '${NGINX_IMAGE}:${IMAGE_TAG}' '${NGINX_IMAGE}:latest'
              docker compose up -d --no-build --force-recreate api worker nginx
+             docker compose up -d --no-build certbot
              docker compose ps
              docker compose logs --tail=40 api worker nginx"
