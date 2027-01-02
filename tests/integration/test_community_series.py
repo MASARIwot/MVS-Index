@@ -102,7 +102,7 @@ async def assert_private(api_client, title_id, code):
 
 class Annict:
     def __init__(self):
-        self.calls, self.status = [], 200
+        self.calls, self.status, self.lookup_down = [], 200, False
 
     def handle(self, request):
         assert request.headers["Authorization"] == "Bearer test"
@@ -110,6 +110,8 @@ class Annict:
         self.calls.append(body)
         if self.status != 200:
             return httpx.Response(self.status)
+        if self.lookup_down and "seasons" in body["query"]:
+            return httpx.Response(500)
         data = fixture("annict_works")
         found = data["data"]["searchWorks"]
         if "annictIds" in body["query"]:
@@ -152,6 +154,19 @@ async def test_annict_collects_daily(db, api_client):
     await api.collector(db).run(NOW + timedelta(days=1))
     assert len(api.calls) == 3 and api.calls[2]["variables"]["keys"] == [100, 101]
     assert await db.count(TsObservation) == 8
+
+
+async def test_annict_keeps_snapshots_when_lookup_fails(db):
+    await add(db, 21)
+    api = Annict()
+    await api.collector(db).run(NOW)
+    await add(db, 22)
+    api.lookup_down = True
+    later = NOW + timedelta(days=1)
+    await api.collector(db).run(later)
+    assert await db.count(TsObservation) == 4
+    [run] = await rows(db, TsRun, source="annict", target_day=later.date())
+    assert run.missing == {"error": 1}
 
 
 async def test_annict_failure_backs_off(db):

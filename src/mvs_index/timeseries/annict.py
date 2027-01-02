@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, time, timedelta
 
 from sqlalchemy import select
@@ -26,6 +27,7 @@ from mvs_index.timeseries.community import (
 )
 from mvs_index.timeseries.store import get_run
 
+logger = logging.getLogger(__name__)
 COLLECT_AT = time(1)
 RETRY_AFTER = timedelta(hours=2)
 REJECTED_WAIT = timedelta(days=1)
@@ -82,10 +84,19 @@ class AnnictCollector:
                 search.append(title)
 
         found: dict[int, Identifier] = {}
+        unsearched: list[TrackedTitle] = []
         if search:
-            candidates = await self._client.by_seasons(await self._seasons(search, now))
-            works.update({w.external_id: w for w in candidates})
-            found = match_works(search, candidates, PROVIDERS)
+            try:
+                candidates = await self._client.by_seasons(await self._seasons(search, now))
+            except ProviderError as exc:
+                if not matches:
+                    raise
+                # Keep today's snapshots; the lookup is retried with tomorrow's run.
+                logger.warning("annict lookup failed: %s", exc)
+                unsearched = search
+            else:
+                works.update({w.external_id: w for w in candidates})
+                found = match_works(search, candidates, PROVIDERS)
         settled = unique_matches({**matches, **found})
         changed = {t: m for t, m in settled.items() if t in found or m != matches[t]}
         dropped = {t.id: Identifier("missing") for t in titles if t.id in stored}
@@ -94,7 +105,9 @@ class AnnictCollector:
 
         chosen: list[CommunityWork] = [works[m.value] for m in settled.values() if m.value]
         current = {t: m.match for t, m in stored.items()} | dropped | settled
-        missing = missing_counts(current.get(t.id) for t in titles)
+        waiting = {t.id for t in unsearched}
+        missing = missing_counts(current.get(t.id) for t in titles if t.id not in waiting)
+        missing["error"] = len(waiting)
         async with self._sessions() as session:
             await self._store.save_matches(session, titles, dropped | changed, now)
             run = await get_run(session, self.source, "collect", now.date(), now)
