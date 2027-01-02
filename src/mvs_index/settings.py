@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     supplemental_sources_enabled: bool = Field(
         default=True, alias="SUPPLEMENTAL_SOURCES_ENABLED"
     )
+    wikipedia_pageviews_enabled: bool = Field(default=True, alias="WIKIPEDIA_PAGEVIEWS_ENABLED")
 
     @property
     def enabled_optional_sources(self) -> frozenset[str]:

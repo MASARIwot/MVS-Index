@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from typing import Any
 
 from mvs_index.collection.errors import ProviderError
@@ -11,6 +13,8 @@ ANILIST_URL = "https://graphql.anilist.co"
 # Charts contain only the current top titles. Saved titles are fetched separately.
 CHART_PAGE_SIZE = 10
 ID_BATCH_SIZE = 50
+# Twenty requests a minute, below AniList's reduced limit of thirty.
+REQUEST_INTERVAL_SECONDS = 3.0
 TRENDING_SORT = "TRENDING_DESC"
 POPULARITY_SORT = "POPULARITY_DESC"
 ALLOWED_SORTS = frozenset({TRENDING_SORT, POPULARITY_SORT})
@@ -116,15 +120,28 @@ class AniListChartProvider:
 
     name = "anilist"
 
-    def __init__(self, poster: JsonPoster, url: str = ANILIST_URL) -> None:
+    def __init__(
+        self, poster: JsonPoster, url: str = ANILIST_URL, interval_seconds: float = 0.0
+    ) -> None:
         self._poster = poster
         self._url = url
+        self._interval = interval_seconds
+        self._last: float | None = None
+
+    async def _post(self, body: dict[str, Any]) -> str:
+        if self._interval and self._last is not None:
+            wait = self._last + self._interval - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+        try:
+            return await self._poster.post_json(self._url, body)
+        finally:
+            self._last = time.monotonic()
 
     async def chart(self, sort: str) -> list[AniListMedia]:
         if sort not in ALLOWED_SORTS:
             raise ProviderError(f"unsupported AniList sort {sort}")
-        payload = await self._poster.post_json(
-            self._url,
+        payload = await self._post(
             {
                 "query": CHART_QUERY,
                 "variables": {"page": 1, "perPage": CHART_PAGE_SIZE, "sort": [sort]},
@@ -137,12 +154,11 @@ class AniListChartProvider:
         media: dict[int, AniListMedia] = {}
         for offset in range(0, len(unique_ids), ID_BATCH_SIZE):
             batch = unique_ids[offset : offset + ID_BATCH_SIZE]
-            payload = await self._poster.post_json(
-                self._url,
+            payload = await self._post(
                 {
                     "query": IDS_QUERY,
                     "variables": {"ids": batch, "perPage": len(batch)},
-                },
+                }
             )
             for item in media_from_payload(payload):
                 media[item.media_id] = item

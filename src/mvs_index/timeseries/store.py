@@ -24,6 +24,8 @@ from mvs_index.db.timeseries_models import (
 
 CARRIED_FORWARD = 1
 BACKFILLED = 2
+INFERRED_ZERO = 4
+SUSPECT = 8
 CHUNK = 2000
 
 

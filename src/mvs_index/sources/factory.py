@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from mvs_index.collection.clock import Clock
@@ -21,6 +22,9 @@ from mvs_index.sources.mapping import FribbProvider, WikidataProvider
 from mvs_index.sources.mikai import API_HOST, MikaiClient, MikaiProvider
 from mvs_index.sources.runner import SupplementalRunner
 from mvs_index.sources.tmdb import TmdbPosterProvider
+from mvs_index.timeseries.franchises import LANGUAGES, FranchiseMapper
+from mvs_index.timeseries.jobs import SeriesJobs
+from mvs_index.timeseries.wikipedia import PageviewsClient, WikipediaCollector
 
 
 def poster_library(settings: Settings) -> PosterLibrary:
@@ -146,3 +150,22 @@ def supplemental_runner(
         enabled=settings.enabled_optional_sources,
         clock=clock,
     )
+
+
+def series_jobs(
+    settings: Settings, sessions: async_sessionmaker[AsyncSession], clock: Clock | None = None
+) -> SeriesJobs:
+    if not (settings.wikipedia_pageviews_enabled and settings.supplemental_sources_enabled):
+        return SeriesJobs(sessions, clock=clock)
+    # At most 60 requests a minute across Wikidata and Wikimedia.
+    http = SourceHttpClient(
+        "wikipedia",
+        {"wikimedia.org", "www.wikidata.org", *(f"{lang}.wikipedia.org" for lang in LANGUAGES)},
+        interval_seconds=1,
+        timeout_seconds=60,
+        user_agent=(
+            f"MVS-Index-bot/0.1 (https://github.com/MASARIwot/MVS-Index) python-httpx/{httpx.__version__}"
+        ),
+    )
+    collector = WikipediaCollector(sessions, FranchiseMapper(http), PageviewsClient(http))
+    return SeriesJobs(sessions, collector, clock)

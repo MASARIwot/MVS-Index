@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from mvs_index.collection.anilist import AniListChartProvider
+from mvs_index.collection.anilist import REQUEST_INTERVAL_SECONDS, AniListChartProvider
 from mvs_index.collection.anilist_calendar import AniListCalendarProvider
 from mvs_index.collection.anilist_details import AniListDetailsProvider
 from mvs_index.collection.anilist_episodes import AniListEpisodeProvider
@@ -65,7 +65,10 @@ def live_collectors(settings: Settings, clock: Clock | None = None) -> list[Coll
             clock=resolved_clock,
         ),
         AniListCollector(
-            AniListChartProvider(AniListRateLimitedClient(fetcher, cooldown, "anilist")),
+            AniListChartProvider(
+                AniListRateLimitedClient(fetcher, cooldown, "anilist"),
+                interval_seconds=REQUEST_INTERVAL_SECONDS,
+            ),
             resolved_clock,
             PosterCollector(
                 PosterLibrary(Path(settings.poster_dir)),

@@ -53,6 +53,9 @@ class TsMetric(Base):
     rounding: Mapped[float | None] = mapped_column(Double)
     revision_policy: Mapped[str] = mapped_column(String(8), server_default="latest")
     definition: Mapped[str] = mapped_column(Text)
+    # Overrides of the source's terms; NULL inherits them.
+    public_access: Mapped[str | None] = mapped_column(String(16))
+    allow_derived: Mapped[bool | None] = mapped_column(Boolean)
 
 
 class TsEntity(Base):
@@ -64,6 +67,9 @@ class TsEntity(Base):
     external_key: Mapped[str] = mapped_column(Text)
     url: Mapped[str | None] = mapped_column(Text)
     state: Mapped[str] = mapped_column(String(16), server_default="active")
+    state_reason: Mapped[str | None] = mapped_column(String(32))
+    next_refresh_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    collected_through: Mapped[date | None] = mapped_column(Date)
 
 
 class TsEntityLink(Base):
@@ -137,3 +143,34 @@ class TsRun(Base):
     received: Mapped[int] = mapped_column(Integer, server_default="0")
     missing: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class WikiMapping(Base):
+    """Current franchise mapping of one title, including why it has none."""
+
+    __tablename__ = "wiki_mappings"
+
+    title_id: Mapped[int] = mapped_column(
+        ForeignKey("titles.id", ondelete="CASCADE"), primary_key=True
+    )
+    wikidata_id: Mapped[str | None] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16))
+    franchise_key: Mapped[str | None] = mapped_column(String(64))
+    label: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(String(32))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TitleStateHistory(Base):
+    """Intervals of a title's release status and catalog membership."""
+
+    __tablename__ = "title_state_history"
+
+    title_id: Mapped[int] = mapped_column(
+        ForeignKey("titles.id", ondelete="CASCADE"), primary_key=True
+    )
+    valid_from: Mapped[date] = mapped_column(Date, primary_key=True)
+    valid_to: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str | None] = mapped_column(String(16))
+    format: Mapped[str | None] = mapped_column(String(16))
+    tracked: Mapped[bool] = mapped_column(Boolean)
