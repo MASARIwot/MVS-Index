@@ -14,7 +14,7 @@ from mvs_index.collection.seed import seed_collection_defaults
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
 from mvs_index.db.models import ServiceStatus
 from mvs_index.settings import Settings, get_settings
-from mvs_index.sources.factory import supplemental_runner
+from mvs_index.sources.factory import series_jobs, supplemental_runner
 
 logger = logging.getLogger("mvs_index.worker")
 
@@ -40,7 +40,7 @@ async def run_once(
             job = summarizer if summarizer is not None else live_news_summary_job(resolved)
             async with factory() as session:
                 await job.run(session)
-        except Exception as exc:  # noqa: BLE001 - summary failures must not stop the worker
+        except Exception as exc:
             logger.warning("news summary worker failed: %s", type(exc).__name__)
     async with factory() as session:
         now = datetime.now(UTC)
@@ -68,10 +68,21 @@ async def supplemental_loop(settings: Settings) -> None:
         await asyncio.sleep(max(30, settings.worker_interval_seconds))
 
 
+async def series_loop(settings: Settings) -> None:
+    jobs = series_jobs(settings, get_session_factory())
+    while True:
+        try:
+            await jobs.run()
+        except Exception as exc:
+            logger.warning("series worker cycle failed: %s", type(exc).__name__)
+        await asyncio.sleep(max(30, settings.worker_interval_seconds))
+
+
 async def loop() -> None:
     settings = get_settings()
     init_engine(settings)
     supplemental: asyncio.Task[None] | None = None
+    series = asyncio.create_task(series_loop(settings))
     try:
         if settings.supplemental_sources_enabled:
             supplemental = asyncio.create_task(supplemental_loop(settings))
@@ -86,6 +97,8 @@ async def loop() -> None:
                 supplemental = asyncio.create_task(supplemental_loop(settings))
             await asyncio.sleep(settings.worker_interval_seconds)
     finally:
+        series.cancel()
+        await asyncio.gather(series, return_exceptions=True)
         if supplemental is not None:
             supplemental.cancel()
             await asyncio.gather(supplemental, return_exceptions=True)

@@ -46,3 +46,8 @@ async def api_client(settings: Settings) -> AsyncIterator[AsyncClient]:
 @pytest.fixture
 def admin_headers(settings: Settings) -> dict[str, str]:
     return {"X-MVS-Admin-Gateway": settings.admin_gateway_token}
+
+
+@pytest.fixture(autouse=True)
+def _no_anilist_pacing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("mvs_index.collection.factory.REQUEST_INTERVAL_SECONDS", 0.0)

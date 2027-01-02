@@ -58,7 +58,9 @@ class SourceHttpClient:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         monotonic: Callable[[], float] = time.monotonic,
         clock: Clock | None = None,
+        user_agent: str = USER_AGENT,
     ) -> None:
+        self._user_agent = user_agent
         self.provider = provider
         self._allowed_hosts = frozenset(allowed_hosts)
         self._interval = interval_seconds
@@ -161,7 +163,7 @@ class SourceHttpClient:
         ):
             raise ProviderError(f"{self.provider}: request host is not allowed")
 
-        headers = {"User-Agent": USER_AGENT}
+        headers = {"User-Agent": self._user_agent}
         if accept:
             headers["Accept"] = accept
         if etag:

@@ -6,7 +6,7 @@
   const runs = document.getElementById("sources-runs");
   let generation = 0;
 
-  const runKinds = { collect: "збір", backfill: "перенесення історії", reconcile: "звірка" };
+  const runKinds = { collect: "збір", backfill: "перенесення історії", reconcile: "звірка", mapping: "зіставлення" };
   const runStates = { running: "триває", ok: "успішно", partial: "частково", failed: "помилка" };
   const runReasons = {
     not_in_source: "немає в джерелі",
@@ -15,10 +15,20 @@
     error: "збій",
     pending: "очікує",
     mismatch: "розбіжності",
+    no_mapping: "без зіставлення",
+    ambiguous: "потребує перевірки",
+    not_loaded: "ще не завантажено",
+    gone: "статтю видалено",
+    suspect: "різке падіння",
   };
 
   function runText(run) {
-    const unit = run.kind === "collect" ? "тайтлів" : "значень";
+    const unit =
+      run.kind === "collect" && run.source === "wikipedia"
+        ? "статей"
+        : run.kind === "collect" || run.kind === "mapping"
+          ? "тайтлів"
+          : "значень";
     const parts = [
       `${run.target_day} (UTC) · ${run.name} · ${runKinds[run.kind] || run.kind}: ${runStates[run.status] || run.status}`,
       `отримано ${run.received} з ${run.expected} ${unit}`,

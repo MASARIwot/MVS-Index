@@ -98,3 +98,12 @@ Identifiers for MyAnimeList, Kitsu, and AniDB may still be stored as links when 
 Migration `0021_timeseries` adds `mention_snapshots.collected_at`, `anime_news_items.first_seen_at` (both empty for older rows), and the `ts_*` tables for shared daily observations. The code lives in `src/mvs_index/timeseries/`.
 
 Mikai snapshots are written to `mikai_stats` and `ts_observations` in the same transaction. Readers still use `mikai_stats`. When the worker starts, and once per UTC day, it copies any missing snapshots and reconciles both stores. `ts_runs` records collection, backfill, and reconciliation results, which appear in the admin sources panel. Mikai refreshes at 01:00 UTC each day. Changing a title's Mikai ID closes its link and keeps the earlier history in `ts_observations`.
+
+Migration `0022_wikipedia_series` adds Wikipedia, AniList, and Steam series. A separate worker loop maintains them.
+
+- **Franchise mapping.** Weekly, and whenever Wikidata IDs change, each title is followed up to 8 steps through `P179`, `P144`, `P8345`, and `P155` to one root, moving only through known work and franchise types. Articles in ja, uk, de, it, and pl come from that root, or from the highest work on the path when the root has none. Redirect sitelinks are skipped. `wiki_mappings` holds the outcome per title; `ambiguous` rows need manual review.
+- **Page views.** After 06:00 UTC the collector fetches the last 7 days per article, or 365 days for a new article, at up to 60 requests a minute. Progress is saved per article. Omitted days after the first view are stored as inferred zeros only when the language edition is loaded, and unloaded days are retried hourly. An article with no views is checked through the MediaWiki API and marked `gone` if missing or redirected. A week of zeros after steady traffic is marked `suspect`. Set `WIKIPEDIA_PAGEVIEWS_ENABLED=false` to stop it.
+- **Title state.** `title_state_history` records status, format, and whether the title is collected, checked every 10 minutes.
+- **AniList and Steam.** `mention_snapshots` writes are mirrored in the same transaction. Stored snapshots and partial days are copied and reconciled daily. No history is imported from AniList. Live AniList chart requests are spaced 3 seconds apart.
+
+`ts_metrics.public_access` and `allow_derived` override the source's terms. Hikka scores are set to `none` and `false`.

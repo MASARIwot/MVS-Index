@@ -20,6 +20,7 @@ from mvs_index.collection.store import (
     upsert_mention_snapshot,
 )
 from mvs_index.db.models import ServiceStatus
+from mvs_index.timeseries.mentions import record_run
 
 ANIME_KIND = "anime"
 GAME_KIND = "game"
@@ -140,6 +141,7 @@ class AniListCollector:
         recorded_at = now if failed == 0 else utc(self._clock.now())
         saved_detail = f"{detail}:rate_limited" if rate_limited else detail
         await self._remember_day(session, status, today, recorded_at, saved_detail, failed > 0)
+        await record_run(session, "anilist", today, recorded_at, failed)
         if status is None:
             session.add(
                 ServiceStatus(
@@ -253,5 +255,7 @@ class SteamCollector:
                 continue
             await upsert_mention_snapshot(session, title.id, today, SOURCE_STEAM, Decimal(players))
             stored += 1
+        if stored or failed:
+            await record_run(session, "steam", today, utc(self._clock.now()), failed)
         await session.commit()
         return f"steam:{stored}:failed:{failed}"

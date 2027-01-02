@@ -21,6 +21,7 @@ from mvs_index.db.models import (
     Title,
     TitleTicker,
 )
+from mvs_index.timeseries.mentions import mirror as mirror_mention
 
 
 async def upsert_daily_bar(session: AsyncSession, ticker_id: int, bar: DailyBar) -> None:
@@ -236,3 +237,4 @@ async def upsert_mention_snapshot(
         set_={"value": statement.excluded.value, "collected_at": func.now()},
     )
     await session.execute(statement)
+    await mirror_mention(session, title_id, snapshot_date, source, value)
