@@ -6,11 +6,13 @@ import pytest
 from sqlalchemy import delete, select, update
 from tests.integration.test_mikai import h  # noqa: F401
 
+from mvs_index.collection.errors import ProviderError
 from mvs_index.collection.store import upsert_mention_snapshot
 from mvs_index.db.models import MentionSnapshot, ServiceStatus, Title, TitleDetails
 from mvs_index.db.source_models import TitleExternalId
 from mvs_index.db.timeseries_models import (
     TitleStateHistory,
+    TsAggregate,
     TsEntity,
     TsEntityLink,
     TsMetric,
@@ -20,7 +22,7 @@ from mvs_index.db.timeseries_models import (
     WikiMapping,
 )
 from mvs_index.sources.http import SourceHttpClient
-from mvs_index.timeseries import mentions
+from mvs_index.timeseries import aggregates, mentions
 from mvs_index.timeseries.franchises import Franchise
 from mvs_index.timeseries.jobs import SeriesJobs
 from mvs_index.timeseries.title_state import record_title_states
@@ -241,3 +243,52 @@ async def test_first_backfill_ignores_daily_slot_and_is_aggregated(h):  # noqa: 
     await collector(h, Mapper(), wiki).collect((NOW + timedelta(days=1)).replace(hour=1))
     run = (await rows(h, TsRun, kind="collect", target_day=NOW.date()))[0]
     assert run.status == "partial" and run.finished_at is not None
+
+
+class Fallback:
+    def __init__(self):
+        self.down = False
+
+    async def map(self, titles, pages):
+        if self.down:
+            raise ProviderError("down")
+        found = Franchise("mapped", "Q5", "New", None, {"uk": "New"})
+        return {t.id: (found, "prequel") for t in titles if t.anilist_id == "22"}
+
+
+async def test_fallback_remaps_backfills_and_rebuilds(h):  # noqa: F811
+    await link(h, await h.add(21), 21)
+    bare = await h.add(22)
+    mapper, wiki, fallback = Mapper(), Wiki(), Fallback()
+    await collector(h, mapper, wiki).run(NOW)
+    async with h.factory() as session:
+        await aggregates.refresh(session, NOW)
+        await session.execute(update(WikiMapping).values(method=None))
+        await session.commit()
+
+    job = collector(h, mapper, wiki)
+    job._fallback = fallback
+    later = NOW + timedelta(minutes=5)
+    assert await job.refresh_mapping(later)
+    async with h.factory() as session:
+        await aggregates.refresh(session, later)
+    later += timedelta(minutes=5)
+    await job.run(later)
+    assert {r.method for r in await rows(h, WikiMapping)} == {"direct", "prequel"}
+    assert not await job.refresh_mapping(later)
+    async with h.factory() as session:
+        await aggregates.refresh(session, later)
+    old = await rows(h, TsAggregate, subject_key="Q5", day=NOW.date() - timedelta(days=60))
+    assert old
+
+    fallback.down = True
+    week = later + timedelta(days=8)
+    await job.run(week)
+    assert (await rows(h, WikiMapping, title_id=bare))[0].method == "prequel"
+    assert (await rows(h, TsRun, kind="mapping", target_day=week.date()))[0].status == "partial"
+    fallback.down = False
+    job = collector(h, mapper, wiki)
+    job._fallback = fallback
+    assert not await job.refresh_mapping(week + timedelta(minutes=30))
+    await job.run(week + timedelta(hours=1))
+    assert (await rows(h, TsRun, kind="mapping", target_day=week.date()))[0].status == "ok"

@@ -158,6 +158,7 @@ class WikiMapping(Base):
     franchise_key: Mapped[str | None] = mapped_column(String(64))
     label: Mapped[str | None] = mapped_column(Text)
     reason: Mapped[str | None] = mapped_column(String(32))
+    method: Mapped[str | None] = mapped_column(String(32))
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

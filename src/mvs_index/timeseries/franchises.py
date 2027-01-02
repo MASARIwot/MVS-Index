@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -10,7 +11,7 @@ from mvs_index.collection.errors import ProviderError
 from mvs_index.sources.domain import as_dict
 from mvs_index.sources.http import SourceHttpClient
 from mvs_index.sources.japanese_domain import media_wiki_error
-from mvs_index.sources.mapping import WIKIDATA_API, entity_ids, label
+from mvs_index.sources.mapping import WIKIDATA_API, claim_values, entity_ids, label
 
 LANGUAGES = ("ja", "uk", "de", "it", "pl")
 # Upward links in priority order: part of series, based on, media franchise, follows.
@@ -69,6 +70,20 @@ COMICS = frozenset(
 )
 PROSE = frozenset({"Q104213567", "Q747381", "Q1667921", "Q277759", "Q7725634", "Q8261"})
 
+# Folklore and premodern classics are not the franchise of a modern adaptation.
+FOLKLORE = frozenset({"Q1221280", "Q699", "Q44342", "Q12827256", "Q11385322"})
+PREMODERN_BEFORE = 1800
+
+
+def _year(entity: dict[str, Any]) -> int | None:
+    years = []
+    for prop in ("P577", "P571", "P580"):
+        for value in claim_values(entity, prop):
+            match = re.match(r"([+-])(\d+)-", str(as_dict(value).get("time", "")))
+            if match:
+                years.append(int(match[1] + match[2]))
+    return min(years, default=None)
+
 
 @dataclass(frozen=True)
 class Node:
@@ -78,10 +93,13 @@ class Node:
     up: tuple[tuple[str, ...], ...]
     articles: dict[str, str]
     derivatives: int = 0
+    traditional: bool = False
 
     @classmethod
     def parse(cls, qid: str, entity: dict[str, Any]) -> Node:
         links = as_dict(entity.get("sitelinks"))
+        year = _year(entity)
+        kinds = {q for p in ("P31", "P136", "P7937") for q in entity_ids(entity, p)}
         articles = {}
         for language in LANGUAGES:
             link = as_dict(links.get(f"{language}wiki"))
@@ -97,6 +115,7 @@ class Node:
             tuple(tuple(entity_ids(entity, prop)) for prop in UPWARD),
             articles,
             len(entity_ids(entity, "P4969")),
+            bool(kinds & FOLKLORE) or (year is not None and year < PREMODERN_BEFORE),
         )
 
 
@@ -111,6 +130,8 @@ class Franchise:
 
 def _followable(prop: str, node: Node, parent: Node) -> bool:
     if not parent.types & WORK_TYPES:
+        return False
+    if prop == "P144" and parent.traditional:
         return False
     # A comic based on another comic, or prose on other prose, is usually a separate spin-off.
     return prop != "P144" or not any(
