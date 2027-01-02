@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     Double,
     ForeignKey,
+    REAL,
     Index,
     Integer,
     SmallInteger,
@@ -178,21 +179,23 @@ class TitleStateHistory(Base):
 
 
 class TsAggregate(Base):
-    """Recomputable window results under one methodology version."""
+    """Recomputable window results. The series supplies only metric and geo."""
 
     __tablename__ = "ts_aggregates"
-    __table_args__ = (Index("ix_ts_aggregates_metric_day", "metric_id", "day"),)
 
-    method_version: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
-    scope: Mapped[str] = mapped_column(String(32), primary_key=True)
-    metric_id: Mapped[int] = mapped_column(ForeignKey("ts_metrics.id"), primary_key=True)
-    geo: Mapped[str] = mapped_column(String(48), primary_key=True)
-    window_days: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
-    day: Mapped[date] = mapped_column(Date, primary_key=True)
-    subject_key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[float] = mapped_column(Double)
-    share: Mapped[float | None] = mapped_column(Double)
-    percentile: Mapped[float | None] = mapped_column(Double)
-    coverage: Mapped[float] = mapped_column(Double)
+    series_id: Mapped[int] = mapped_column(
+        ForeignKey("ts_series.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    share: Mapped[float | None] = mapped_column(REAL)
+    percentile: Mapped[float | None] = mapped_column(REAL)
+    method_version: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    window_days: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
     actual_days: Mapped[int] = mapped_column(SmallInteger)
     flags: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    subject_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+    @property
+    def coverage(self) -> float:
+        return min(1.0, self.actual_days / self.window_days)

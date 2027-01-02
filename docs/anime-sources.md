@@ -110,7 +110,7 @@ Migration `0022_wikipedia_series` adds Wikipedia, AniList, and Steam series. A s
 
 ### Aggregates and read API
 
-Migration `0023_ts_aggregates` adds `ts_aggregates`. After new collection, at most hourly, the worker recomputes 7 and 28 day windows for metrics that allow derived data. The last 8 stored days are recomputed to pick up revisions. Daily results are kept 90 days, then one per week.
+Migration `0023_ts_aggregates` adds `ts_aggregates`. After new collection, at most hourly, the worker recomputes 7 and 28 day windows for metrics that allow derived data. The last 8 stored days are recomputed to pick up revisions. Daily results are kept 90 days, then one per week (Sundays). Since migration `0025_compact_aggregates`, rows are keyed by series and only base results are stored; regional comparisons are computed from them on read. For an older date without a stored result, `/api/v1/regional` answers with the latest stored day of the preceding week.
 
 Methodology version 1 (`timeseries/aggregates.py`): flows are summed with at least 90% of days present, counters are end minus start with a one-day boundary shift, gauges are averaged, ranks take the best place, and averages take the last value. Negative growth, jumps from zero, and suspect data are flagged and left out of shares and percentiles. Wikipedia is aggregated per franchise, so a shared article counts once.
 

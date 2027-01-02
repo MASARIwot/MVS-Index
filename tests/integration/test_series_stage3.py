@@ -6,7 +6,7 @@ from tests.integration.test_mikai import h  # noqa: F401
 
 from mvs_index.analysis.trend_job import TrendJob
 from mvs_index.db.models import MentionSnapshot, MentionTrend
-from mvs_index.db.timeseries_models import TsAggregate, TsEntityLink, TsMetric, WikiMapping
+from mvs_index.db.timeseries_models import TsAggregate, TsEntityLink, TsMetric, TsRun, WikiMapping
 from mvs_index.timeseries import aggregates as agg
 from mvs_index.timeseries.store import (
     Observation,
@@ -72,9 +72,8 @@ async def test_aggregates_and_regional_api(h, api_client, monkeypatch):  # noqa:
         await collected(session, "wikipedia", NOW)
         await agg.refresh(session, NOW)
         where = {
-            "scope": "franchise",
+            "series_id": sid,
             "subject_key": "Q1",
-            "geo": "lang:pl",
             "window_days": 7,
             "day": DAY,
         }
@@ -99,6 +98,43 @@ async def test_aggregates_and_regional_api(h, api_client, monkeypatch):  # noqa:
     assert (await api_client.get("/api/v1/regional", params={"window": "9"})).status_code == 422
 
 
+async def test_retention_keeps_weekly_history_readable(h, api_client, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(agg, "MIN_FRANCHISES", 2)
+    a, b = await h.add(21), await h.add(22)
+    async with h.factory() as session:
+        await session.execute(delete(TsAggregate))
+        await session.execute(delete(TsRun).where(TsRun.source == "wikipedia"))
+        for lang in agg.EUROPE:
+            for t, v in ((a, 10), (b, 30)):
+                await add(
+                    session,
+                    agg.REGIONAL_METRIC,
+                    f"{lang}{t}",
+                    [t],
+                    [v] * 150,
+                    f"lang:{lang}",
+                    f"Q{t}",
+                )
+        await collected(session, "wikipedia", NOW)
+        await agg.refresh(session, NOW)
+        days = set((await session.execute(select(TsAggregate.day).distinct())).scalars())
+        cut = NOW.date() - timedelta(agg.DAILY_KEEP)
+        old = [d for d in days if d < cut]
+        assert old and all(d.isoweekday() == 7 for d in old)
+        assert len(days) - len(old) == agg.DAILY_KEEP
+    sunday = max(old) - timedelta(7)
+    asked = sunday + timedelta(3)
+    body = (await api_client.get("/api/v1/regional", params={"day": str(asked)})).json()
+    assert body["status"] == "ok" and body["day"] == str(sunday)
+
+    # Stored history survives a change of the representing series.
+    async with h.factory() as session:
+        await session.execute(update(TsEntityLink).values(valid_to=DAY))
+        await session.commit()
+    again = (await api_client.get("/api/v1/regional", params={"day": str(asked)})).json()
+    assert again == body
+
+
 async def test_series_api_permissions(h, api_client):  # noqa: F811
     t = await h.add(21)
     async with h.factory() as session:
@@ -111,9 +147,8 @@ async def test_series_api_permissions(h, api_client):  # noqa: F811
         hidden = [
             (await metric(session, c)).id for c in ("mikai.hikka_score", "anilist.popularity")
         ]
-        assert not await session.scalar(
-            select(TsAggregate.metric_id).where(TsAggregate.metric_id.in_(hidden))
-        )
+        for m in hidden:
+            assert not await session.scalar(select(TsAggregate.series_id).where(agg.of_metric(m)))
     params = {"title_id": t, "to": str(DAY), "from": str(DAY - timedelta(19))}
     body = (await api_client.get("/api/v1/series", params=params)).json()
     [item] = body["series"]
