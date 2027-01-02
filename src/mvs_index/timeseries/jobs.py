@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -12,6 +13,7 @@ from mvs_index.collection.clock import Clock, SystemClock
 from mvs_index.collection.errors import ProviderError
 from mvs_index.sources.domain import retry_after, utc
 from mvs_index.timeseries import aggregates, mentions
+from mvs_index.timeseries.community import DailyCollector
 from mvs_index.timeseries.title_state import record_title_states
 from mvs_index.timeseries.wikipedia import WikipediaCollector
 
@@ -26,7 +28,9 @@ class SeriesJobs:
         sessions: async_sessionmaker[AsyncSession],
         wikipedia: WikipediaCollector | None = None,
         clock: Clock | None = None,
+        daily: Sequence[DailyCollector] = (),
     ) -> None:
+        self._daily = tuple(daily)
         self._sessions = sessions
         self._wikipedia = wikipedia
         self._clock = clock or SystemClock()
@@ -52,6 +56,11 @@ class SeriesJobs:
                 except Exception as exc:
                     logger.warning("mention series sync failed: %s", type(exc).__name__)
         await self._collect(now)
+        for collector in self._daily:
+            try:
+                await collector.run(now)
+            except Exception as exc:
+                logger.warning("%s collection failed: %s", collector.source, type(exc).__name__)
         if self._aggregated_at is None or now >= self._aggregated_at:
             self._aggregated_at = now + STATE_EVERY
             try:
