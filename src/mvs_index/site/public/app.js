@@ -4212,4 +4212,12 @@ window.addEventListener("resize", () => {
   }, 120);
 });
 
+// Keep offsets in step with the header when its menu wraps.
+const siteHeader = document.querySelector(".site-header");
+if (siteHeader && window.ResizeObserver) {
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--header-h", `${siteHeader.offsetHeight}px`);
+  }).observe(siteHeader);
+}
+
 render();
