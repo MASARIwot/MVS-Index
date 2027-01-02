@@ -60,6 +60,7 @@ def test_first_sentence_becomes_the_headline() -> None:
         "Dr. Stone returns Sept. 5. Fans cheer.",
         "Вийшов «Фільм 2.» Далі текст.",
         "The *Show* ends.",
+        "It ends in Sept. Fans cheer.",
     ]
     node = shutil.which("node")
     assert node
@@ -69,4 +70,5 @@ def test_first_sentence_becomes_the_headline() -> None:
         ("Dr. Stone returns Sept. 5.", "Fans cheer."),
         ("Вийшов «Фільм 2.»", "Далі текст."),
         ("The Show ends.", ""),
+        ("It ends in Sept.", "Fans cheer."),
     ]
