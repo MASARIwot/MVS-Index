@@ -173,25 +173,26 @@ def regional(
     return out
 
 
-def _row(scope, metric_id, geo, window, day, key, r: Result, share, rank) -> dict:
+def of_metric(metric_id: int):
+    return TsAggregate.series_id.in_(select(TsSeries.id).where(TsSeries.metric_id == metric_id))
+
+
+def _row(series_id, window, day, key, r: Result, share, rank) -> dict:
     return {
         "method_version": METHOD_VERSION,
-        "scope": scope,
-        "metric_id": metric_id,
-        "geo": geo,
+        "series_id": series_id,
         "window_days": window,
         "day": day,
         "subject_key": key,
         "value": r.value,
         "share": share,
         "percentile": rank,
-        "coverage": r.coverage,
         "actual_days": r.actual_days,
         "flags": r.flags,
     }
 
 
-async def _subjects(session: AsyncSession, metric_id: int) -> dict[tuple[str, str, str], tuple]:
+async def load_subjects(session: AsyncSession, metric_id: int) -> dict[tuple[str, str, str], tuple]:
     """One series per subject and geo, so a shared article is counted once."""
     rows = await session.execute(
         select(
@@ -223,7 +224,7 @@ async def aggregate_metric(
     if not days:
         return 0
     if subjects is None:
-        subjects = await _subjects(session, metric.id)
+        subjects = await load_subjects(session, metric.id)
     first, last = min(days), max(days)
     points: dict[int, dict[date, float]] = defaultdict(dict)
     suspect: dict[int, set[date]] = defaultdict(set)
@@ -256,24 +257,16 @@ async def aggregate_metric(
                         result.value, result.coverage, result.actual_days, result.flags | DOUBTFUL
                     )
                 groups[(scope, geo)][key] = result
+            # Regional comparisons are derived from these rows on read.
             for (scope, geo), results in groups.items():
                 for key, (share, rank) in compare(metric.kind, results).items():
-                    out.append(
-                        _row(scope, metric.id, geo, window, day, key, results[key], share, rank)
-                    )
-            if metric.code == REGIONAL_METRIC:
-                by_geo = {geo: r for (scope, geo), r in groups.items() if scope == "franchise"}
-                for name, languages in COMPARISONS.items():
-                    for geo, scored in regional(by_geo, languages, window).items():
-                        out.extend(
-                            _row(f"cmp:{name}", metric.id, geo, window, day, key, *score)
-                            for key, score in scored.items()
-                        )
+                    sid = subjects[(scope, key, geo)][0]
+                    out.append(_row(sid, window, day, key, results[key], share, rank))
 
     await session.execute(
         delete(TsAggregate).where(
             TsAggregate.method_version == METHOD_VERSION,
-            TsAggregate.metric_id == metric.id,
+            of_metric(metric.id),
             TsAggregate.day.in_(days),
         )
     )
@@ -334,7 +327,7 @@ async def refresh(session: AsyncSession, now: datetime) -> None:
                 continue
             stored = await session.scalar(
                 select(func.max(TsAggregate.day)).where(
-                    TsAggregate.metric_id == metric.id,
+                    of_metric(metric.id),
                     TsAggregate.method_version == METHOD_VERSION,
                 )
             )
@@ -351,7 +344,7 @@ async def refresh(session: AsyncSession, now: datetime) -> None:
                 for d in (begin + timedelta(i) for i in range((latest - begin).days + 1))
                 if _kept(d, today)
             ]
-            subjects = await _subjects(session, metric.id)
+            subjects = await load_subjects(session, metric.id)
             for start in range(0, len(days), 14):
                 written += await aggregate_metric(
                     session, metric, days[start : start + 14], subjects
