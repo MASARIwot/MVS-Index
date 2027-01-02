@@ -10,12 +10,18 @@ RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin mvs \
     && mkdir -p /var/lib/mvs-index/posters \
     && chown -R mvs:mvs /var/lib/mvs-index
 
-COPY pyproject.toml README.md /app/
-COPY src /app/src
-COPY alembic.ini /app/alembic.ini
-COPY alembic /app/alembic
+# Dependencies get their own layer so source changes reuse it.
+COPY pyproject.toml /app/
+RUN python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb')); \
+print('\\n'.join(p['build-system']['requires'] + p['project']['dependencies']))" \
+    > /tmp/requirements.txt \
+    && pip install --no-cache-dir -r /tmp/requirements.txt
 
-RUN pip install --no-cache-dir .
+COPY README.md alembic.ini /app/
+COPY alembic /app/alembic
+COPY src /app/src
+
+RUN pip install --no-cache-dir --no-deps --no-build-isolation .
 
 USER mvs
 
