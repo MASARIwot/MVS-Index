@@ -34,3 +34,12 @@ def test_production_compose_names_published_images() -> None:
     assert "dockerfile: Dockerfile.nginx" in text
     assert "mvs_posters:/var/lib/mvs-index/posters" in text
     assert "POSTER_DIR: /var/lib/mvs-index/posters" in text
+
+
+def test_https_is_production_only() -> None:
+    text = (ROOT / "docker-compose.yml").read_text()
+    local = (ROOT / "docker-compose.local.yml").read_text()
+    assert '"443:8443"' in text
+    assert "-d melvoice.com -d www.melvoice.com" in text
+    assert 'profiles: ["disabled"]' in local
+    assert "443" not in local
