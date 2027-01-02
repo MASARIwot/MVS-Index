@@ -21,8 +21,19 @@ class CommunityWork:
     sample_sizes: Mapping[str, int] = field(default_factory=dict)
 
 
+ALTERNATE_MAL = "anilist_mal"
+
+
+def known_ids(title: TrackedTitle, provider: str) -> tuple[str, ...]:
+    """The stored identifier, plus AniList's MAL ID when it adds or differs."""
+    values = [title.identifier(provider)]
+    if provider == "mal":
+        values.append(title.identifier(ALTERNATE_MAL))
+    return tuple(dict.fromkeys(v for v in values if v))
+
+
 def has_ids(title: TrackedTitle, providers: Iterable[str]) -> bool:
-    return any(title.identifier(provider) for provider in providers)
+    return any(known_ids(title, provider) for provider in providers)
 
 
 def match_works(
@@ -39,12 +50,15 @@ def match_works(
 
     result: dict[int, Identifier] = {}
     for title in titles:
-        known = {p: v for p in providers if (v := title.identifier(p))}
-        candidates = sorted(set().union(*(index.get(item, set()) for item in known.items())))
+        known = {p: v for p in providers if (v := known_ids(title, p))}
+        items = [(p, v) for p, values in known.items() for v in values]
+        candidates = sorted(set().union(*(index.get(item, set()) for item in items)))
         found = Identifier.of(candidates)
         if found.value is not None:
             work = by_id[found.value]
-            conflict = any(work.ids.get(p) and v not in work.ids[p] for p, v in known.items())
+            conflict = any(
+                work.ids.get(p) and not set(v) & set(work.ids[p]) for p, v in known.items()
+            )
             if conflict or len(work.ids.get(providers[0], ())) > 1:
                 found = Identifier("ambiguous", None, found.candidates)
         result[title.id] = found

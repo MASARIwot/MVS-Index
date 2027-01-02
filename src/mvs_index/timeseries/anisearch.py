@@ -14,7 +14,9 @@ from mvs_index.db.timeseries_models import TsEntity
 from mvs_index.sources import anisearch as api
 from mvs_index.sources.community import has_ids, match_works
 from mvs_index.sources.domain import TrackedTitle, retry_after
+from mvs_index.timeseries.anilist_ids import AniListIds
 from mvs_index.timeseries.community import (
+    LOOKUP_VERSION,
     CommunityStore,
     FetchSchedule,
     Sessions,
@@ -39,8 +41,13 @@ class AniSearchCollector:
     source = "anisearch"
 
     def __init__(
-        self, sessions: Sessions, client: api.AniSearchClient, credential: str = ""
+        self,
+        sessions: Sessions,
+        client: api.AniSearchClient,
+        credential: str = "",
+        anilist: AniListIds | None = None,
     ) -> None:
+        self._anilist = anilist
         self._sessions = sessions
         self._client = client
         self._store = CommunityStore(self.source, api.work_url)
@@ -49,17 +56,37 @@ class AniSearchCollector:
     async def run(self, now: datetime) -> None:
         if await self._schedule.blocked(now):
             return
-        titles, _ = await self._load(now)
-        if not any(has_ids(title, api.PROVIDERS) for title in titles):
+        titles, stored = await self._load(now)
+        if not any(has_ids(t, api.PROVIDERS) or (self._anilist and t.anilist_id) for t in titles):
             return
         try:
-            await self._fetch(api.ASSOCIATED, "mapping", now, self._map)
+            if await self._mapping_ready(stored, now):
+                await self._fetch(api.ASSOCIATED, "mapping", now, self._map)
             if not await self._mapped(now):
                 return
             await self._fetch(api.RATINGS, "collect", now, self._collect)
             await self._fetch(api.SLUGS, "links", now, self._link)
         except _Stopped:
             return
+
+    async def _mapping_ready(self, stored: dict[int, StoredMatch], now: datetime) -> bool:
+        """Load AniList IDs before spending the daily mapping request."""
+        schedule = await self._schedule.get(api.ASSOCIATED)
+        if (
+            schedule is not None
+            and schedule.last_attempt_at is not None
+            and any(m.outdated for m in stored.values())
+            and await self._schedule.claim(f"remap-{LOOKUP_VERSION}", now, timedelta(days=3650))
+        ):
+            earliest = min(schedule.next_allowed_at, schedule.last_attempt_at + MIN_WAIT)
+            await self._schedule.postpone(api.ASSOCIATED, earliest)
+            schedule = await self._schedule.get(api.ASSOCIATED)
+        if schedule is not None and now < schedule.next_allowed_at:
+            return False
+        if self._anilist is not None and not await self._anilist.refresh(now):
+            return False
+        titles, _ = await self._load(now)
+        return any(has_ids(title, api.PROVIDERS) for title in titles)
 
     async def _load(self, now: datetime) -> tuple[list[TrackedTitle], dict[int, StoredMatch]]:
         async with self._sessions() as session:

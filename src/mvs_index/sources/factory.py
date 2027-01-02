@@ -31,6 +31,7 @@ from mvs_index.sources.mapping import FribbProvider, WikidataProvider
 from mvs_index.sources.mikai import API_HOST, MikaiClient, MikaiProvider
 from mvs_index.sources.runner import SupplementalRunner
 from mvs_index.sources.tmdb import TmdbPosterProvider
+from mvs_index.timeseries.anilist_ids import AniListIds
 from mvs_index.timeseries.anisearch import AniSearchCollector
 from mvs_index.timeseries.annict import AnnictCollector
 from mvs_index.timeseries.community import DailyCollector
@@ -173,7 +174,7 @@ def series_jobs(
     wikipedia = (
         _wikipedia_collector(sessions, clock) if settings.wikipedia_pageviews_enabled else None
     )
-    return SeriesJobs(sessions, wikipedia, clock, daily_collectors(settings, sessions))
+    return SeriesJobs(sessions, wikipedia, clock, daily_collectors(settings, sessions, clock))
 
 
 def _bearer(token: str) -> dict[str, str]:
@@ -181,19 +182,27 @@ def _bearer(token: str) -> dict[str, str]:
 
 
 def daily_collectors(
-    settings: Settings, sessions: async_sessionmaker[AsyncSession]
+    settings: Settings,
+    sessions: async_sessionmaker[AsyncSession],
+    clock: Clock | None = None,
 ) -> list[DailyCollector]:
     collectors: list[DailyCollector] = []
+    cooldown = AniListCooldown(PostgresCooldownStore(lambda: sessions), clock or SystemClock())
+    anilist = AniListIds(
+        sessions,
+        AniListRateLimitedClient(HttpxTextFetcher(), cooldown, "community_mapping"),
+        REQUEST_INTERVAL_SECONDS,
+    )
     if token := settings.annict_token.strip():
         # Annict allows 600 requests a minute.
         http = SourceHttpClient(
             "annict",
             {annict.API_HOST},
-            interval_seconds=1,
+            interval_seconds=0.5,
             api_host=annict.API_HOST,
             headers=_bearer(token),
         )
-        collectors.append(AnnictCollector(sessions, annict.AnnictClient(http)))
+        collectors.append(AnnictCollector(sessions, annict.AnnictClient(http), anilist))
     if settings.anisearch_enabled:
         token = settings.anisearch_token.strip()
         http = SourceHttpClient(
@@ -205,7 +214,9 @@ def daily_collectors(
             headers=_bearer(token),
         )
         credential = hashlib.sha256(token.encode()).hexdigest()[:16] if token else ""
-        collectors.append(AniSearchCollector(sessions, anisearch.AniSearchClient(http), credential))
+        collectors.append(
+            AniSearchCollector(sessions, anisearch.AniSearchClient(http), credential, anilist)
+        )
     return collectors
 
 
