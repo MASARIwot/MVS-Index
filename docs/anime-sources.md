@@ -92,3 +92,9 @@ AnimeSchedule.net metadata and popularity expire after 14 days, and its episodes
 - **LiveChart:** no public API for upcoming timed episodes was found.
 
 Identifiers for MyAnimeList, Kitsu, and AniDB may still be stored as links when Fribb or Wikidata provides them. No content is collected from those services.
+
+## Shared time series
+
+Migration `0021_timeseries` adds `mention_snapshots.collected_at`, `anime_news_items.first_seen_at` (both empty for older rows), and the `ts_*` tables for shared daily observations. The code lives in `src/mvs_index/timeseries/`.
+
+Mikai snapshots are written to `mikai_stats` and `ts_observations` in the same transaction. Readers still use `mikai_stats`. When the worker starts, and once per UTC day, it copies any missing snapshots and reconciles both stores. `ts_runs` records collection, backfill, and reconciliation results, which appear in the admin sources panel. Mikai refreshes at 01:00 UTC each day. Changing a title's Mikai ID closes its link and keeps the earlier history in `ts_observations`.

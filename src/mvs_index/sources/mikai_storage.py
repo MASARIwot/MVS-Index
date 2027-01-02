@@ -22,6 +22,7 @@ from mvs_index.sources.mikai_domain import (
     MikaiScore,
     MikaiTitle,
 )
+from mvs_index.timeseries import mikai as series
 
 STAT_FIELDS = (
     "views",
@@ -77,6 +78,7 @@ class MikaiStorage:
             record.collected_at = now
             return True
         if outcome.title is None:
+            await series.unlink(session, title.id, now.date())
             if record is not None:
                 await session.delete(record)
             return False
@@ -102,6 +104,7 @@ class MikaiStorage:
         record.releases = card.releases
         record.etag = card.etag
         record.collected_at = now
+        await series.link(session, record, now.date())
         await self._save_stats(session, title, card, now)
         return True
 
@@ -146,7 +149,8 @@ class MikaiStorage:
             return
         await self._upsert_stats(
             session,
-            {
+            carried=True,
+            values={
                 "title_id": record.title_id,
                 "snapshot_date": now.date(),
                 "anchor": record.anchor,
@@ -157,7 +161,9 @@ class MikaiStorage:
         )
 
     @staticmethod
-    async def _upsert_stats(session: AsyncSession, values: dict[str, Any]) -> None:
+    async def _upsert_stats(
+        session: AsyncSession, values: dict[str, Any], *, carried: bool = False
+    ) -> None:
         keys = ["title_id", "snapshot_date"]
         statement = insert(MikaiStats).values(**values)
         await session.execute(
@@ -166,6 +172,7 @@ class MikaiStorage:
                 set_={key: statement.excluded[key] for key in values if key not in keys},
             )
         )
+        await series.mirror(session, values, carried=carried)
 
     async def for_title(self, session: AsyncSession, title: Title) -> dict[str, Any] | None:
         record = await session.get(MikaiRecord, title.id)
