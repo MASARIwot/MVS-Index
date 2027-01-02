@@ -186,6 +186,9 @@ async def test_bounded_history_reads(h, api_client):  # noqa: F811
     assert body["selected"]["statistics"]["total"] == 107
     assert body["latest_day"] == str(start + timedelta(99))
 
+    body = (await api_client.get("/api/v1/popularity", params={"day": "2020-01-01"})).json()
+    assert len(body["history"]) == 90 and body["selected"] is None
+
     job = TrendJob()
     async with h.factory() as session:
         assert await job.run(session) == "trends:2"

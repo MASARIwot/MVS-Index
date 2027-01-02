@@ -434,7 +434,9 @@ class WikipediaCollector:
                     counts["suspect"] += entity.state == "suspect"
                 elif entity.state == "error":
                     counts["error"] += 1
-                elif entity.next_refresh_at and entity.next_refresh_at > now:
+                elif (entity.next_refresh_at and entity.next_refresh_at > now) or (
+                    entity.collected_through and now.time() < COLLECT_AT
+                ):
                     counts["not_loaded"] += 1
                 else:
                     counts["pending"] += 1

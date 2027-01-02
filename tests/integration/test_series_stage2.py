@@ -228,3 +228,16 @@ async def test_first_backfill_ignores_daily_slot_and_is_aggregated(h):  # noqa: 
     h.clock.value = NOW.replace(hour=6)
     await jobs.run()
     assert len(wiki.calls) == 4 and await h.count(TsObservation) == 730
+
+    # An overdue article with history must not hold an early backfill open.
+    async with h.factory() as session:
+        await session.execute(update(TsEntity).values(next_refresh_at=NOW))
+        await session.execute(
+            update(TsEntity)
+            .where(TsEntity.external_key.startswith("uk"))
+            .values(collected_through=None)
+        )
+        await session.commit()
+    await collector(h, Mapper(), wiki).collect((NOW + timedelta(days=1)).replace(hour=1))
+    run = (await rows(h, TsRun, kind="collect", target_day=NOW.date()))[0]
+    assert run.status == "partial" and run.finished_at is not None

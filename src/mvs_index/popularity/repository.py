@@ -128,7 +128,8 @@ class SqlPopularityRepository:
         selected = query.day or latest_day
         if recent and selected < recent[-1] and len(recent) == HISTORY_DAYS:
             # An older requested day gets the window that ends on it.
-            recent = list(
+            recent = (
+                list(
                 (
                     await session.execute(
                         stored.where(day_col <= selected)
@@ -137,6 +138,8 @@ class SqlPopularityRepository:
                         .limit(HISTORY_DAYS)
                     )
                 ).scalars()
+                )
+                or recent
             )
 
         popularity: list[Snapshot] = []
