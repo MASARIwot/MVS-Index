@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time as clock_time
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
@@ -12,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from mvs_index.collection.errors import HttpRateLimitError, ProviderError
+from mvs_index.db.source_models import JapaneseSourceRecord
 from mvs_index.db.timeseries_models import (
     TsEntity,
     TsEntityLink,
@@ -24,6 +26,7 @@ from mvs_index.sources.domain import as_dict
 from mvs_index.sources.http import SourceHttpClient
 from mvs_index.sources.identifiers import IdentifierRepository
 from mvs_index.sources.japanese_domain import media_wiki_error
+from mvs_index.timeseries.fallback import FallbackMapper
 from mvs_index.timeseries.franchises import LANGUAGES, Franchise, FranchiseMapper
 from mvs_index.timeseries.store import (
     BACKFILLED,
@@ -36,6 +39,7 @@ from mvs_index.timeseries.store import (
     write_observations,
 )
 
+logger = logging.getLogger(__name__)
 SOURCE = "wikipedia"
 METRIC = "wikipedia.pageviews"
 METHOD = "wikidata_franchise"
@@ -152,35 +156,83 @@ class WikipediaCollector:
         mapper: FranchiseMapper,
         client: PageviewsClient,
         budget_seconds: float = 60.0,
+        fallback: FallbackMapper | None = None,
     ) -> None:
+        self._fallback = fallback
+        self._remap_after: datetime | None = None
         self._sessions = sessions
         self._mapper = mapper
         self._client = client
         self._budget = budget_seconds
 
     async def run(self, now: datetime) -> None:
-        await self.refresh_mapping(now)
+        if self._remap_after is None or now >= self._remap_after:
+            await self.refresh_mapping(now)
         await self.collect(now)
 
     async def refresh_mapping(self, now: datetime) -> bool:
         async with self._sessions() as session:
             titles = await IdentifierRepository().load(session, now)
-            known = {
-                row.title_id: row.wikidata_id
-                for row in (await session.execute(select(WikiMapping))).scalars()
+            previous = {
+                row.title_id: row for row in (await session.execute(select(WikiMapping))).scalars()
             }
+            known = {title_id: row.wikidata_id for title_id, row in previous.items()}
             last = await session.scalar(select(func.max(WikiMapping.checked_at)))
-        wanted = {title.id: title.identifier("wikidata") for title in titles}
-        if not titles or (wanted == known and last is not None and now - last < REMAP_AFTER):
-            return False
+            wanted = {title.id: title.identifier("wikidata") for title in titles}
+            outdated = self._remap_after is not None or any(
+                row.method is None for row in previous.values()
+            )
+            if not titles or (
+                wanted == known and not outdated and last is not None and now - last < REMAP_AFTER
+            ):
+                return False
+            anchors = {title.id: title.anchor for title in titles}
+            pages = {
+                title_id: page
+                for title_id, page, anchor in await session.execute(
+                    select(
+                        JapaneseSourceRecord.title_id,
+                        JapaneseSourceRecord.external_id,
+                        JapaneseSourceRecord.anchor,
+                    ).where(
+                        JapaneseSourceRecord.source == "jawikipedia",
+                        JapaneseSourceRecord.status == "matched",
+                        JapaneseSourceRecord.title_id.is_not(None),
+                    )
+                )
+                if page and page.isdigit() and anchors.get(title_id) == anchor
+            }
         resolved = await self._mapper.map({qid for qid in wanted.values() if qid})
+
+        self._remap_after = None
+        recovered: dict[int, tuple[Franchise, str]] = {}
+        kept: set[int] = set()
+        unmapped = [title for title in titles if not wanted[title.id]]
+        if self._fallback is not None and unmapped:
+            try:
+                recovered = await self._fallback.map(unmapped, pages)
+            except ProviderError as exc:
+                # Keep earlier fallback results and direct mappings while a lookup is down.
+                logger.warning("wikipedia fallback mapping failed: %s", type(exc).__name__)
+                self._remap_after = now + RETRY_AFTER
+                kept = {
+                    t.id
+                    for t in unmapped
+                    if t.id in previous
+                    and previous[t.id].wikidata_id is None
+                    and previous[t.id].method not in (None, "direct", "none")
+                }
 
         results: dict[int, Franchise] = {}
         for title in titles:
             qid = wanted[title.id]
+            if title.id in kept:
+                continue
             found = title.identifiers.get("wikidata")
             if qid:
                 results[title.id] = resolved[qid]
+            elif title.id in recovered:
+                results[title.id] = recovered[title.id][0]
             elif found is not None and found.status == "ambiguous":
                 results[title.id] = Franchise("ambiguous", reason="wikidata_id")
             else:
@@ -198,7 +250,11 @@ class WikipediaCollector:
                 links[link.title_id][key] = link
             entities: dict[str, int] = {}
             for title_id, result in results.items():
+                method = "direct" if wanted[title_id] else "none"
+                if title_id in recovered:
+                    method = recovered[title_id][1]
                 values = {
+                    "method": method,
                     "wikidata_id": wanted[title_id],
                     "status": result.status,
                     "franchise_key": result.root,
@@ -240,9 +296,11 @@ class WikipediaCollector:
                         )
                     )
             counts = Counter(result.status for result in results.values())
+            counts.update(previous[title_id].status for title_id in kept)
             mapped = counts.pop("mapped", 0)
             run = await get_run(session, SOURCE, "mapping", day, now)
-            finish_run(run, now, "ok", len(results), mapped, dict(counts))
+            status = "partial" if self._remap_after else "ok"
+            finish_run(run, now, status, len(titles), mapped, dict(counts))
             await session.commit()
         return True
 
@@ -266,7 +324,11 @@ class WikipediaCollector:
             if not due:
                 return
             metric = await session.scalar(select(TsMetric.id).filter_by(code=METRIC, version=1))
-            run_id = (await get_run(session, SOURCE, "collect", target, now)).id
+            run = await get_run(session, SOURCE, "collect", target, now)
+            if run.status != "running":
+                # New articles reopen a finished day; hold aggregation until they are in.
+                run.status, run.started_at = "running", now
+            run_id = run.id
             await session.commit()
 
         starts = {entity.id: self._start(entity.collected_through, target) for entity in due}

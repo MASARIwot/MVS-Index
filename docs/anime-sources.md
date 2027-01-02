@@ -116,3 +116,7 @@ Methodology version 1 (`timeseries/aggregates.py`): flows are summed with at lea
 
 - `GET /api/v1/series?title_id=&metric=&from=&to=` returns a title's series for 90 days by default and 366 at most. `full` access includes daily points; `aggregate` access includes only aggregates. Hidden metrics return 404.
 - `GET /api/v1/regional?comparison=europe&window=28&day=&limit=` compares franchises present in every language of `europe` (de, it, pl), `ja-uk`, `ja-europe`, `uk-europe`, or `all`. Each needs 30 views per 28 days in every language, and at least 20 franchises are required. `region:europe` averages the language shares equally.
+
+### Fallback franchise mapping
+
+Titles without a direct Wikidata ID go through these steps in order: shared AniList ID candidates, stored season IDs, the AniList prequel chain (up to 8 hops), the source manga or novel, stored series IDs, and the matched Japanese Wikipedia article. The first step that yields exactly one franchise wins; conflicting or ambiguous results stop the chain. `wiki_mappings.method` records the step (`direct` or `none` otherwise). AniList relations are fetched in batches of 50, 3 seconds apart, under the shared cooldown. A direct ID replaces a fallback result. After remapping, aggregates are rebuilt over the whole history. The resolver no longer follows "based on" links to folklore or works from before 1800.

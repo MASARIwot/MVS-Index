@@ -308,7 +308,16 @@ async def refresh(session: AsyncSession, now: datetime) -> None:
         last = await session.scalar(
             select(func.max(TsRun.finished_at)).where(TsRun.source == code, TsRun.kind == KIND)
         )
-        if last is not None and (now - last < REFRESH_EVERY or (changed or last) <= last):
+        remapped = last is not None and bool(
+            await session.scalar(
+                select(func.count()).where(*runs, TsRun.kind == "mapping", TsRun.finished_at > last)
+            )
+        )
+        if (
+            last is not None
+            and not remapped
+            and (now - last < REFRESH_EVERY or (changed or last) <= last)
+        ):
             continue
 
         written = 0
@@ -328,8 +337,12 @@ async def refresh(session: AsyncSession, now: datetime) -> None:
                 )
             )
             oldest = latest - timedelta(HISTORY_DAYS)
-            # Revisit recent days for revisions and late data; fill older history once.
-            begin = oldest if stored is None else max(oldest, stored - timedelta(RECENT_DAYS))
+            # Revisit recent days for revisions; rebuild history at first and after remapping.
+            begin = (
+                oldest
+                if stored is None or remapped
+                else max(oldest, stored - timedelta(RECENT_DAYS))
+            )
             begin = max(begin, await session.scalar(observed.order_by(TsObservation.day).limit(1)))
             days = [
                 d
