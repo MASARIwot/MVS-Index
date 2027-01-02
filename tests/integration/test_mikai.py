@@ -30,7 +30,7 @@ class Harness:
     def __init__(self, tmp_path):
         self.factory = get_session_factory()
         self.posters = PosterLibrary(tmp_path)
-        self.clock = MutableClock(datetime.now(UTC).replace(microsecond=0))
+        self.clock = MutableClock(datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0))
         self.card = copy.deepcopy(CARD)
         self.etag = '"v1"'
         self.known = True
