@@ -1364,7 +1364,7 @@ function ukrainianDayWord(count) {
   return "днів";
 }
 
-function historyCopy(dayCount, lineReady) {
+function historyCopy(dayCount, lineReady, truncated = false) {
   if (dayCount <= 0) {
     return "Знімків AniList ще немає.";
   }
@@ -1376,6 +1376,7 @@ function historyCopy(dayCount, lineReady) {
   if (dayCount < 7) {
     return `Збережено ${dayCount} ${ukrainianDayWord(dayCount)}. Точок для лінії ще мало.`;
   }
+  if (truncated) return `Показано ${dayCount} ${ukrainianDayWord(dayCount)} знімків (історія обмежена 90 днями).`;
   return `Збережено ${dayCount} ${ukrainianDayWord(dayCount)} знімків.`;
 }
 
@@ -1682,7 +1683,7 @@ function renderPopularityChart({
       onChange();
     }));
   }
-  wrap.append(el("p", "muted", historyCopy(dayCount, lineReady)));
+  wrap.append(el("p", "muted", historyCopy(dayCount, lineReady, Boolean(history && history.truncated))));
   const snapshotDate = titles.find((item) => item.snapshotDate)?.snapshotDate || "";
   wrap.append(el("p", "muted rank-caption", rankCaption(titles, snapshotDate)));
 
@@ -4086,7 +4087,7 @@ async function renderRanking(view) {
       paint();
     }),
   );
-  controls.append(el("p", "muted", api.historyCopy(dayCount, api.compareLineReady(mentionHistory, titles, metric))));
+  controls.append(el("p", "muted", api.historyCopy(dayCount, api.compareLineReady(mentionHistory, titles, metric), mentionHistory.truncated === true)));
   page.append(controls);
 
   const rankingCard = card(api.metricLabel(metric));

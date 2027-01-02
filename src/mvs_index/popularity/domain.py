@@ -71,6 +71,10 @@ class PopularityData:
     partial_days: frozenset[date] = frozenset()
     upcoming_airings: tuple[int, ...] = ()
     news: tuple[StoredNews, ...] = ()
+    # Set when `popularity` holds only a bounded window of stored days.
+    latest_day: date | None = None
+    earlier_day: date | None = None
+    earlier_titles: frozenset[int] = frozenset()
 
 
 class Dimension(ABC):
@@ -155,3 +159,19 @@ class PopularityQuery:
         unsupported = set(self.filters) - supported
         if unsupported:
             raise ValueError(f"Unsupported popularity filters: {sorted(unsupported)}")
+
+
+def matching_titles(
+    titles: Mapping[int, AnimeTitle],
+    filters: Mapping[str, str],
+    dimensions: Iterable[Dimension] = DIMENSIONS,
+) -> dict[int, AnimeTitle]:
+    by_key = {dimension.key: dimension for dimension in dimensions}
+    return {
+        title_id: title
+        for title_id, title in titles.items()
+        if all(
+            any(category.key == value for category in by_key[key].categories(title))
+            for key, value in filters.items()
+        )
+    }

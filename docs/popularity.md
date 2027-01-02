@@ -13,3 +13,5 @@ The current UTC day is provisional. A day is marked partial when the latest AniL
 All filters, breakdowns, episode counts, and scores use current title metadata, including for historical days. Genre and studio groups overlap. Upcoming episode airings and matched anime news are current context for all stored anime matching the filters.
 
 The endpoint calculates the index on read. No additional collection or database migration is required.
+
+History and `available_days` cover the latest 90 stored days. A requested `day` older than that returns the 90 stored days ending on it. Changes and missing-title counts still consider earlier data.

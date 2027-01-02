@@ -19,6 +19,7 @@ from mvs_index.popularity.domain import (
     PopularityData,
     PopularityQuery,
     Snapshot,
+    matching_titles,
 )
 from mvs_index.popularity.response import (
     BreakdownGroup,
@@ -38,7 +39,7 @@ ZERO = Decimal(0)
 
 
 class PopularityRepository(Protocol):
-    async def load(self, now: datetime) -> PopularityData: ...
+    async def load(self, now: datetime, query: PopularityQuery) -> PopularityData: ...
 
 
 def as_number(value: Decimal | int | None) -> Number | None:
@@ -149,25 +150,17 @@ class PopularityIndexService:
 
     async def read(self, query: PopularityQuery) -> PopularityIndexResponse:
         now = self._clock.now().astimezone(UTC)
-        data = await self._repository.load(now)
+        data = await self._repository.load(now, query)
         all_titles = {title.id: title for title in data.titles}
         popularity = by_day(data.popularity, all_titles)
-        available_days = sorted(popularity)
-        latest_day = available_days[-1] if available_days else None
+        available_days = [day for day in sorted(popularity) if day != data.earlier_day]
+        latest_day = data.latest_day or (available_days[-1] if available_days else None)
         selected_day = query.day if query.day is not None else latest_day
 
-        dimensions = {dimension.key: dimension for dimension in self._dimensions}
-        titles = {
-            title_id: title
-            for title_id, title in all_titles.items()
-            if all(
-                any(category.key == value for category in dimensions[key].categories(title))
-                for key, value in query.filters.items()
-            )
-        }
+        titles = matching_titles(all_titles, query.filters, self._dimensions)
 
         filtered: dict[date, dict[int, Decimal]] = {}
-        for day in available_days:
+        for day in sorted(popularity):
             values = {
                 title_id: value for title_id, value in popularity[day].items() if title_id in titles
             }
@@ -177,6 +170,9 @@ class PopularityIndexService:
         history: list[HistoryPoint] = []
         previous_day: date | None = None
         for day, values in filtered.items():
+            if day == data.earlier_day:
+                previous_day = day
+                continue
             change = None
             if previous_day is not None:
                 change = self._changes.calculate(previous_day, filtered[previous_day], day, values)
@@ -199,7 +195,7 @@ class PopularityIndexService:
             point = next(item for item in history if item.day == selected_day)
             trending = by_day(data.trending, titles).get(selected_day, {})
             same_day_trending = [trending[title_id] for title_id in values if title_id in trending]
-            previously_seen = {
+            previously_seen = {i for i in data.earlier_titles if i in titles} | {
                 title_id
                 for day, day_values in filtered.items()
                 if day <= selected_day

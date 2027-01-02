@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mvs_index.analysis.collection_days import PartialCollectionReader
@@ -17,10 +17,18 @@ from mvs_index.db.models import (
     Title,
     TitleDetails,
 )
-from mvs_index.popularity.domain import AnimeTitle, PopularityData, Snapshot, StoredNews
+from mvs_index.popularity.domain import (
+    AnimeTitle,
+    PopularityData,
+    PopularityQuery,
+    Snapshot,
+    StoredNews,
+    matching_titles,
+)
 
 POPULARITY_SOURCE = "anilist_popularity"
 TRENDING_SOURCE = "anilist_trending"
+HISTORY_DAYS = 90
 
 
 def _strings(value: Any) -> tuple[str, ...]:
@@ -53,7 +61,7 @@ class SqlPopularityRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def load(self, now: datetime) -> PopularityData:
+    async def load(self, now: datetime, query: PopularityQuery | None = None) -> PopularityData:
         session = self._session
         # Read every table from one consistent snapshot while the worker collects.
         await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
@@ -105,30 +113,75 @@ class SqlPopularityRepository:
                 )
             )
 
-        snapshots = (
-            await session.execute(
-                select(
-                    MentionSnapshot.title_id,
-                    MentionSnapshot.snapshot_date,
-                    MentionSnapshot.source,
-                    MentionSnapshot.value,
+        query = query or PopularityQuery()
+        day_col = MentionSnapshot.snapshot_date
+        stored = (
+            select(day_col)
+            .join(Title, Title.id == MentionSnapshot.title_id)
+            .where(Title.kind == "anime", MentionSnapshot.source == POPULARITY_SOURCE)
+        )
+        recent = list(
+            (await session.execute(stored.distinct().order_by(day_col.desc()).limit(HISTORY_DAYS)))
+            .scalars()
+        )
+        latest_day = recent[0] if recent else None
+        selected = query.day or latest_day
+        if recent and selected < recent[-1] and len(recent) == HISTORY_DAYS:
+            # An older requested day gets the window that ends on it.
+            recent = (
+                list(
+                (
+                    await session.execute(
+                        stored.where(day_col <= selected)
+                        .distinct()
+                        .order_by(day_col.desc())
+                        .limit(HISTORY_DAYS)
+                    )
+                ).scalars()
                 )
-                .join(Title, Title.id == MentionSnapshot.title_id)
-                .where(
-                    Title.kind == "anime",
-                    MentionSnapshot.source.in_((POPULARITY_SOURCE, TRENDING_SOURCE)),
-                )
-                .order_by(MentionSnapshot.snapshot_date, MentionSnapshot.title_id)
+                or recent
             )
-        ).all()
+
         popularity: list[Snapshot] = []
         trending: list[Snapshot] = []
-        for row in snapshots:
-            snapshot = Snapshot(row.title_id, row.snapshot_date, row.value)
-            if row.source == POPULARITY_SOURCE:
-                popularity.append(snapshot)
-            else:
-                trending.append(snapshot)
+        earlier_day = None
+        earlier_titles: frozenset[int] = frozenset()
+        if recent:
+            columns = (MentionSnapshot.title_id, day_col, MentionSnapshot.value)
+            anime = (Title.kind == "anime",)
+            days = list(recent)
+            if len(recent) == HISTORY_DAYS:
+                before = (day_col < recent[-1],)
+                if query.filters:
+                    ids = list(matching_titles({t.id: t for t in titles}, query.filters))
+                    before += (MentionSnapshot.title_id.in_(ids),)
+                earlier_day = await session.scalar(
+                    stored.where(*before).order_by(day_col.desc()).limit(1)
+                )
+                if earlier_day is not None:
+                    days.append(earlier_day)
+                    earlier_titles = frozenset(
+                        (
+                            await session.execute(
+                                select(func.distinct(MentionSnapshot.title_id))
+                                .join(Title, Title.id == MentionSnapshot.title_id)
+                                .where(
+                                    *anime, *before, MentionSnapshot.source == POPULARITY_SOURCE
+                                )
+                            )
+                        ).scalars()
+                    )
+            for source, wanted, target in (
+                (POPULARITY_SOURCE, days, popularity),
+                (TRENDING_SOURCE, [selected], trending),
+            ):
+                found = await session.execute(
+                    select(*columns)
+                    .join(Title, Title.id == MentionSnapshot.title_id)
+                    .where(*anime, MentionSnapshot.source == source, day_col.in_(wanted))
+                    .order_by(day_col, MentionSnapshot.title_id)
+                )
+                target.extend(Snapshot(*row) for row in found)
 
         partial_days = await PartialCollectionReader(session).read()
 
@@ -152,4 +205,7 @@ class SqlPopularityRepository:
             partial_days=frozenset(partial_days),
             upcoming_airings=tuple(title_id for title_id in airings if title_id is not None),
             news=tuple(StoredNews(row.id, row.headline) for row in news),
+            latest_day=latest_day,
+            earlier_day=earlier_day,
+            earlier_titles=earlier_titles,
         )

@@ -247,11 +247,12 @@ class WikipediaCollector:
         return True
 
     async def collect(self, now: datetime) -> None:
-        if now.time() < COLLECT_AT:
-            return
         target = now.date() - timedelta(days=1)
         linked = select(TsEntityLink.entity_id).where(TsEntityLink.valid_to.is_(None))
         active = select(TsEntity).where(TsEntity.source == SOURCE, TsEntity.id.in_(linked))
+        if now.time() < COLLECT_AT:
+            # Only an article's first backfill may run before the daily slot.
+            active = active.where(TsEntity.collected_through.is_(None))
         async with self._sessions() as session:
             due = list(
                 (
@@ -388,6 +389,8 @@ class WikipediaCollector:
             entity.state, entity.state_reason = "active", None
             if entity.collected_through == target:
                 entity.next_refresh_at = _at(now.date() + timedelta(days=1), now)
+            elif now.time() < COLLECT_AT:
+                entity.next_refresh_at = _at(now.date(), now)
             else:
                 entity.next_refresh_at = now + RETRY_AFTER
             if await self._collapsed(session, series, target):
@@ -431,7 +434,9 @@ class WikipediaCollector:
                     counts["suspect"] += entity.state == "suspect"
                 elif entity.state == "error":
                     counts["error"] += 1
-                elif entity.next_refresh_at and entity.next_refresh_at > now:
+                elif (entity.next_refresh_at and entity.next_refresh_at > now) or (
+                    entity.collected_through and now.time() < COLLECT_AT
+                ):
                     counts["not_loaded"] += 1
                 else:
                     counts["pending"] += 1
