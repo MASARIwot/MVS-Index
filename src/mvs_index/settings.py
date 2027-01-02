@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     poster_dir: str = Field(default="data/posters", alias="POSTER_DIR")
     animeschedule_api_key: str = Field(default="", alias="ANIMESCHEDULE_API_KEY", repr=False)
     tmdb_api_key: str = Field(default="", alias="TMDB_API_KEY", repr=False)
+    annict_token: str = Field(default="", alias="ANNICT_TOKEN", repr=False)
+    anisearch_enabled: bool = Field(default=False, alias="ANISEARCH_ENABLED")
+    anisearch_token: str = Field(default="", alias="ANISEARCH_TOKEN", repr=False)
     supplemental_sources_enabled: bool = Field(
         default=True, alias="SUPPLEMENTAL_SOURCES_ENABLED"
     )

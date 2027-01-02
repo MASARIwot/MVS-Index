@@ -35,6 +35,8 @@ services:
 
   worker:
     environment:
+      # Keep development machines from spending the aniSearch export allowance.
+      ANISEARCH_ENABLED: ${ANISEARCH_ENABLED:-false}
       DATABASE_URL: postgresql://mvs_index:mvs_index_local@postgres:5432/mvs_index
     depends_on:
       postgres:

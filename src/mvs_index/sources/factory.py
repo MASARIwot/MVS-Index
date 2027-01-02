@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import httpx
@@ -17,6 +18,7 @@ from mvs_index.collection.clock import Clock, SystemClock
 from mvs_index.collection.http import HttpxTextFetcher
 from mvs_index.collection.posters import PosterLibrary
 from mvs_index.settings import Settings
+from mvs_index.sources import anisearch, annict
 from mvs_index.sources.animeschedule import AnimeScheduleEpisodesProvider, AnimeScheduleProvider
 from mvs_index.sources.ann import AnnEncyclopediaProvider
 from mvs_index.sources.base import SourceProvider
@@ -29,6 +31,9 @@ from mvs_index.sources.mapping import FribbProvider, WikidataProvider
 from mvs_index.sources.mikai import API_HOST, MikaiClient, MikaiProvider
 from mvs_index.sources.runner import SupplementalRunner
 from mvs_index.sources.tmdb import TmdbPosterProvider
+from mvs_index.timeseries.anisearch import AniSearchCollector
+from mvs_index.timeseries.annict import AnnictCollector
+from mvs_index.timeseries.community import DailyCollector
 from mvs_index.timeseries.fallback import AniListRelations, FallbackMapper
 from mvs_index.timeseries.franchises import LANGUAGES, FranchiseMapper
 from mvs_index.timeseries.jobs import SeriesJobs
@@ -163,8 +168,50 @@ def supplemental_runner(
 def series_jobs(
     settings: Settings, sessions: async_sessionmaker[AsyncSession], clock: Clock | None = None
 ) -> SeriesJobs:
-    if not (settings.wikipedia_pageviews_enabled and settings.supplemental_sources_enabled):
+    if not settings.supplemental_sources_enabled:
         return SeriesJobs(sessions, clock=clock)
+    wikipedia = (
+        _wikipedia_collector(sessions, clock) if settings.wikipedia_pageviews_enabled else None
+    )
+    return SeriesJobs(sessions, wikipedia, clock, daily_collectors(settings, sessions))
+
+
+def _bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
+def daily_collectors(
+    settings: Settings, sessions: async_sessionmaker[AsyncSession]
+) -> list[DailyCollector]:
+    collectors: list[DailyCollector] = []
+    if token := settings.annict_token.strip():
+        # Annict allows 600 requests a minute.
+        http = SourceHttpClient(
+            "annict",
+            {annict.API_HOST},
+            interval_seconds=1,
+            api_host=annict.API_HOST,
+            headers=_bearer(token),
+        )
+        collectors.append(AnnictCollector(sessions, annict.AnnictClient(http)))
+    if settings.anisearch_enabled:
+        token = settings.anisearch_token.strip()
+        http = SourceHttpClient(
+            "anisearch",
+            {anisearch.API_HOST},
+            interval_seconds=10,
+            timeout_seconds=120,
+            api_host=anisearch.API_HOST,
+            headers=_bearer(token),
+        )
+        credential = hashlib.sha256(token.encode()).hexdigest()[:16] if token else ""
+        collectors.append(AniSearchCollector(sessions, anisearch.AniSearchClient(http), credential))
+    return collectors
+
+
+def _wikipedia_collector(
+    sessions: async_sessionmaker[AsyncSession], clock: Clock | None
+) -> WikipediaCollector:
     # At most 60 requests a minute across Wikidata and Wikimedia.
     http = SourceHttpClient(
         "wikipedia",
@@ -186,7 +233,6 @@ def series_jobs(
         AniListRateLimitedClient(HttpxTextFetcher(), cooldown, "wiki_mapping"),
         REQUEST_INTERVAL_SECONDS,
     )
-    collector = WikipediaCollector(
+    return WikipediaCollector(
         sessions, mapper, PageviewsClient(http), fallback=FallbackMapper(http, mapper, relations)
     )
-    return SeriesJobs(sessions, collector, clock)

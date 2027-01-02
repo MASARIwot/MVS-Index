@@ -224,3 +224,19 @@ class SourceClientRegistration(Base):
     provider: Mapped[str] = mapped_column(String(32), primary_key=True)
     client_name: Mapped[str] = mapped_column(String(120), nullable=False)
     registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SourceFetchSchedule(Base):
+    """Earliest next request to one rate-limited endpoint, kept across restarts."""
+
+    __tablename__ = "source_fetch_schedules"
+
+    source: Mapped[str] = mapped_column(
+        ForeignKey("ts_sources.code", ondelete="CASCADE"), primary_key=True
+    )
+    endpoint: Mapped[str] = mapped_column(String(32), primary_key=True)
+    next_allowed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    disabled_reason: Mapped[str | None] = mapped_column(String(64))
+    # Short fingerprint of the credential in use, so a new one lifts a stop.
+    credential: Mapped[str | None] = mapped_column(String(16))

@@ -55,6 +55,9 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       ADMIN_PASSWORD_HASH_FILE: /run/mvs/admin_password_hash
       POSTER_DIR: /var/lib/mvs-index/posters
+      ANNICT_TOKEN: ${ANNICT_TOKEN:-}
+      ANISEARCH_ENABLED: ${ANISEARCH_ENABLED:-true}
+      ANISEARCH_TOKEN: ${ANISEARCH_TOKEN:-}
     volumes:
       - ./secrets/admin_password_hash:/run/mvs/admin_password_hash:ro
       - mvs_posters:/var/lib/mvs-index/posters

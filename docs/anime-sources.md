@@ -120,3 +120,10 @@ Methodology version 1 (`timeseries/aggregates.py`): flows are summed with at lea
 ### Fallback franchise mapping
 
 Titles without a direct Wikidata ID go through these steps in order: shared AniList ID candidates, stored season IDs, the AniList prequel chain (up to 8 hops), the source manga or novel, stored series IDs, and the matched Japanese Wikipedia article. The first step that yields exactly one franchise wins; conflicting or ambiguous results stop the chain. `wiki_mappings.method` records the step (`direct` or `none` otherwise). AniList relations are fetched in batches of 50, 3 seconds apart, under the shared cooldown. A direct ID replaces a fallback result. After remapping, aggregates are rebuilt over the whole history. The resolver no longer follows "based on" links to folklore or works from before 1800.
+
+### Annict and aniSearch
+
+Both write daily snapshots to the shared time series with `public_access = none` and no derived values. Matches are kept in `title_external_ids` under their own `mapping_source`, which public reads ignore. Request timing is persisted in `source_fetch_schedules`.
+
+- **Annict** runs when `ANNICT_TOKEN` is set. `annict.watchers` and `annict.reviews` are read in GraphQL batches of 50. Unmatched titles are looked up weekly in the seasons around their own and matched by MAL or Shoboi ID.
+- **aniSearch** runs when `ANISEARCH_ENABLED=true` (the default in `docker-compose.yml`), with or without `ANISEARCH_TOKEN`. `ratings` is fetched at most once per 24 h 15 min, `associated` weekly and `slugs` monthly. Only catalog titles are stored. HTTP 429 pauses all requests for at least a day. Other 4xx responses and unexpected formats disable the collector until the token changes or the row with `endpoint = '*'` is deleted.

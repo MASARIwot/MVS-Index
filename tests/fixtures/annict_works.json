@@ -1,0 +1,5 @@
+{"data": {"searchWorks": {"pageInfo": {"hasNextPage": false, "endCursor": "Mw"}, "nodes": [
+  {"annictId": 100, "malAnimeId": "21", "syobocalTid": 1535, "watchersCount": 5400, "reviewsCount": 120},
+  {"annictId": 101, "malAnimeId": "22", "syobocalTid": null, "watchersCount": 0, "reviewsCount": 0},
+  {"annictId": 102, "malAnimeId": "999", "syobocalTid": null, "watchersCount": 7, "reviewsCount": 1}
+]}}}
