@@ -876,7 +876,7 @@ function animeNewsSummary(item, options = {}) {
   return node;
 }
 
-const NEWS_ABBREVIATION = /(?:^|[\s(«“"])(?:\p{Lu}|Dr|Mr|Mrs|Ms|St|Jr|Sr|Vol|No|Ep|Pt|vs|Inc|Co|Ltd|Ent|т|ім|див|напр|тис|млн|млрд|рр|ст|вул|проф)\.$/u;
+const NEWS_ABBREVIATION = /(?:^|[\s(«“"])(?:\p{Lu}|Dr|Mr|Mrs|Ms|St|Jr|Sr|Vol|No|Ep|Pt|vs|Inc|Co|Ltd|Ent|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|січ|лют|бер|квіт|трав|черв|лип|серп|вер|жовт|лист|груд|т|ім|див|напр|тис|млн|млрд|рр|ст|вул|проф)\.$/u;
 
 function splitNewsSummary(text) {
   const clean = String(text).replace(/\*([^*\n]+)\*/g, "$1").trim();

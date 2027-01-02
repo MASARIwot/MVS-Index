@@ -78,7 +78,7 @@ def _aliases(name: str) -> tuple[str, set[str]]:
 
 class NewsPosterMatcher:
     def __init__(self, titles: Iterable[CatalogTitle]) -> None:
-        self._index: dict[str, dict[str, str]] = {}
+        self._index: dict[str, dict[str, set[str]]] = {}
         self._franchises: dict[str, list[CatalogTitle]] = {}
         for title in titles:
             franchise, aliases = _aliases(title.name)
@@ -86,7 +86,7 @@ class NewsPosterMatcher:
                 continue
             self._franchises.setdefault(franchise, []).append(title)
             for alias in aliases:
-                self._index.setdefault(alias.split()[0], {})[alias] = franchise
+                self._index.setdefault(alias.split()[0], {}).setdefault(alias, set()).add(franchise)
 
     def _find(self, text: str) -> dict[str, str]:
         tokens = _tokens(text)
@@ -103,9 +103,9 @@ class NewsPosterMatcher:
             if not best:
                 start += 1
                 continue
-            franchise = self._index[words[start]][best]
-            if len(best) > len(found.get(franchise, "")):
-                found[franchise] = best
+            for franchise in self._index[words[start]][best]:
+                if len(best) > len(found.get(franchise, "")):
+                    found[franchise] = best
             start += len(best.split())
         return found
 

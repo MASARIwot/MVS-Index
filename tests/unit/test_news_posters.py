@@ -44,13 +44,20 @@ def test_skips_weak_or_ambiguous_matches() -> None:
     assert matched("Voice Actor Announces Marriage") is None
     bare = NewsPosterMatcher([CatalogTitle(1, "Death Note", None)])
     assert bare.match("Death Note Returns") is None
+    shared = NewsPosterMatcher(
+        [
+            CatalogTitle(1, "Shared Name Here", "/posters/1.jpg"),
+            CatalogTitle(3, "Third Franchise - Shared: Name Here", "/posters/3.jpg"),
+        ]
+    )
+    assert shared.match("Shared Name Here Returns") is None
 
 
 def test_first_sentence_becomes_the_headline() -> None:
     script = (Path(__file__).parents[2] / "src/mvs_index/site/public/app.js").read_text()
     code = script[script.index("const NEWS_ABBREVIATION") : script.index("function newsThumbnail(")]
     cases = [
-        "Dr. Stone returns. Fans cheer.",
+        "Dr. Stone returns Sept. 5. Fans cheer.",
         "Вийшов «Фільм 2.» Далі текст.",
         "The *Show* ends.",
     ]
@@ -59,7 +66,7 @@ def test_first_sentence_becomes_the_headline() -> None:
     program = f"{code}\nconsole.log(JSON.stringify({json.dumps(cases)}.map(splitNewsSummary)));"
     result = subprocess.run([node, "-e", program], capture_output=True, text=True, check=True)
     assert [(part["lead"], part["rest"]) for part in json.loads(result.stdout)] == [
-        ("Dr. Stone returns.", "Fans cheer."),
+        ("Dr. Stone returns Sept. 5.", "Fans cheer."),
         ("Вийшов «Фільм 2.»", "Далі текст."),
         ("The Show ends.", ""),
     ]
