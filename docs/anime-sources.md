@@ -125,5 +125,7 @@ Titles without a direct Wikidata ID go through these steps in order: shared AniL
 
 Both write daily snapshots to the shared time series with `public_access = none` and no derived values. Matches are kept in `title_external_ids` under their own `mapping_source`, which public reads ignore. Request timing is persisted in `source_fetch_schedules`.
 
-- **Annict** runs when `ANNICT_TOKEN` is set. `annict.watchers` and `annict.reviews` are read in GraphQL batches of 50. Unmatched titles are looked up weekly in the seasons around their own and matched by MAL or Shoboi ID.
+Both also use AniList's `idMal`, cached weekly in `title_external_ids` under `mapping_source = 'anilist_lookup'`. When it differs from the stored MAL ID, either may match as long as only one work results.
+
+- **Annict** runs when `ANNICT_TOKEN` is set. `annict.watchers` and `annict.reviews` are read in GraphQL batches of 50. Unmatched titles are looked up weekly in the seasons around their own and matched by MAL or Shoboi ID. Each season is walked separately, and multi-page seasons are merged with a second walk ordered by watchers because Annict's paging is unstable. For titles still missing, the 500 newest works and up to 60 shortened native-title searches supply more candidates; only identifier matches are accepted.
 - **aniSearch** runs when `ANISEARCH_ENABLED=true` (the default in `docker-compose.yml`), with or without `ANISEARCH_TOKEN`. `ratings` is fetched at most once per 24 h 15 min, `associated` weekly and `slugs` monthly. Only catalog titles are stored. HTTP 429 pauses all requests for at least a day. Other 4xx responses and unexpected formats disable the collector until the token changes or the row with `endpoint = '*'` is deleted.

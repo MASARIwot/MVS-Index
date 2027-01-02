@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from mvs_index.db.source_models import SourceFetchSchedule, TitleExternalId
 from mvs_index.db.timeseries_models import TsEntity, TsMetric
-from mvs_index.sources.community import CommunityWork
+from mvs_index.sources.community import ALTERNATE_MAL, CommunityWork
 from mvs_index.sources.domain import Identifier, TrackedTitle
 from mvs_index.sources.identifiers import IdentifierRepository
 from mvs_index.timeseries.store import (
@@ -29,6 +29,9 @@ from mvs_index.timeseries.store import (
 
 Sessions = async_sessionmaker[AsyncSession]
 WHOLE_SOURCE = "*"
+ANILIST_SOURCE = "anilist_lookup"
+# Unmatched titles checked by an older lookup are retried once.
+LOOKUP_VERSION = 2
 
 
 class DailyCollector(Protocol):
@@ -41,6 +44,7 @@ class DailyCollector(Protocol):
 class StoredMatch:
     match: Identifier
     checked_at: datetime
+    outdated: bool = False
 
 
 def missing_counts(matches: Iterable[Identifier | None]) -> Counter[str]:
@@ -85,6 +89,10 @@ class FetchSchedule:
             await session.commit()
         return claimed is not None
 
+    async def get(self, endpoint: str) -> SourceFetchSchedule | None:
+        async with self._sessions() as session:
+            return await session.get(SourceFetchSchedule, (self._source, endpoint))
+
     async def postpone(self, endpoint: str, until: datetime) -> None:
         await self._set(endpoint, next_allowed_at=until)
 
@@ -109,6 +117,31 @@ class FetchSchedule:
             await session.commit()
 
 
+async def anilist_rows(session: AsyncSession) -> dict[int, TitleExternalId]:
+    rows = await session.execute(
+        select(TitleExternalId).filter_by(mapping_source=ANILIST_SOURCE, provider="mal")
+    )
+    return {row.title_id: row for row in rows.scalars()}
+
+
+async def with_anilist(session: AsyncSession, titles: list[TrackedTitle]) -> list[TrackedTitle]:
+    """Add AniList's MAL ID and native title for community matching only."""
+    rows = await anilist_rows(session)
+    result = []
+    for title in titles:
+        row = rows.get(title.id)
+        if row is not None and row.anchor == title.anchor:
+            native = (row.extra or {}).get("native")
+            title = replace(
+                title,
+                identifiers=title.identifiers
+                | {ALTERNATE_MAL: Identifier(row.status, row.external_id)},
+                aliases=(native,) if native else (),
+            )
+        result.append(title)
+    return result
+
+
 class CommunityStore:
     """Matches, links and daily values of one source. Matches stay out of public reads."""
 
@@ -120,13 +153,16 @@ class CommunityStore:
         self, session: AsyncSession, now: datetime
     ) -> tuple[list[TrackedTitle], dict[int, StoredMatch]]:
         titles = await IdentifierRepository().load(session, now)
+        titles = await with_anilist(session, titles)
         anchors = {title.id: title.anchor for title in titles}
         rows = await session.execute(
             select(TitleExternalId).filter_by(mapping_source=self.source, provider=self.source)
         )
         return titles, {
             row.title_id: StoredMatch(
-                Identifier(row.status, row.external_id, tuple(row.candidates)), row.collected_at
+                Identifier(row.status, row.external_id, tuple(row.candidates)),
+                row.collected_at,
+                not row.external_id and (row.extra or {}).get("lookup") != LOOKUP_VERSION,
             )
             for row in rows.scalars()
             if row.title_id in anchors and row.anchor == anchors[row.title_id]
@@ -148,7 +184,7 @@ class CommunityStore:
                 "status": match.status,
                 "external_id": match.value,
                 "candidates": list(match.candidates),
-                "extra": {},
+                "extra": {"lookup": LOOKUP_VERSION},
                 "collected_at": now,
             }
             await session.execute(

@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from mvs_index.collection.errors import ProviderError
 from mvs_index.db.models import TitleDetails
-from mvs_index.sources.annict import PROVIDERS, AnnictClient, nearby_seasons, work_url
+from mvs_index.sources.annict import PROVIDERS, AnnictClient, nearby_seasons, search_term, work_url
 from mvs_index.sources.community import (
     CommunityWork,
     has_ids,
@@ -18,7 +18,9 @@ from mvs_index.sources.community import (
     unique_matches,
 )
 from mvs_index.sources.domain import Identifier, TrackedTitle, retry_after
+from mvs_index.timeseries.anilist_ids import AniListIds
 from mvs_index.timeseries.community import (
+    LOOKUP_VERSION,
     CommunityStore,
     FetchSchedule,
     Sessions,
@@ -33,12 +35,16 @@ RETRY_AFTER = timedelta(hours=2)
 REJECTED_WAIT = timedelta(days=1)
 REMAP_AFTER = timedelta(days=7)
 ENDPOINT = "works"
+REMAP = f"remap-{LOOKUP_VERSION}"
 
 
 class AnnictCollector:
     source = "annict"
 
-    def __init__(self, sessions: Sessions, client: AnnictClient) -> None:
+    def __init__(
+        self, sessions: Sessions, client: AnnictClient, anilist: AniListIds | None = None
+    ) -> None:
+        self._anilist = anilist
         self._sessions = sessions
         self._client = client
         self._store = CommunityStore(self.source, work_url)
@@ -47,11 +53,22 @@ class AnnictCollector:
     async def run(self, now: datetime) -> None:
         async with self._sessions() as session:
             titles, stored = await self._store.load(session, now)
-        eligible = [title for title in titles if has_ids(title, PROVIDERS)]
-        if not eligible or not await self._schedule.claim(ENDPOINT, now, RETRY_AFTER):
+        if not any(has_ids(t, PROVIDERS) or (self._anilist and t.anilist_id) for t in titles):
             return
+        if await self._schedule.claim(REMAP, now, timedelta(days=3650)):
+            # Run the one-time retry right after deploying.
+            await self._schedule.postpone(ENDPOINT, now)
+        if not await self._schedule.claim(ENDPOINT, now, RETRY_AFTER):
+            return
+        ready = self._anilist is None or await self._anilist.refresh(now)
+        async with self._sessions() as session:
+            titles, stored = await self._store.load(session, now)
+        eligible = [title for title in titles if has_ids(title, PROVIDERS)]
         try:
-            await self._collect(titles, eligible, stored, now)
+            if not ready and not any(m.match.value for m in stored.values()):
+                raise ProviderError("annict: anilist ids unavailable")
+            if eligible:
+                await self._collect(titles, eligible, stored, now, ready)
         except ProviderError as exc:
             wait = max(retry_after(exc.retry_after, now) or RETRY_AFTER, RETRY_AFTER)
             if exc.status_code in (401, 403):
@@ -70,6 +87,7 @@ class AnnictCollector:
         eligible: list[TrackedTitle],
         stored: dict[int, StoredMatch],
         now: datetime,
+        ready: bool = True,
     ) -> None:
         known = {t.id: m.match.value for t in eligible if (m := stored.get(t.id)) and m.match.value}
         works = {w.external_id: w for w in await self._client.by_ids(known.values())}
@@ -80,14 +98,21 @@ class AnnictCollector:
             previous = stored.get(title.id)
             if work is not None and still_matches(title, work, PROVIDERS):
                 matches[title.id] = previous.match
-            elif previous is None or title.id in known or now - previous.checked_at >= REMAP_AFTER:
+            elif (
+                previous is None
+                or previous.outdated
+                or title.id in known
+                or now - previous.checked_at >= REMAP_AFTER
+            ):
                 search.append(title)
 
         found: dict[int, Identifier] = {}
         unsearched: list[TrackedTitle] = []
         if search:
             try:
-                candidates = await self._client.by_seasons(await self._seasons(search, now))
+                if not ready:
+                    raise ProviderError("annict: anilist ids unavailable")
+                found, candidates = await self._lookup(search, now)
             except ProviderError as exc:
                 if not matches:
                     raise
@@ -96,7 +121,6 @@ class AnnictCollector:
                 unsearched = search
             else:
                 works.update({w.external_id: w for w in candidates})
-                found = match_works(search, candidates, PROVIDERS)
         settled = unique_matches({**matches, **found})
         changed = {t: m for t, m in settled.items() if t in found or m != matches[t]}
         dropped = {t.id: Identifier("missing") for t in titles if t.id in stored}
@@ -114,6 +138,25 @@ class AnnictCollector:
             await self._store.save_values(session, run.id, chosen, now)
             await self._store.record(session, "collect", now, len(titles), len(chosen), missing)
             await session.commit()
+
+    async def _lookup(
+        self, search: list[TrackedTitle], now: datetime
+    ) -> tuple[dict[int, Identifier], list[CommunityWork]]:
+        candidates = await self._client.by_seasons(await self._seasons(search, now))
+        found = match_works(search, candidates, PROVIDERS)
+        if any(m.status == "missing" for m in found.values()):
+            candidates += await self._client.newest()
+            found = match_works(search, candidates, PROVIDERS)
+        terms = [
+            term
+            for t in reversed(search)  # Newest catalog titles first if the cap applies.
+            if found[t.id].status == "missing" and t.aliases
+            if (term := search_term(t.aliases[0]))
+        ]
+        if terms:
+            candidates += await self._client.by_titles(terms)
+            found = match_works(search, candidates, PROVIDERS)
+        return found, candidates
 
     async def _seasons(self, titles: list[TrackedTitle], now: datetime) -> set[str]:
         async with self._sessions() as session:
