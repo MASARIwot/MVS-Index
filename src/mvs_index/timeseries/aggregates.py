@@ -310,7 +310,9 @@ async def refresh(session: AsyncSession, now: datetime) -> None:
         )
         remapped = last is not None and bool(
             await session.scalar(
-                select(func.count()).where(*runs, TsRun.kind == "mapping", TsRun.finished_at > last)
+                select(func.count()).where(
+                    *runs, TsRun.kind.in_(("mapping", "backfill")), TsRun.finished_at > last
+                )
             )
         )
         if (
@@ -337,7 +339,7 @@ async def refresh(session: AsyncSession, now: datetime) -> None:
                 )
             )
             oldest = latest - timedelta(HISTORY_DAYS)
-            # Revisit recent days for revisions; rebuild history at first and after remapping.
+            # Revisit recent days for revisions; rebuild history at first and after a remap or backfill.
             begin = (
                 oldest
                 if stored is None or remapped

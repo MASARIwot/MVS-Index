@@ -159,15 +159,13 @@ class WikipediaCollector:
         fallback: FallbackMapper | None = None,
     ) -> None:
         self._fallback = fallback
-        self._remap_after: datetime | None = None
         self._sessions = sessions
         self._mapper = mapper
         self._client = client
         self._budget = budget_seconds
 
     async def run(self, now: datetime) -> None:
-        if self._remap_after is None or now >= self._remap_after:
-            await self.refresh_mapping(now)
+        await self.refresh_mapping(now)
         await self.collect(now)
 
     async def refresh_mapping(self, now: datetime) -> bool:
@@ -179,9 +177,18 @@ class WikipediaCollector:
             known = {title_id: row.wikidata_id for title_id, row in previous.items()}
             last = await session.scalar(select(func.max(WikiMapping.checked_at)))
             wanted = {title.id: title.identifier("wikidata") for title in titles}
-            outdated = self._remap_after is not None or any(
-                row.method is None for row in previous.values()
+            outdated = any(row.method is None for row in previous.values())
+            latest = await session.scalar(
+                select(TsRun)
+                .filter_by(source=SOURCE, kind="mapping")
+                .order_by(TsRun.finished_at.desc())
+                .limit(1)
             )
+            if latest is not None and latest.status == "partial":
+                # A failed fallback lookup is retried hourly, also across restarts.
+                if now < latest.finished_at + RETRY_AFTER:
+                    return False
+                outdated = True
             if not titles or (
                 wanted == known and not outdated and last is not None and now - last < REMAP_AFTER
             ):
@@ -204,7 +211,7 @@ class WikipediaCollector:
             }
         resolved = await self._mapper.map({qid for qid in wanted.values() if qid})
 
-        self._remap_after = None
+        failed = False
         recovered: dict[int, tuple[Franchise, str]] = {}
         kept: set[int] = set()
         unmapped = [title for title in titles if not wanted[title.id]]
@@ -214,7 +221,7 @@ class WikipediaCollector:
             except ProviderError as exc:
                 # Keep earlier fallback results and direct mappings while a lookup is down.
                 logger.warning("wikipedia fallback mapping failed: %s", type(exc).__name__)
-                self._remap_after = now + RETRY_AFTER
+                failed = True
                 kept = {
                     t.id
                     for t in unmapped
@@ -299,7 +306,7 @@ class WikipediaCollector:
             counts.update(previous[title_id].status for title_id in kept)
             mapped = counts.pop("mapped", 0)
             run = await get_run(session, SOURCE, "mapping", day, now)
-            status = "partial" if self._remap_after else "ok"
+            status = "partial" if failed else "ok"
             finish_run(run, now, status, len(titles), mapped, dict(counts))
             await session.commit()
         return True
@@ -446,6 +453,11 @@ class WikipediaCollector:
             await write_observations(session, run_id, rows)
 
             days = [day for day in loaded if start <= day <= target]
+            if days and entity.collected_through is None:
+                # Tells aggregation to rebuild older history for this late article.
+                finish_run(
+                    await get_run(session, SOURCE, "backfill", now.date(), now), now, "ok", 1, 1
+                )
             if days:
                 entity.collected_through = max(max(days), entity.collected_through or start)
             entity.state, entity.state_reason = "active", None

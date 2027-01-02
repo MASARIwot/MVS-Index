@@ -269,6 +269,10 @@ async def test_fallback_remaps_backfills_and_rebuilds(h):  # noqa: F811
     job = collector(h, mapper, wiki)
     job._fallback = fallback
     later = NOW + timedelta(minutes=5)
+    assert await job.refresh_mapping(later)
+    async with h.factory() as session:
+        await aggregates.refresh(session, later)
+    later += timedelta(minutes=5)
     await job.run(later)
     assert {r.method for r in await rows(h, WikiMapping)} == {"direct", "prequel"}
     assert not await job.refresh_mapping(later)
@@ -283,5 +287,8 @@ async def test_fallback_remaps_backfills_and_rebuilds(h):  # noqa: F811
     assert (await rows(h, WikiMapping, title_id=bare))[0].method == "prequel"
     assert (await rows(h, TsRun, kind="mapping", target_day=week.date()))[0].status == "partial"
     fallback.down = False
+    job = collector(h, mapper, wiki)
+    job._fallback = fallback
+    assert not await job.refresh_mapping(week + timedelta(minutes=30))
     await job.run(week + timedelta(hours=1))
     assert (await rows(h, TsRun, kind="mapping", target_day=week.date()))[0].status == "ok"
