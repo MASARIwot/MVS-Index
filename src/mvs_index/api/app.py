@@ -20,6 +20,7 @@ from mvs_index.analysis.mentions import (
     mention_history_bounds,
     mention_history_payloads,
 )
+from mvs_index.analysis.news_posters import attach_news_posters
 from mvs_index.analysis.payloads import (
     journal_payloads,
     latest_demo_payloads,
@@ -242,6 +243,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def list_anime_news(session: AsyncSession = Depends(db_session)) -> dict[str, object]:
         original_content = resolved.news_summary_ann_original_content.strip()
         items = await latest_anime_news_payloads(session, ann_original_content=original_content)
+        await attach_news_posters(session, items, posters)
         editorial = (
             original_content
             if any(item["source"] == ANN.name and item.get("summary") is not None for item in items)

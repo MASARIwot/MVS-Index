@@ -23,6 +23,8 @@ Each source is fetched independently and committed separately. A failed source i
 
 The news API returns up to 50 articles and reserves some places for each source so that one publisher does not fill the entire list. Each article displays its publisher. Creative Commons articles also display and link to their license.
 
+Each article shows a stored catalog poster when its headline, or otherwise its English summary, clearly names exactly one catalog franchise. The API returns it as `poster`. Other articles show a placeholder icon. The site does not display publisher images.
+
 ## Recording summarization permissions
 
 `src/mvs_index/collection/anime_news_sources.py` is the central record. `summary_permission(source, url)` returns `allowed`, `conditional`, or `not_permitted`. Unknown sources return `not_permitted`. `GET /api/v1/anime-news` exposes the permission for each article and the conditions for each source. The summarizer checks these permissions and satisfies the applicable conditions before generating a summary. See [news summaries](news-summaries.md).
