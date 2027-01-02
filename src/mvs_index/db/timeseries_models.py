@@ -179,7 +179,7 @@ class TitleStateHistory(Base):
 
 
 class TsAggregate(Base):
-    """Recomputable window results; metric and geo come from the series."""
+    """Recomputable window results. The series supplies only metric and geo."""
 
     __tablename__ = "ts_aggregates"
 

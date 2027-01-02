@@ -20,24 +20,17 @@ KEY = ("series_id", "day", "window_days", "subject_key", "method_version")
 def upgrade() -> None:
     op.execute("SET LOCAL lock_timeout = '30s'")
     # Keep base results so the API keeps answering; comparisons are computed on read.
+    # Readers use the series only for its metric and geo.
     op.execute(
         """CREATE TEMP TABLE kept_aggregates ON COMMIT DROP AS
-        WITH subjects AS (
-            SELECT DISTINCT ON (s.metric_id, s.geo, k.scope, k.subject_key)
-                s.id AS series_id, s.metric_id, s.geo, k.scope, k.subject_key
-            FROM ts_series s
-            JOIN ts_entities e ON e.id = s.entity_id
-            JOIN ts_entity_links l ON l.entity_id = e.id
-            CROSS JOIN LATERAL (SELECT
-                CASE WHEN l.franchise_key IS NULL THEN 'title' ELSE 'franchise' END AS scope,
-                COALESCE(l.franchise_key, l.title_id::text) AS subject_key) k
-            WHERE l.valid_to IS NULL AND e.state <> 'gone'
-            ORDER BY s.metric_id, s.geo, k.scope, k.subject_key, s.id
-        )
-        SELECT a.value, k.series_id, a.day, a.share, a.percentile, a.method_version,
+        SELECT a.value, c.series_id, a.day, a.share, a.percentile, a.method_version,
                a.window_days, a.actual_days, a.flags, a.subject_key
-        FROM ts_aggregates a JOIN subjects k USING (metric_id, geo, scope, subject_key)
-        WHERE a.day >= (now() AT TIME ZONE 'utc')::date - 90 OR extract(isodow FROM a.day) = 7"""
+        FROM ts_aggregates a
+        JOIN (SELECT metric_id, geo, min(id) AS series_id FROM ts_series GROUP BY 1, 2) c
+            USING (metric_id, geo)
+        WHERE a.scope IN ('title', 'franchise')
+          AND (a.day >= (now() AT TIME ZONE 'utc')::date - 90
+               OR extract(isodow FROM a.day) = 7)"""
     )
     # Dropping the table returns its disk space at once.
     op.drop_table("ts_aggregates")

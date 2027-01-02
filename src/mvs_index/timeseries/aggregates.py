@@ -177,6 +177,11 @@ def of_metric(metric_id: int):
     return TsAggregate.series_id.in_(select(TsSeries.id).where(TsSeries.metric_id == metric_id))
 
 
+def franchise_rows():
+    """Title subjects are numeric ids; franchise subjects are Wikidata ids."""
+    return TsAggregate.subject_key.startswith("Q")
+
+
 def _row(series_id, window, day, key, r: Result, share, rank) -> dict:
     return {
         "method_version": METHOD_VERSION,
@@ -192,7 +197,7 @@ def _row(series_id, window, day, key, r: Result, share, rank) -> dict:
     }
 
 
-async def load_subjects(session: AsyncSession, metric_id: int) -> dict[tuple[str, str, str], tuple]:
+async def _subjects(session: AsyncSession, metric_id: int) -> dict[tuple[str, str, str], tuple]:
     """One series per subject and geo, so a shared article is counted once."""
     rows = await session.execute(
         select(
@@ -224,7 +229,7 @@ async def aggregate_metric(
     if not days:
         return 0
     if subjects is None:
-        subjects = await load_subjects(session, metric.id)
+        subjects = await _subjects(session, metric.id)
     first, last = min(days), max(days)
     points: dict[int, dict[date, float]] = defaultdict(dict)
     suspect: dict[int, set[date]] = defaultdict(set)
@@ -344,7 +349,7 @@ async def refresh(session: AsyncSession, now: datetime) -> None:
                 for d in (begin + timedelta(i) for i in range((latest - begin).days + 1))
                 if _kept(d, today)
             ]
-            subjects = await load_subjects(session, metric.id)
+            subjects = await _subjects(session, metric.id)
             for start in range(0, len(days), 14):
                 written += await aggregate_metric(
                     session, metric, days[start : start + 14], subjects

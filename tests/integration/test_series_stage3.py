@@ -127,6 +127,13 @@ async def test_retention_keeps_weekly_history_readable(h, api_client, monkeypatc
     body = (await api_client.get("/api/v1/regional", params={"day": str(asked)})).json()
     assert body["status"] == "ok" and body["day"] == str(sunday)
 
+    # Stored history survives a change of the representing series.
+    async with h.factory() as session:
+        await session.execute(update(TsEntityLink).values(valid_to=DAY))
+        await session.commit()
+    again = (await api_client.get("/api/v1/regional", params={"day": str(asked)})).json()
+    assert again == body
+
 
 async def test_series_api_permissions(h, api_client):  # noqa: F811
     t = await h.add(21)

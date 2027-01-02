@@ -188,15 +188,20 @@ async def read_regional(
     source, metric, _, _ = max(permitted, key=lambda p: p[1].version)
     languages = agg.COMPARISONS[comparison]
     geos = [f"lang:{lang}" for lang in languages]
-    owner = {
-        sid: (key, geo)
-        for (scope, key, geo), (sid, _) in (await agg.load_subjects(session, metric.id)).items()
-        if scope == "franchise" and geo in geos
-    }
+    geo_of = dict(
+        (
+            await session.execute(
+                select(TsSeries.id, TsSeries.geo).where(
+                    TsSeries.metric_id == metric.id, TsSeries.geo.in_(geos)
+                )
+            )
+        ).all()
+    )
     base = (
         TsAggregate.method_version == agg.METHOD_VERSION,
-        TsAggregate.series_id.in_(list(owner)),
+        TsAggregate.series_id.in_(list(geo_of)),
         TsAggregate.window_days == window,
+        agg.franchise_rows(),
     )
 
     async def load(first: date, last: date) -> dict[date, dict[str, dict[str, agg.Result]]]:
@@ -206,9 +211,9 @@ async def read_regional(
                 select(TsAggregate).where(*base, TsAggregate.day.between(first, last))
             )
         ).scalars():
-            key, geo = owner[a.series_id]
-            if a.subject_key == key:
-                days[a.day][geo][key] = agg.Result(a.value, a.coverage, a.actual_days, a.flags)
+            days[a.day][geo_of[a.series_id]][a.subject_key] = agg.Result(
+                a.value, a.coverage, a.actual_days, a.flags
+            )
         return days
 
     by_geo: dict[str, dict[str, agg.Result]] = {}
