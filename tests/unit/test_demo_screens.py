@@ -51,12 +51,15 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "news-banner" not in css
     assert "home-news-featured" in script
     assert "home-news-featured" in css
-    assert "home-news-original" in script
+    assert "news-original" in script
     home_news = script.split("function renderHomeNewsItem(", 1)[1].split("function renderHomeNews(", 1)[0]
-    assert "animeNewsAttribution(item)" in home_news
     assert "allowedAnimeNewsSummary(item)" in home_news
-    assert "Переказ ШІ" in home_news
-    assert "текст джерела скорочено та перекладено" in home_news
+    assert "newsItemBody(item" in home_news
+    news_body = script.split("function newsItemBody(", 1)[1].split("function appendAnimeHeadline(", 1)[0]
+    assert "animeNewsAttribution(item)" in news_body
+    assert "Переказ ШІ" in news_body
+    assert "Текст джерела скорочено та перекладено." in news_body
+    assert "item.image_url" not in script
     assert 'placeStatusBar(route.name === "today")' in script
     assert "Заголовки акцій" in script
     assert 'readJson("/api/v1/index")' in script
@@ -78,7 +81,7 @@ def test_demo_screens_stay_available_under_demo() -> None:
     assert "title-search-posters" in script
     assert "title-search-posters" in css
     assert "title-search-state" in css
-    assert "namedStoredPoster" in script
+    assert "function newsThumbnail(" in script
     assert "Немає зображення" not in script
     assert "Усі аніме-новини" in script
     assert 'newsLink("anime", "Усі аніме-новини")' in script

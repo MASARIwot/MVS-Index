@@ -3,13 +3,16 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, func, select
 from tests.unit.fakes import FakeAnimeNewsProvider, anime_headline
+from tests.unit.test_posters import JPEG_BYTES
 
 from mvs_index.analysis.anime_news import latest_anime_news_payloads
+from mvs_index.analysis.news_posters import attach_news_posters
 from mvs_index.collection.anime_news import AnimeNewsCollector
 from mvs_index.collection.clock import FrozenClock
 from mvs_index.collection.ports import AnimeNewsHeadline
+from mvs_index.collection.posters import PosterLibrary
 from mvs_index.db.engine import dispose_engine, get_session_factory, init_engine
-from mvs_index.db.models import AnimeNewsItem, ServiceStatus
+from mvs_index.db.models import AnimeNewsItem, ServiceStatus, Title
 from mvs_index.settings import Settings
 
 pytestmark = pytest.mark.integration
@@ -271,3 +274,32 @@ async def test_latest_anime_news_reads_past_legacy_duplicates(settings: Settings
         ]
     finally:
         await dispose_engine()
+
+
+@pytest.mark.asyncio
+async def test_news_items_get_only_stored_posters(settings: Settings, tmp_path) -> None:
+    library = PosterLibrary(tmp_path)
+    init_engine(settings)
+    async with get_session_factory()() as session:
+        title = Title(
+            kind="anime",
+            name_en="Quixotic Lantern Brigade",
+            name_uk="Quixotic Lantern Brigade",
+            external_id="news-poster-1",
+            poster_path=library.save("990001", JPEG_BYTES),
+        )
+        session.add(title)
+        await session.flush()
+        items = [
+            {"headline": "Quixotic Lantern Brigade Returns", "summary": None},
+            {"headline": "Unrelated", "image_url": "https://cdn.animenewsnetwork.com/a.jpg"},
+        ]
+        await attach_news_posters(session, items, library)
+        assert items[0]["poster"] == {
+            "title_id": title.id,
+            "title": title.name_en,
+            "url": "/posters/990001.jpg",
+        }
+        assert items[1]["poster"] is None
+        await session.rollback()
+    await dispose_engine()

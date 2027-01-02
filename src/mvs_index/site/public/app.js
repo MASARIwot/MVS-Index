@@ -876,21 +876,149 @@ function animeNewsSummary(item, options = {}) {
   return node;
 }
 
-function appendAnimeHeadline(list, item, options = {}) {
-  const li = el("li");
-  const headline = headlineNode(item);
+const NEWS_ABBREVIATION = /(?:^|[\s(«“"])(?:\p{Lu}|Dr|Mr|Mrs|Ms|St|Jr|Sr|Vol|No|Ep|Pt|vs|Inc|Co|Ltd|Ent|т|ім|див|напр|тис|млн|млрд|рр|ст|вул|проф)\.$/u;
+const NEWS_MONTH = /(?:^|[\s(«“"])(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|січ|лют|бер|квіт|трав|черв|лип|серп|вер|жовт|лист|груд)\.$/u;
+
+function splitNewsSummary(text) {
+  const clean = String(text).replace(/\*([^*\n]+)\*/g, "$1").trim();
+  const boundary = /[.!?…]+[»”"’')\]]*\s+(?=[«“"'(\[*]*[\p{Lu}\p{N}])/gu;
+  for (const match of clean.matchAll(boundary)) {
+    const end = match.index + match[0].trimEnd().length;
+    const lead = clean.slice(0, end);
+    const rest = clean.slice(end).trim();
+    if (NEWS_ABBREVIATION.test(lead) || (NEWS_MONTH.test(lead) && /^\p{N}/u.test(rest))) {
+      continue;
+    }
+    return { lead, rest };
+  }
+  return { lead: clean, rest: "" };
+}
+
+function newsThumbnail(item) {
+  const box = el("div", "news-thumb");
+  const placeholder = () => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute(
+      "d",
+      "M5 4h12v14a2 2 0 0 0 4 0V8h-4M19 20H7a2 2 0 0 1-2-2V4M8.5 8h5M8.5 12h5M8.5 16h3",
+    );
+    svg.append(path);
+    box.replaceChildren(svg);
+  };
+  const poster = item.poster;
+  if (poster && isStoredPosterPath(poster.url)) {
+    const image = el("img");
+    image.src = poster.url;
+    image.alt = poster.title || "";
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.addEventListener("error", placeholder);
+    box.append(image);
+  } else {
+    placeholder();
+  }
+  return box;
+}
+
+function newsDisclosure(label, className) {
+  const details = el("details", className);
+  details.append(el("summary", "", label));
+  return details;
+}
+
+// CC BY 4.0 accepts attribution in any reasonable manner, so details may be collapsed.
+function newsAttributionCollapsible(item) {
+  const attribution = item.attribution || {};
+  return (
+    (item.source === "Yomimono" || item.source === "Cosmonauta Geek") &&
+    attribution.license === "CC BY 4.0" &&
+    isHttpUrl(attribution.license_url)
+  );
+}
+
+function newsItemBody(item, { summary, language = "uk", when, withEnglish = false }) {
+  const body = el("div", "news-body");
+  const original = headlineNode(item);
+  original.className = "news-lead";
   if (item.attribution && item.attribution.language) {
-    headline.lang = item.attribution.language;
+    original.lang = item.attribution.language;
   }
-  li.append(headline);
-  const summary = animeNewsSummary(item, options);
+  const meta = el("div", "news-meta");
+  const footer = el("div", "news-footer");
+  footer.append(meta);
+  const collapsible = Boolean(summary) && newsAttributionCollapsible(item);
+
   if (summary) {
-    li.append(summary);
+    const { lead, rest } = splitNewsSummary(summary[language]);
+    const headline = newsExternalLink(item.url, lead);
+    headline.className = "news-lead";
+    headline.lang = language;
+    body.append(headline);
+    if (rest) {
+      const text = el("p", "news-text", rest);
+      text.lang = language;
+      body.append(text);
+    }
+    original.className = "news-original";
+  } else {
+    body.append(original);
   }
-  const meta = el("div", "row-meta");
-  meta.append(animeNewsAttribution(item));
-  meta.append(document.createTextNode(` · ${formatOsloClock(item.published_at)}`));
-  li.append(meta);
+
+  const note = "Текст джерела скорочено та перекладено.";
+  meta.append(
+    collapsible
+      ? newsExternalLink(item.attribution.url || item.url, item.attribution.name || item.source)
+      : animeNewsAttribution(item),
+  );
+  if (when) {
+    meta.append(document.createTextNode(` · ${when}`));
+  }
+  if (summary) {
+    meta.append(document.createTextNode(" · "), el("span", "news-ai-label", "Переказ ШІ"));
+  }
+
+  if (summary && withEnglish) {
+    const english = newsDisclosure("English", "news-disclosure news-english");
+    const { lead, rest } = splitNewsSummary(summary.en);
+    const text = el("p", "news-text", rest ? `${lead} ${rest}` : lead);
+    text.lang = "en";
+    english.append(text);
+    footer.append(english);
+  }
+  if (collapsible) {
+    const source = newsDisclosure("Джерело", "news-disclosure");
+    const origin = el("p");
+    origin.append("Оригінал: ", original);
+    const license = el("p");
+    license.append(
+      "Ліцензія: ",
+      newsExternalLink(item.attribution.license_url, item.attribution.license),
+      `. ${note}`,
+    );
+    source.append(origin, license);
+    footer.append(source);
+  } else if (summary) {
+    const origin = el("p", "news-origin");
+    origin.append(original, ` · ${note}`);
+    body.append(origin);
+  }
+  body.append(footer);
+  return body;
+}
+
+function appendAnimeHeadline(list, item, options = {}) {
+  const li = el("li", "news-item");
+  li.append(
+    newsThumbnail(item),
+    newsItemBody(item, {
+      summary: allowedAnimeNewsSummary(item, options),
+      when: formatOsloClock(item.published_at),
+      withEnglish: true,
+    }),
+  );
   list.append(li);
 }
 
@@ -978,6 +1106,9 @@ function renderGroupedNews(items, { kind = "anime", allowAnn = false } = {}) {
     const section = el("section", "news-day");
     section.append(el("h3", "news-day-title", newsDayLabel(group.day)));
     const list = el("ul", "stack headline-list news-reading-list");
+    if (kind === "anime") {
+      list.classList.add("news-items");
+    }
     for (const item of group.items) {
       if (kind === "anime") {
         appendAnimeHeadline(list, item, { allowAnn });
@@ -1045,20 +1176,6 @@ function renderDemoCompact(items, disclaimer) {
   }
   wrap.append(list);
   return wrap;
-}
-
-function isAnnImageUrl(value) {
-  try {
-    const parsed = new URL(value);
-    return (
-      parsed.protocol === "https:" &&
-      (parsed.hostname === "www.animenewsnetwork.com" ||
-        parsed.hostname === "animenewsnetwork.com" ||
-        parsed.hostname === "cdn.animenewsnetwork.com")
-    );
-  } catch (_error) {
-    return false;
-  }
 }
 
 function isStoredPosterPath(value) {
@@ -1342,31 +1459,6 @@ function renderPosterCard(item, placeholder = posterPlaceholder) {
   return anchor;
 }
 
-function namedStoredPoster(headline, posters) {
-  const text = String(headline || "").toLocaleLowerCase("en-US");
-  if (!text) {
-    return null;
-  }
-  const matches = (posters || [])
-    .filter((item) => {
-      const title = String(item.title || "").trim();
-      return title.length >= 8 && item.coverUrl && text.includes(title.toLocaleLowerCase("en-US"));
-    })
-    .sort((left, right) => right.title.length - left.title.length);
-  return matches[0] || null;
-}
-
-function newsImageFor(item, posters) {
-  if (isAnnImageUrl(item.image_url)) {
-    return { src: item.image_url, alt: decodeHtml(item.headline), kind: "article" };
-  }
-  const poster = namedStoredPoster(decodeHtml(item.headline), posters);
-  if (poster) {
-    return { src: poster.coverUrl, alt: poster.title, kind: "poster" };
-  }
-  return { src: "", alt: "", kind: "none" };
-}
-
 function titleTrendItems(trends, limit = TREND_PREVIEW) {
   const items = (trends.items || []).filter((item) => item.subject_kind === "title" && item.title);
   const trending = items.filter((item) => item.source === "anilist_trending");
@@ -1459,7 +1551,7 @@ function renderTitleSearch(titles, headlines, posters) {
     if (newsHits.length) {
       results.append(el("h3", "", "Аніме-новини"));
       const news = renderGroupedNews(newsHits, { kind: "anime" });
-      for (const text of news.querySelectorAll('.news-ai-summary p[lang="en"]')) {
+      for (const text of news.querySelectorAll(".news-disclosure p")) {
         if (matchesStoredQuery(text.textContent, query)) {
           text.closest("details").open = true;
         }
@@ -1827,18 +1919,6 @@ function homeNewsWhen(publishedAt) {
   return dayKey ? `${newsDayLabel(dayKey)}, ${formatOsloClock(publishedAt)}` : "";
 }
 
-function homeNewsImage(item, posters) {
-  const picture = newsImageFor(item, posters);
-  if (!picture.src) {
-    return null;
-  }
-  const image = el("img", `home-news-image home-news-image-${picture.kind}`);
-  image.src = picture.src;
-  image.alt = picture.alt;
-  image.addEventListener("error", () => image.remove());
-  return image;
-}
-
 function renderHomeStory(story) {
   const li = el("li", "home-news-item home-news-story");
   const body = el("div", "home-news-body");
@@ -1852,57 +1932,34 @@ function renderHomeStory(story) {
   return li;
 }
 
-function renderHomeNewsItem(item, { language, featured, posters }) {
-  const li = el("li", featured ? "home-news-item home-news-featured" : "home-news-item");
-  const image = featured ? homeNewsImage(item, posters) : null;
-  if (image) {
-    li.append(image);
-  }
-  const body = el("div", "home-news-body");
-  const headline = headlineNode(item);
-  if (item.attribution && item.attribution.language) {
-    headline.lang = item.attribution.language;
-  }
-  const summary = allowedAnimeNewsSummary(item);
-  if (summary) {
-    const text = el("p", "home-news-lead", summary[language]);
-    text.lang = language;
-    headline.classList.add("home-news-original");
-    body.append(text, headline);
-  } else {
-    headline.classList.add("home-news-lead");
-    body.append(headline);
-  }
-
-  const meta = el("div", "home-news-meta");
-  meta.append(animeNewsAttribution(item));
-  const details = [homeNewsWhen(item.published_at)];
-  if (summary) {
-    details.push("Переказ ШІ", "текст джерела скорочено та перекладено");
-  }
-  for (const detail of details.filter(Boolean)) {
-    meta.append(document.createTextNode(` · ${detail}`));
-  }
-  body.append(meta);
-  li.append(body);
+function renderHomeNewsItem(item, { language, featured }) {
+  const li = el("li", featured ? "home-news-item news-item home-news-featured" : "home-news-item news-item");
+  li.append(
+    newsThumbnail(item),
+    newsItemBody(item, {
+      summary: allowedAnimeNewsSummary(item),
+      language,
+      when: homeNewsWhen(item.published_at),
+    }),
+  );
   return li;
 }
 
-function renderHomeNews({ headlines, unavailable, melodic, posters }) {
+function renderHomeNews({ headlines, unavailable, melodic }) {
   const more = homeMoreLink(newsLink("anime", "Усі аніме-новини"));
   const { section, actions } = homeSection("news", "Новини", more, "home-news");
   const stories = (melodic.items || []).slice(0, HOME_MELODIC_PREVIEW);
   const preview = groupNewsByOsloDay(headlines)
     .flatMap((group) => group.items)
     .slice(0, TITLE_NEWS_PREVIEW);
-  const list = el("ul", "home-list home-news-list");
+  const list = el("ul", "home-list home-news-list news-items");
 
   function paint(language) {
     state.homeNewsLanguage = language;
     list.replaceChildren(
       ...stories.map(renderHomeStory),
       ...preview.map((item, index) =>
-        markHomeExtra(renderHomeNewsItem(item, { language, featured: index === 0, posters }), index),
+        markHomeExtra(renderHomeNewsItem(item, { language, featured: index === 0 }), index),
       ),
     );
   }
@@ -2056,7 +2113,6 @@ async function renderToday(view, currentRender = renderSequence) {
       headlines,
       unavailable: animeNews.unavailable,
       melodic,
-      posters,
     }),
     side,
   );
