@@ -204,3 +204,27 @@ async def test_mentions_dual_write_backfill_reconcile(h):  # noqa: F811
     async with h.factory() as session:
         await session.execute(delete(ServiceStatus).where(ServiceStatus.name.startswith("anilist")))
         await session.commit()
+
+
+async def test_first_backfill_ignores_daily_slot_and_is_aggregated(h):  # noqa: F811
+    from mvs_index.db.timeseries_models import TsAggregate
+
+    await link(h, await h.add(21), 21)
+    wiki = Wiki()
+    wiki.lag = 1
+    h.clock.value = NOW.replace(hour=1)
+    async with h.factory() as session:
+        await session.execute(delete(TsAggregate))
+        await session.commit()
+    jobs = SeriesJobs(h.factory, collector(h, Mapper(), wiki), clock=h.clock)
+    await jobs.run()
+    assert len(wiki.calls) == 2 and await h.count(TsObservation) == 728
+    assert (await rows(h, TsRun, source="wikipedia", kind="aggregate"))[0].received > 0
+
+    h.clock.value = NOW.replace(hour=4)
+    await jobs.run()
+    assert len(wiki.calls) == 2
+    wiki.lag = 0
+    h.clock.value = NOW.replace(hour=6)
+    await jobs.run()
+    assert len(wiki.calls) == 4 and await h.count(TsObservation) == 730
