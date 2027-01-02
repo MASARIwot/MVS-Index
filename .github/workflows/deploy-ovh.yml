@@ -260,6 +260,6 @@ jobs:
              docker tag '${API_IMAGE}:${IMAGE_TAG}' '${API_IMAGE}:latest'
              docker tag '${NGINX_IMAGE}:${IMAGE_TAG}' '${NGINX_IMAGE}:latest'
              docker compose up -d --no-build --force-recreate api worker nginx
-             docker compose up -d --no-build certbot
+             if grep -q '^  certbot:' docker-compose.yml; then docker compose up -d --no-build certbot; fi
              docker compose ps
              docker compose logs --tail=40 api worker nginx"
